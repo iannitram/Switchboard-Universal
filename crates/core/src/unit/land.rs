@@ -2,7 +2,8 @@
 //! pushes the branch and opens the pull request; its body carries each verify command of the node
 //! with its result from the done card. `resolve` writes the resolution record on the issue, closes
 //! it and releases the claim. Git, GitHub and the claim reach this module through small traits and
-//! it starts no process of its own.
+//! it starts no process of its own. The `switchboard unit open-pr` and `unit resolve` faces and
+//! the git and GitHub adapters are not wired yet.
 
 use std::fmt::Write as _;
 

@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::github::snapshot::Issue;
 use crate::roadmap::graph::{Graph, Node, Size};
 
-/// The exit code of `switchboard unit frontier` and `unit next` when the frontier is empty.
+/// The exit code for an empty frontier. The `switchboard unit frontier` and `unit next` faces are
+/// not wired yet.
 pub const EMPTY_EXIT: i32 = 75;
 
 /// What the frontier reads. `links` are native blocked-by links as (blocked, blocker) issue

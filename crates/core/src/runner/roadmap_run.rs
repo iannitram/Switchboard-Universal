@@ -1,6 +1,7 @@
 //! `roadmap-run-live` (#407): wire `specs/roadmap-run.json` through `Engine` and `OwnerSteps`
-//! so one project runs from an approved roadmap to merged units, with every owner step in
-//! Waiting on you (`RunnerItems`).
+//! so one project runs from an approved roadmap to merged units, with every owner step raised as
+//! an item in `RunnerItems`, which the Waiting on you view does not read yet. No face calls this
+//! module; `crates/core/tests/roadmap_run_live.rs` drives it.
 
 use super::engine::{Checker, Engine, StepReport, StepRunner};
 use super::spec::{Actor, Spec};

@@ -1,9 +1,11 @@
-//! Owner steps: a step with actor `human` raises one waiting item in Waiting on you and waits. The
+//! Owner steps: a step with actor `human` raises one waiting item and waits. The Waiting on you
+//! view does not read these items yet (`waiting::Source` has no runner variant). The
 //! item carries the step's `ask` (needs, why, choices, recommended), the recommended choice first.
 //! Running the step again while its item is open raises nothing more. An answer moves the unit to
 //! the state it maps to: the recommended choice to the step's `to_state_ok`, any other choice to
 //! `to_state_fail`. Items are kept in `<data>/waiting/runner-items.json`, one change at a time under
-//! that file's lock; an answered item stays there as the record of the answer.
+//! that file's lock; an answered item stays there as the record of the answer. The engine's
+//! done_when checks are not used for owner steps.
 
 use std::path::{Path, PathBuf};
 
@@ -70,7 +72,7 @@ impl RunnerItems {
             .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
     }
 
-    /// The open items, oldest first (`switchboard waiting list`).
+    /// The open items, oldest first. No face calls it yet.
     pub fn list(&self) -> Result<Vec<WaitingItem>, CoreError> {
         let mut open: Vec<WaitingItem> = self
             .load()?

@@ -1,7 +1,8 @@
-//! `run-scoring` (#412): sample finished runs at each scorer's `sample_rate`, record one
-//! `ScoreRow` per `(sampled_run, scorer)`, batch failed ratings into one proposed spec diff
+//! `run-scoring` (#412): sample finished runs at each scorer's `sample_rate`, return one
+//! `ScoreRow` per `(sampled_run, scorer)` (nothing stores them yet), batch failed ratings into one proposed spec diff
 //! opened as a PR (never editing a spec on `main` directly), and raise one `WaitingItem` in
-//! `RunnerItems` for the owner (`owner-merges-spec-diff`).
+//! `RunnerItems` for the owner (`owner-merges-spec-diff`). No face calls this module;
+//! `crates/core/tests/run_scoring.rs` drives it.
 
 use serde::{Deserialize, Serialize};
 

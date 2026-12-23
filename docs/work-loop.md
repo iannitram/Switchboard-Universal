@@ -160,6 +160,19 @@ backlog (stars in dependency order, each with locked checks)
 
 Caps to start from (to be ruled in the feature's Spec): 6 rounds per star; 3 tries per model; 2 unchanged turns; one turn's wall clock by size; no star more than once at a time; at most Qwen plus one service job (AUTO-6, R10).
 
+### Proposed modules
+
+`crates/core/src/workloop/`, planned; nothing here gets an issue until the `local-only` feature has its own Spec, and the names are a proposal.
+
+- `backlog`: the ready stars in dependency order (`sky::chain`), each with its locked checks; one star at a time per repo.
+- `run`: the state machine of one star, ending in good, next model, split or park.
+- `packet`: the catch-up packet; shares code with `frontdoor::packet`.
+- `judge`: runs the locked checks and checks `files_allowed`.
+- `progress`: the stall guard.
+- `handoff`: written by code after every turn.
+
+It talks to the router (`frontdoor::router`), `fleet::FleetBridge`, `joblog`, `autopilot::may_spend`, `autopilot::review`, `waiting` and `reports`. Nothing is lifted from Craft Anything yet, so the code map's `reuses:` block, which the sky draws as a reuse line (SKY-6), has no line for it; the PR that first lifts code (§7 question 8) adds that line.
+
 ## 7. Open questions for the feature's Spec
 
 1. Is the work loop only for Local only, or the normal way every star is built, with Local only as a routing rule on top?

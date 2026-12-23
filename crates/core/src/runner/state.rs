@@ -1,5 +1,6 @@
 //! The run state of one unit in one workflow: where it is, how often each step failed, and what
-//! the last call did. It is saved after every call, so a restart resumes at the same step.
+//! the last call did. It is saved after every call, so a restart resumes at the same step. Each
+//! file is written whole (`lock::write_whole`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -1,6 +1,7 @@
 //! unit-proof (#405): the red check. A unit's test must fail on the branch before its code
 //! lands. `red_check` judges one finished run of the test command. The caller runs the command
-//! and passes its exit code and output; this module runs nothing.
+//! and passes its exit code and output; this module runs nothing. The `switchboard unit
+//! red-check` and `codemap-check` faces are not wired yet.
 
 /// What the red check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
