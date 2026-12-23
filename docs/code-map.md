@@ -6,7 +6,7 @@ Each source file has one line of its own, at most 400 bytes and with no issue nu
 
 Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; every other module below is **present**. Each file's line carries its status.
 
-Not every source file has its own line yet (some face and CLI files are named only inside a section's prose or share a line): the code map revision, wave 2 of ROADMAP.md's "Build waves", finishes that and turns on the check that keeps it so.
+Every source file under `crates/*/src/`, `app/src-tauri/src/`, `app/src/` and `app/scripts/` has its own line; the last node of the code map revision (wave 2 of ROADMAP.md's "Build waves") turns on the check that keeps it so.
 
 reuses:
 - brocrew: the chat parts, the Waiting on you item, the work report entry and the fixed-report shape (Apache-2.0; our fork is archived, read and copied from only)
@@ -313,6 +313,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### it
 `crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`), the `it-triage` job (`triage_job`) and a ladder-out bug (`ladder_out_bug`).
+`app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools.
@@ -325,6 +326,26 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core.
 
 ### shell
-`app/src-tauri/`, `app/src/App.tsx`, `app/src/core.ts`, `app/src/ErrorBanner.tsx` · SHELL-1, SHELL-2, SHELL-3 · present (empty window, wired to the core: `views`, `settings_missing`, `fleet_errors` (newest first, read from the errors kept in the app data folder, #375: `keep_errors_in`, `fleet_error_rows`); the error banner present); the AppImage present: `tools/build-appimage.sh` builds it inside the craft-build container). `tools/check-notices.py` (present) lists every file under `app/src/brocrew/` and fails on one without its Apache-2.0 notice. `app/src/brocrew/` holds BroCrew's lifted chat helpers (present): `composer-notice.ts`, `message-links.ts`, `message-paths.ts` and `ipc-types.ts`, all listed in `NOTICE`.
-
-`app/src/scenes.ts`, `app/scripts/scenes.mjs` · shell-scenes (#492) · present. Named states of the face (`budget-braked`, `sky-with-drift`, `waiting-empty`, `populated`), each a view and the core answers it needs; `seedScene(name)` answers through Tauri's `mockIPC`, and a command the scene does not answer rejects. Dev only: `VITE_FIXTURE=1` makes `vite.config.ts` seed the dev server's page (`?scene=<name>`, else `VITE_SCENE`, else `populated`), in a plain browser only; the `populated` answers are in `app/src/dev-fixtures.ts`. `npm run scenes [-- --only <name>]` writes `app/scenes-out/<name>-<width>x<height>.png` at 1280x800 and 800x1280 with Playwright's Chromium. Tests: `app/src/scenes.test.tsx`.
+`app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`; `views` and `budget_refresh` have no caller in the face.
+`app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner, the Report bug button and the held Chat request.
+`app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
+`app/src/ErrorBanner.tsx` · present · SHELL-3: `ErrorBanner`, the newest core or fleet error shown in place with the rest behind a button, and `fromFleetError`.
+`app/src/main.tsx` · present · SHELL-1: the face's entry: loads `theme.css` and renders `App`.
+`app/src/views/index.ts` · present · SHELL-1: `VIEWS`, the views by tab name in tab order, and the `ViewName` type.
+`app/src/views/Empty.tsx` · present · SHELL-1: `Empty`, the "no data yet" state an empty view shows.
+`app/src/external-links.ts` · present · opens a link to another site in the system browser, never in the app window (`openExternalLinksInBrowser`, `isExternalLink`).
+`app/src/report-bug.ts` · present · the Report bug button's action: a prefilled new issue holding only the app version and the open view (`reportBug`, `buildBugReportUrl`).
+`app/src/theme.css` · present · the app's one look, the Astrolabe rail: its palette as custom properties, its controls and every view's styles.
+`app/src/scenes.ts` · present · DEV only: named states of the face, each a view and the core answers it needs, which `seedScene` answers through Tauri's `mockIPC`; used by the tests and the dev server, never a build.
+`app/scripts/scenes.mjs` · present · `npm run scenes [-- --only <name>]`: writes a PNG of each scene at two sizes to `app/scenes-out/`, with Playwright's Chromium.
+`app/src/dev-fixtures.ts` · present · DEV only: the face's sample data, the answers of the `populated` scene (`POPULATED_ANSWERS`) and the sample Chat turns (`DEV_CHAT_TURNS`).
+`app/src/brocrew/AssistantMessage.tsx` · present · SHELL-2: `AssistantMessage`, one Chat answer with the line naming its service, model and router step, lifted from BroCrew.
+`app/src/brocrew/UserMessage.tsx` · present · SHELL-2: `UserMessage` and `MessageText`, lifted from BroCrew; its link buttons show only when a `resolveLink` is passed, which only tests do.
+`app/src/brocrew/PromptComposer.tsx` · present · SHELL-2: `PromptComposer`, the Chat view's text box and Send, ported from BroCrew.
+`app/src/brocrew/ReportEntry.tsx` · present · SHELL-2, REP-1: `ReportEntry`, one report with its five parts, and `reportTime` and `duration`, lifted from BroCrew.
+`app/src/brocrew/WaitingItem.tsx` · present · SHELL-2, WAIT-1: `WaitingItem`, one Waiting on you item with its source link and one action, lifted from BroCrew.
+`app/src/brocrew/composer-notice.ts` · present · SHELL-2: the `SendBlock` type, why Send cannot go, lifted from BroCrew.
+`app/src/brocrew/ipc-types.ts` · present · SHELL-2: the link and file path types the lifted BroCrew helpers import.
+`app/src/brocrew/message-links.ts` · present · SHELL-2: BroCrew's message link names and failure words, used by `UserMessage.tsx` (`linkFailureReason`); nothing outside tests calls its `internalLinkStart`.
+`app/src/brocrew/message-paths.ts` · present · SHELL-2: BroCrew's file path helpers for messages (`answerFor`, `pressFailedWords`), which nothing outside tests calls.
