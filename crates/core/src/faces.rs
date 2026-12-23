@@ -2,6 +2,9 @@
 //!
 //! The registry shape follows the command/tool descriptors in `storytold/craft-anything`
 //! at `2e7f276` (MIT OR Apache-2.0), adapted for Switchboard's three faces and effect model.
+//!
+//! `mcp.rs` lists and gates its tools from `REGISTRY`, and its `write_call` routes the front door
+//! tools by it. Tests check the registry against the CLI's `USAGE` and MCP's `tools/list`.
 
 use serde_json::{json, Value};
 

@@ -1515,7 +1515,8 @@ const MARKS_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// #426: the new repos Switchboard itself made for a restore and has not finished, by the new
 /// repo's name in lower case, in `<data>/waiting/new-repo-restores.json`. A retry of a restore
 /// is allowed into a repo that is here and into no other one that exists; the record goes when
-/// the restore is through (`restore_to_new_marked_from`).
+/// the restore is through (`restore_to_new_marked_from`). The retry runs only the steps not yet
+/// done (`restore_into` skips them).
 pub struct Marks {
     path: PathBuf,
 }

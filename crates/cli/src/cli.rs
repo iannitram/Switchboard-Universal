@@ -1122,6 +1122,8 @@ fn drop_command(
 /// core checks it again. No role is allowed, as the confirm is mine; nothing inside a job
 /// worktree. Only a restore into a new repo is confirmed here: an archive, and a restore over
 /// a live repo, are confirmed in the app (CORE-3).
+/// It goes through `Writes::confirm_restore_new`, `confirm::request_text_for` and
+/// `confirm::confirm_into`, under `rules::guard_restore_new`.
 fn confirm_command(
     args: &super::Args,
     into: Option<&str>,

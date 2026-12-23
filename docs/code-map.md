@@ -2,7 +2,7 @@
 
 Updated: 2026-12-23
 
-What each module owns, the Musts it carries (`SPEC.md`), what it talks to, and its status. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
+Each source file has one line of its own, at most 400 bytes and with no issue number: `` `path` · status · one sentence `` saying what the file owns, its Musts (`SPEC.md`) and the few public names a caller uses. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
 Status today: all 1.0 core modules, CLI/MCP faces, and React views are **present** with no `todo!` stubs remaining in `crates/core/src`, `crates/cli/src`, or `app/src-tauri/src` (checked 2026-12-23). The core command registry (`faces.rs`), face parity check (`parity.rs`), stable error codes (`error.rs`), and CI architecture lints (`tools/ci.sh`, `tools/arch_lint.py`) are present. On the `runner` feature, the spec loader, step engine, owner waiting items, roadmap graph/units/drift, unit proof/frontier/claim/job/land, bug intake/fix/sweep, and the Roadmap lens (`sky-roadmap-graph`) are present, as are the live runs `roadmap-run-live` (`runner/roadmap_run.rs`), `bug-loop-live` (`runner/bug_loop.rs`) and `run-scoring` (`runner/score.rs`). Only `workloop/` (`local-only`, after 1.0) is planned. Not every source file has its own line yet (the face's `sky3d/` and `brocrew/` files and several `frontdoor/` and `autopilot/` files are named only inside a section's prose): the code map revision, wave 2 of ROADMAP.md's "Build waves", gives each file one line and turns on the check that keeps it so.
 
@@ -27,23 +27,23 @@ modules:
 - shell-scenes: app/src/scenes.ts (present)
 - shell-scenes: app/scripts/scenes.mjs (present)
 
-(The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof (#405). Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
+(The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
 ## Layout
 
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,platform,clock,error,lock,faces,parity,confirm,renumber}.rs
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,platform,clock,error,lock,faces,parity,confirm,renumber,lib}.rs
   src/github/                 snapshot, transport, poll, live, queue, merge, archive
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,budget,backup,backup_run,it}.rs
-  src/bug/                    the bug row and owner table; bug intake (scan, capture, validate, owner, dedupe, record, archive); bug fix (next, job, attempts, lesson-check, signature-check, status-row); bug sweep (sweep)
+  src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, adapters, packet, sticky, thread, answer, ask, chat, implicit_log, rating_log
   src/autopilot/              review, driver, instructions, classify, weekly, loops, passes, run
-  src/runner/                 workflow spec types, loading and validation; the step engine, its run state and the owner steps' waiting items
-  src/roadmap/                the roadmap graph (ROADMAP's nodes and unspecified blocks, node spec files), its lint, its drift against the issues, and the units plan (issues and blocked-by links)
-  src/unit/                   proof: the red check of a unit's test command; frontier: the unit frontier (open, unclaimed, unblocked units) and the next one to take; claim: the claim file lock, its release and the stale reaper; job: the fleet job and brief of a claimed unit, from its node spec file; land: the code map check, the pull request and the resolution of a unit
+  src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
+  src/roadmap/                graph, units, drift
+  src/unit/                   proof, frontier, claim, job, land
   src/workloop/               planned (after 1.0, `local-only`): backlog, run, packet, judge, progress, handoff
   tests/                      one test file per issue; fixtures/ (fleet stub, recorded answers)
 crates/cli/                   the `switchboard` binary: main.rs, cli.rs, cli_frontdoor.rs, mcp.rs, mcp_frontdoor.rs, autopilot.rs
@@ -57,13 +57,13 @@ tools/                        repo checks and CI gate (`ci.sh`, architecture lin
 How they interlink:
 
 ```
- GUI (app/) --invoke--> app/src-tauri/commands.rs --+
- CLI (crates/cli/cli.rs) ---------------------------+--> switchboard-core --> rules::guard (every write)
- MCP (crates/cli/mcp.rs) ---------------------------+         |
-                                                              +--> fleet::FleetBridge --> pipeline repo tools/fleet/fleet.py --json
-                                                              +--> github::poll --> GraphQL / REST (transport) --> snapshot store
-                                                              +--> github::queue --> fleet ghq (creates)     github::merge --> merge_pr.py
-                                                              +--> frontdoor::adapters --> llama-swap, Gemini, DeepSeek, Claude API, ChatGPT
+ GUI (app/) --invoke--> app/src-tauri/src/commands.rs --+
+ CLI (crates/cli/src/cli.rs) ---------------------------+--> switchboard-core --> rules::guard (every write)
+ MCP (crates/cli/src/mcp.rs) ---------------------------+         |
+                                                                  +--> fleet::FleetBridge --> pipeline repo tools/fleet/fleet.py --json
+                                                                  +--> github::poll --> GraphQL / REST (transport) --> snapshot store
+                                                                  +--> github::queue --> fleet ghq (creates)     github::merge --> merge_pr.py
+                                                                  +--> frontdoor::adapters --> llama-swap, Gemini, DeepSeek, Claude API, ChatGPT
 ```
 
 The views read only the snapshot and the fleet bridge. No face writes to GitHub or runs a shell command; every write passes `rules::guard`.
@@ -86,42 +86,46 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ## Modules
 
 ### core-settings
-`crates/core/src/settings.rs` · CORE-5 · present. The one settings file: pipeline repo clone, NextCloud backups folder, vault agents folder. `Settings::missing()` names what is not set; `load` gives defaults for a missing file. Read by every module that needs a path. Face: a Settings view (`app/src/views/Settings.tsx`, present).
+`crates/core/src/settings.rs` · present · CORE-5: the one settings file (pipeline repo clone, NextCloud backups folder, vault agents folder), read by every module that needs a path; `Settings::missing` names what is unset; `load` and `save` read and write it.
+
+`app/src/views/Settings.tsx` · present · CORE-5: the Settings view (`Settings`), which shows the three paths, says which are not set and saves them.
 
 ### core-fleet
-`crates/core/src/fleet.rs` · CORE-1, CORE-2, AUTO-1 · present. `FleetBridge` runs `<python> <root>/tools/fleet/fleet.py <cmd> --json` (root from settings, `FLEET_ROOT` overrides) and parses it; a non-zero exit or bad JSON is a `FleetError` (command, exit code, stderr), recorded in `FleetErrorLog`, never a guessed value. Tests use `tests/fixtures/fleet-stub/` (`FLEET_STUB_EXIT`, `FLEET_STUB_BADJSON`, answers in `answers/<cmd>.json`). Used by abilities, joblog, budget, github::queue, autopilot, it. `clean_child_env(cmd)` (with the pure `clean_ld_library_path(ld, appdir)`) takes the packaged app's `PYTHONHOME`, `PYTHONPATH`, `PYTHONDONTWRITEBYTECODE` and its `APPDIR` entries in `LD_LIBRARY_PATH` out of every fleet child's environment, the bridge's and `FleetStarter::start`'s.
+`crates/core/src/fleet.rs` · present · CORE-1, CORE-2, AUTO-1: `FleetBridge` runs the pipeline's `fleet.py <cmd> --json` and parses it; a failure is a `FleetError`, kept in `FleetErrorLog`, never a guessed value; `clean_child_env` cleans a child's environment.
 
 ### core-fleet-errors
-`crates/core/src/fleet_errors.rs` · CORE-2, IT-2 · present (#375). The fleet errors the app records, kept in `<data>/fleet-errors.jsonl`: one `FleetErrorRecord` per line (command, exit code, stderr, reason as `{"kind": ..}`, undo note, and the shown `message`), appended whole under `lock::FileLock`, kept to the last `FLEET_ERROR_LOG_CAP` (50) lines. `record` returns an error, never panics; `load` reads newest first, skips and counts a line that does not read (`Recorded::skipped`); no file is no errors. The app's `fleet_errors` list and the CLI's `errors` both read through `load`. Failures in the CLI or MCP themselves are not recorded.
+`crates/core/src/fleet_errors.rs` · present · CORE-2, IT-2: the recorded fleet errors in `<data>/fleet-errors.jsonl`, the last 50; `record` appends one, `load` reads newest first and counts unreadable lines in `Recorded`.
 
 ### core-abilities
-`crates/core/src/abilities.rs` · the abilities index · present. Reads `fleet actions --json`: every action and request kind (`"request": true`) with `needs` and `first`, and per kind the model for each service (`models`, `model(kind, service)`): the `ok.<service>.model` rows, plus `ok.qwen: true` and a top-level `claudeapi: true` filled from `tools/fleet/config.json` (`FleetModels`: this machine's `qwen_model`, `ok.claude`'s tier through `claudeapi_models`; `load_with`). Read by the router (FD-1, FD-3) and FD-12.
+`crates/core/src/abilities.rs` · present · FD-1, FD-3, FD-12: the abilities index from `fleet actions --json`: each action and request kind, its `needs`, and the model per service; `AbilitiesIndex::load_with`, `model`, `FleetModels`.
 
 ### core-joblog
-`crates/core/src/joblog.rs` · CORE-4 · present. One `JobRow` shape for ledger attempts and local chat rows; a missing field is `None` and shows as "not recorded". U9's asked fields (`checks`, `escalation_step`, `review_fix_loc`) are in the shape and read as "not recorded" until the pipeline batch writes them. Read by reports, the router (FD-4) and budget.
+`crates/core/src/joblog.rs` · present · CORE-4: one `JobRow` per attempt, from the fleet ledger and the local chat rows; a missing field shows as "not recorded"; `read_all`, `row_from_ledger`; read by reports, the router (FD-4) and budget.
 
 ### core-rules
-`crates/core/src/rules.rs` · CORE-3 (and the worktree test for CLI-3, MCP-3) · present. `guard(caller, action)` for merge, repo archive (the `archive` request; `delete` is an alias) and restore over a live repo; `guard_restore_new(caller, repo)` for a restore into a new private repo (the CLI may confirm it, #426); the same `Verdict` and text whichever face asks. `guard_pool_edit(caller, pool)` for a budget pool edit: the app, or the budget-manager role from the CLI or MCP, never inside a job worktree. Called by github::merge, backup restore, cli, mcp and the Tauri commands.
+`crates/core/src/rules.rs` · present · CORE-3, CLI-3, MCP-3: the one write guard, same verdict from every face: `guard` (merge, archive, restore over live), `guard_restore_new`, `guard_pool_edit`, `guard_autopilot`, `guard_front_door`; refuses in a job worktree.
 
-- CORE-3, BAK-3 confirm in the app (`crates/core/src/confirm.rs`: `guarded_request`, `confirm_with`, `confirm`, `Done`, `drop_request`, `drop_requests_for`, `Dropped`; the `confirm_guarded` and `drop_guarded` commands; the confirm step in `Waiting.tsx`): present. A request is turned down (#347) by the step's "Drop the request" button, `switchboard drop <archive | restore> <repo>` or the project-manager's MCP `drop_request`: the item and its held-restore record go, nothing else happens. MCP files a request with the project-manager's `request_archive` and `request_restore` (`mcp.rs` `guarded_request`); no MCP tool confirms. An archive or restore request the CLI or MCP left in Waiting on you is read back from its item, goes through `guard` as the app with my confirm, and runs only when the repo's `owner/name` was typed letter for letter (the view enables Confirm on a match, the core checks the typed name again); a refusal changes nothing. A restore runs `backup::restore_over_live` from the repo's backup folder; one that held comments or closes back keeps its item with `HELD_ACTION`, and its next confirm runs `backup::restore_held_over_live` (`Pass::Held` with the record of what the restore made, kept beside the item in `<data>/waiting/held-restores.json` by `HeldRecords`: no ref push, no issue queued). An archive request (worded `to archive`; the older `to delete` is read the same) archives the repo (`crates/core/src/github/archive.rs`: `archive_repo`, one `PATCH {"archived": true}`); nothing is ever deleted (#347). A restore request can go to a new private repo instead (#347): the step's "Restore to a new private repo instead" box sends `into`, `confirm_into_with` runs `Actions::restore_new` (`backup::restore_to_new`: `restore_history` then `restore_issues` on the new repo, under the same guard and typed name), and a held restore keeps the new repo in its record (`Made::into`). The box is ticked by default (#426). The CLI confirms only this path: `switchboard confirm restore <repo> --into <new>` (`cli.rs` `confirm_command`, `Writes::confirm_restore_new`, `confirm::request_text_for`) goes through `guard_restore_new` and the same `confirm_into`; it cannot confirm an archive or an over-live restore. A restore that stopped half-done keeps `backup::Marks` (`<data>/waiting/new-repo-restores.json`): a retry may reuse that repo and runs only the unfinished steps (`restore_into`); any other existing repo is refused; cleared on success. Old `to delete` items are shown as `to archive` (`waiting.rs` `shown`, `Waiting.tsx` `shownItem`).
-- `guard_front_door(caller, what)` (#384): an ask, a send as job or a rating from the CLI or MCP needs the project-manager role and is refused inside a job worktree; the app passes: present.
+`crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; `guarded_request`, `confirm`, `confirm_into`, `drop_request`, `drop_requests_for`, `HeldRecords`.
 
 ### core-platform
-`crates/core/src/platform.rs` · the R04 seams · present. See Platforms above.
+`crates/core/src/platform.rs` · present · The R04 seams (see Platforms above): `current_os`, `python_launcher`, `default_dev_root`, `default_nextcloud_dir`, `loadout_probes`, `TokenStore`.
 
 ### core-clock, core-error, core-error-code
-`crates/core/src/clock.rs`, `error.rs` · present. The injected clock (`Clock`, `SystemClock`, `FixedClock`) and `CoreError`, the one error faces see.
+`crates/core/src/clock.rs` · present · The injected clock the poll, reading ages and the weekly run tell time by: `Clock`, `SystemClock`, `FixedClock`.
 
-`crates/core/src/error.rs` · #491 · present. `ErrorCode` has stable snake_case serialized names; `ErrorBody` carries the code, current message, retryability, fix and optional machine reason. Every `CoreError` and fleet failure reason maps to one body. The CLI emits `{"error": ...}` for `--json` failures; MCP tool failures put that body JSON in the text block.
+`crates/core/src/error.rs` · present · SHELL-3: `CoreError`, the one error faces see, and the envelope CLI and MCP share: `ErrorBody` with a stable `ErrorCode`, message, retryability, fix and optional reason.
 
 ### core-faces
-`crates/core/src/faces.rs` · #489, #497 · present. The command registry (`REGISTRY`): each command's effects and its Tauri, CLI, MCP, and `ui_only` faces, plus MCP roles, input schemas, and descriptions. `mcp.rs` lists and gates tools from it and `write_call` routes the front-door ones by it; `crates/cli/tests/mcp_registry.rs` and `crates/core/tests/faces_registry.rs` verify the registry against `USAGE` and `tools/list`.
+`crates/core/src/faces.rs` · present · The command registry `REGISTRY`: each `CommandSpec` gives a command's `Effect`s and its Tauri, CLI, MCP or `ui_only` faces, with MCP roles, input schema and description.
 
 ### core-parity
-`crates/core/src/parity.rs` · #490 · present. Reads `generate_handler![...]` from `app/src-tauri/src/main.rs`, `call(...)` sites from `app/src/`, and `REGISTRY` rows (`crates/core/src/faces.rs`), verifying that every Tauri command has a CLI or MCP counterpart or an explicit `ui_only` reason. Tested by `crates/core/tests/face_parity.rs` and `crates/cli/tests/face_parity_mcp.rs`.
+`crates/core/src/parity.rs` · present · The face parity check: every Tauri command has a CLI or MCP counterpart or a `ui_only` reason; `read_handlers`, `face_calls`, `face_bypasses`, `problems`.
 
 ### core-lock
-`crates/core/src/lock.rs` · BUD-2, CORE-2 · present. One writer at a time for a file the core reads, changes and writes back, across threads and processes on every OS, no extra crate (#416): `FileLock::take(target, wait)` makes `<target>.switchboard-lock` with `create_new`, waits up to `wait`, takes over a lock older than `STALE_LOCK` (10 min, a dead run's), and removes it on drop. `run_tag` and `temp_path` give each run its own temp file names, as the backup's `run_tag` does (#363). A lock held longer than a moment is kept fresh (`refresh`, `keep_fresh`; `kept_fresh` for one held across calls, by its own thread, #385) so it is not taken for a dead run's; `held(target)` says whether a live run holds it. #431: the lock file names its holder (`token=`, `place=`, `pid=`, `start=`, `holder=` lines; `place` is the boot and pid namespace on Linux, the machine name elsewhere, and a holder from another place is never judged gone; `take_for` says what it is doing, `note` changes that while held); `refresh`, `kept_fresh` and the drop touch or remove it only while it still holds their token; a lock whose holder's process is provably gone (`autopilot::loops::alive`) is taken over at once, one with no process in it (the old one-line format) waits for `STALE_LOCK`; the timeout error names the holder and says to wait or check, and offers removal only when the holder is gone. `write_whole(target, text)` writes a temp file of its own and renames it over the target (snapshots, `autopilot.json`, backup restore marks). `rename_retrying(from, to)` shares its bounded Windows access-refusal retry (100 retries, 10 ms apart); on other platforms it is a plain rename (#447).
+`crates/core/src/lock.rs` · present · BUD-2, CORE-2: one writer at a time for a file, across threads and processes: `FileLock::take` and `take_for`, `held`, `write_whole`, `rename_retrying`; a stale or dead holder's lock is taken over.
+
+### core-lib
+`crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
 
 ### github-snapshot
 `crates/core/src/github/snapshot.rs` · GH-1 · present. `RepoSnapshot` (issues, PRs with verdicts and CI on head, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`: one JSON file per repo under the app's data folder, with its age, saved whole through a temp file of each save's own (`lock::write_whole`, #431).

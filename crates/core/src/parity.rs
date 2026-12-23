@@ -1,3 +1,7 @@
+//! The face parity check. It reads `generate_handler![...]` from `app/src-tauri/src/main.rs`,
+//! the `call(...)` sites from `app/src/` and the `REGISTRY` rows (`faces.rs`), and reports every
+//! Tauri command that has neither a CLI or MCP counterpart nor an explicit `ui_only` reason.
+
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

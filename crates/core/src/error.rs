@@ -1,5 +1,8 @@
 //! The one error type faces see. SHELL-3 shows it in place: the command that failed and the
 //! first lines of its output.
+//!
+//! The CLI prints `{"error": <ErrorBody>}` for a `--json` failure; a failed MCP tool call puts
+//! that body's JSON in its text block.
 
 use crate::fleet::FleetError;
 use serde::Serialize;

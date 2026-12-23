@@ -16,6 +16,12 @@
 //! CORE-3: the CLI calls the archive request `archive`, and `delete` stays as a silent alias for
 //! it. The CLI confirms a restore into a new private repo with
 //! `switchboard confirm restore <repo> --into <new>`.
+//!
+//! The app runs this through its `confirm_guarded` and `drop_guarded` commands, from the confirm
+//! step in `Waiting.tsx`. A request is turned down by that step's "Drop the request" button,
+//! `switchboard drop <archive | restore> <repo>` or the project-manager's MCP `drop_request`.
+//! MCP files a request with the project-manager's `request_archive` and `request_restore`; no
+//! MCP tool confirms one.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

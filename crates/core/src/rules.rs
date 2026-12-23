@@ -1,5 +1,7 @@
 //! CORE-3: the one guard every write passes through. It takes the face and the role and
 //! answers the same way, with the same refusal text, whichever face asked.
+//!
+//! Called by `github::merge`, the backup restore, the CLI, MCP and the Tauri commands.
 
 use crate::CoreError;
 
