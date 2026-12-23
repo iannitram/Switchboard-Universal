@@ -185,7 +185,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/sky/DriftList.tsx` · present · SKY-5: `DriftList`, the drift items the core sent, each linking to the issue or ROADMAP.md that fixes it.
 `app/src/sky/ReuseLines.tsx` · present · SKY-6: the SVG map's dashed line from a project to each one it reuses, amber on a warning (`reuseLines`, `ReuseLines`).
 `app/src/sky/RoadmapView.tsx` · present · the Roadmap lens (`RoadmapView`): scrollable columns of selectable stars with blocked-by lines and the picked star's panel.
-`app/src/sky/SkyMap.tsx` · present · SKY-1, SKY-2: the flat SVG sky used without WebGL (`SkyMap`): a constellation per repo with drift count, reuse lines and the ages line.
+`app/src/sky/SkyMap.tsx` · present · SKY-1, SKY-2, SKY-9: the flat SVG sky used without WebGL (`SkyMap`): a constellation per repo with drift count, reuse lines and the ages line.
 `app/src/sky/StarPanel.tsx` · present · SKY-8: `StarPanel`, one star's labels, size, PR, review verdict, fleet job and GitHub link.
 `app/src/sky/chain.ts` · present · SKY-7: `highlightChain`, the stars a focused star waits on and those waiting on it; a cycle ends.
 `app/src/sky/geometry.ts` · present · SKY-1, SKY-2, SKY-3: view coordinates for the SVG sky (`project`, `glow`, `RINGS`, `layoutConstellation`).
