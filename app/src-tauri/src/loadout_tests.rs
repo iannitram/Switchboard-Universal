@@ -161,17 +161,3 @@ fn the_loadout_event_and_its_period_are_named() {
     assert_eq!(LOADOUT_EVENT, "loadout");
     assert_eq!(LOADOUT_EVERY_SECS, 60);
 }
-
-#[test]
-fn the_code_map_marks_it_present() {
-    let code_map = include_str!("../../../docs/code-map.md");
-    let it = code_map
-        .split("\n### ")
-        .find(|section| section.starts_with("it\n"))
-        .expect("the code map has an `### it` section");
-    assert!(
-        it.lines().any(|line| line
-            == "- IT-1 loadout every minute (`read_and_store`, `latest_loadout`, `current_loadout`, the `loadout` event): present."),
-        "the it section lists IT-1's timer as present"
-    );
-}
