@@ -1,8 +1,8 @@
 //! Switchboard core: the one library every face (the GUI, the `switchboard` CLI and
 //! `switchboard mcp`) calls. The core owns every rule; faces hold none of their own.
 //!
-//! Each module names the Musts it owns (SPEC.md) in its own header. The code map
-//! (`docs/code-map.md`) gives each source file one line with its status, and an issue that
+//! Each module's header says what it owns, with its Musts (SPEC.md) where it has any. The code
+//! map (`docs/code-map.md`) gives each source file one line with its status, and an issue that
 //! fills a module moves it from planned to present.
 
 // Skeleton only: stubs take arguments they don't read yet. Remove once the last stub is filled.

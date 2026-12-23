@@ -3,10 +3,11 @@
 //! and parses the result. Only commands with `--json`; one that lacks it gets `--json` added
 //! in a pipeline repo change, never text parsing.
 //!
-//! Used by abilities, joblog, budget, `github::queue`, autopilot and it. `clean_child_env` cleans
-//! the environment of every fleet child, the bridge's and `FleetStarter::start`'s
-//! (`autopilot::passes`). Tests run the stub in `tests/fixtures/fleet-stub/`: `FLEET_STUB_EXIT`
-//! and `FLEET_STUB_BADJSON` make it fail, and it answers from `answers/<cmd>.json`.
+//! Used by abilities, budget, reports, backup, confirm, it, `github::queue`, autopilot, frontdoor
+//! and runner. `clean_child_env` cleans the environment of every fleet child, the bridge's and
+//! `FleetStarter::start`'s (`autopilot::passes`). Tests run the stub in
+//! `tests/fixtures/fleet-stub/`: `FLEET_STUB_EXIT` and `FLEET_STUB_BADJSON` make it fail, and it
+//! answers from `answers/<cmd>.json`.
 
 use crate::platform::{current_os, python_launcher};
 use serde_json::Value;
