@@ -489,13 +489,7 @@ impl HeldRecords {
     }
 
     fn load(&self) -> Result<BTreeMap<String, Made>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
     /// The record kept for the request `text`, `None` when there is none.
@@ -503,34 +497,25 @@ impl HeldRecords {
         Ok(self.load()?.remove(text))
     }
 
-    /// Keeps `made` for the request `text`, or drops its record (`None`). A read, change and
-    /// write under the file's lock (#431), pretty JSON to a temp file of this run's own
-    /// (`lock::temp_path`), then renamed over the file; no change writes nothing.
+    /// Keeps `made` for the request `text`, or drops its record (`None`). A change under the
+    /// file's lock through `state_file::change`: pretty JSON, written whole; no change writes
+    /// nothing.
     fn set(&self, text: &str, made: Option<&Made>) -> Result<(), CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
         if made.is_none() && !self.load()?.contains_key(text) {
             return Ok(());
         }
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let _held = crate::lock::FileLock::take_for(
+        crate::state_file::change(
             &self.path,
             self.wait,
-            "a change to the held restores",
-        )?;
-        let mut all = self.load()?;
-        let changed = match made {
-            Some(made) => all.insert(text.to_string(), made.clone()).as_ref() != Some(made),
-            None => all.remove(text).is_some(),
-        };
-        if !changed {
-            return Ok(());
-        }
-        let mut body = serde_json::to_string_pretty(&all)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-        body.push('\n');
-        crate::lock::write_whole(&self.path, body.as_bytes())
+            Some("a change to the held restores"),
+            |all: &mut BTreeMap<String, Made>| {
+                let changed = match made {
+                    Some(made) => all.insert(text.to_string(), made.clone()).as_ref() != Some(made),
+                    None => all.remove(text).is_some(),
+                };
+                Ok(((), changed))
+            },
+        )
     }
 }
 
