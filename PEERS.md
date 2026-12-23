@@ -25,9 +25,20 @@ peer: josegonzalez/python-github-backup | MIT | backing up a repo's issues, PRs,
 peer: winfunc/opcode | AGPL-3.0 | a desktop GUI for Claude Code sessions and agents; AGPL, so ideas only
 peer: smtg-ai/claude-squad | AGPL-3.0 | managing several terminal agents (Claude Code, Codex, opencode) at once; AGPL, so ideas only
 
-### Notes moved from SPEC.md `## Prior art`
+### What we take from each
 
 **Status: awaiting my approval (R41).** Proposed list of projects doing the same thing, with their licenses. Their code comes in only when the license allows it, with credit; otherwise only their ideas.
+
+| Project | What we take | Where it lands |
+|---|---|---|
+| BroCrew (our archived fork, upstream `brocrew/brocrew`) | Code: the plain TypeScript chat parts (message paths, links, receipts, composer notices) lifted as is; the Vue composer, messages, Waiting on you item and work report entry ported to React (U2) | `app/src/brocrew/`, each file with its notice (SHELL-2) |
+| rengwu/wayfinder-maps | The look of the sky; the renderer is ours | `sky` face, credited in the README |
+| ocuclaw/obsidian-wayfinder | Code adopted with credit (`NOTICE`): the dependency layers and in-column order (`app/src/sky/layers.ts`). Ideas: the takeable frontier | `sky` (SKY-3, SKY-7) |
+| ccusage/ccusage | Ideas: reading Claude Code's local usage logs; code adopted with credit (`NOTICE`): the list of Claude configuration folders | BUD-4's estimate |
+| josegonzalez/python-github-backup | Ideas: what a full repo backup covers | `backup` (BAK-1) |
+| musistudio/claude-code-router, BerriAI/litellm, lm-sys/RouteLLM | Ideas: rule routing, fallbacks and cost tracking, cost-quality trade | `frontdoor` router and adapters |
+| BloopAI/vibe-kanban, mvschwarz/openrig | Ideas: a board of agent work per worktree; one map of agent roles | `reports`, `autopilot` |
+| winfunc/opcode, smtg-ai/claude-squad | Ideas only | - |
 
 ## Imported code
 

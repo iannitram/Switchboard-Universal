@@ -72,7 +72,7 @@ The views read only the snapshot and the fleet bridge. No face writes to GitHub 
 
 ## Platforms (R04)
 
-1.0 ships one AppImage for Linux (SteamOS on the Strix Halo computer). Mac and Windows build and test the core and the CLI in CI from day one, and every OS difference sits in `crates/core/src/platform.rs`:
+1.0 ships one AppImage for Linux (SteamOS on the Strix Halo computer, Desktop Mode; Game Mode is U1). Mac and Windows build and test the core and the CLI in CI from day one, and every OS difference sits in `crates/core/src/platform.rs`:
 
 | Seam | Linux (1.0) | Mac (`platforms`, After 1.0) | Windows (`platforms`, After 1.0) |
 |---|---|---|---|
@@ -82,6 +82,8 @@ The views read only the snapshot and the fleet bridge. No face writes to GitHub 
 | Tokens | `gh auth token`; keychain later | Keychain | Credential Manager |
 | Loadout probes | the fixed Linux list (IT-1) | empty until `platforms` | empty until `platforms` |
 | Bundle | AppImage (WebKit bundled) | dmg | nsis |
+
+The `platforms` feature (After 1.0) fills in the Mac and Windows seams and adds the dmg and nsis bundles.
 
 The face is plain React and has no OS code. Paths are always built with `Path::join`, never with `/`.
 
