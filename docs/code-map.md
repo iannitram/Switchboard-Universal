@@ -127,22 +127,27 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### core-lib
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
 
+### github
+`crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
+
 ### github-snapshot
-`crates/core/src/github/snapshot.rs` · GH-1 · present. `RepoSnapshot` (issues, PRs with verdicts and CI on head, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`: one JSON file per repo under the app's data folder, with its age, saved whole through a temp file of each save's own (`lock::write_whole`, #431).
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`.
 
 ### github-transport
-`crates/core/src/github/transport.rs` · present. `GitHubTransport`: GraphQL, REST GET with `If-None-Match`, and REST PATCH (`rest_patch`: closes, body rewrites and the archive, the writes that are not creates; a transport that does not implement it refuses); `Recorded` replays answers in tests and logs each PATCH. Token from `platform::TokenStore`.
+`crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs`, `crates/core/src/github/live.rs` · GH-1, GH-2, GH-3 · present. The 10-minute poll (`Poller::tick`), the Refresh button (`refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`after_write`). In the app (`live.rs`, #240): the repos it reads (the priority copy's order, then the rest of the snapshot store, by name); a thread in `app/src-tauri/src/main.rs` that ticks every minute and sends `snapshot`; the `refresh_all` command the Sky's Refresh button calls.
+`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`) and refresh-on-action (`Poller::after_write`).
+`crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`.
 
 ### github-queue
-`crates/core/src/github/queue.rs` · GH-4 · present. `send(fleet, creates)`: one `fleet ghq add-batch` then `fleet ghq run`; a stop on a rate limit leaves items queued, never a failure. `send_keyed` also answers each create's queue key and whether the batch added it; `records(fleet, keys)` reads those items from the queue's own record (`queue.json` in the folder `fleet ghq status` names).
+`crates/core/src/github/queue.rs` · present · GH-4: every create goes through `fleet ghq`: `send`, `send_keyed` (each create's queue key) and `records` (the queue's own record of those items).
 
 ### github-merge
-`crates/core/src/github/merge.rs` · GH-5 · present. `eligibility(pr, carried_over)` (PASS on head or carried by patch-id, CI green on head) and `merge` through `merge_pr.py` (dry run, then push) after `rules::guard`. Never `gh pr merge` or the merge API.
-- AUTO-4 merge passed PRs (`ready_to_merge`, `merge_passed`): present.
-- GH-5 carry-over by patch-id (`carried_over_by_patch_id`: the PR's own diff from main has the same `git patch-id --verbatim` at the PASS sha and the head; used by the merge pass and `switchboard merge`): present.
+`crates/core/src/github/merge.rs` · present · GH-5, AUTO-4: `eligibility`, `merge` through `merge_pr.py` after `rules::guard`, `ready_to_merge`, `merge_passed` and `carried_over_by_patch_id`.
+
+### github-archive
+`crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.
 
 ### sky-features
 `crates/core/src/sky/features.rs` · SKY-2, SKY-3, SKY-5 · present. Reads ROADMAP.md's `Updated:` and `features:` block (`parse`; `release: 1.0`, `after-1.0` or `after-2.0`) and the `Development stages` table (`parse_stages`, #392). Stages are in numeric order; the leading bold phrase supplies a stage name, and backtick-delimited ids in the Features cell supply membership. A feature repeated in later stages belongs to the first stage; prose such as "all with a view" assigns no features. Missing tables return `None`. Reader and model checks: `crates/core/tests/sky_stages.rs`.

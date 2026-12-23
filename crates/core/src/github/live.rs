@@ -1,5 +1,7 @@
 //! GH-1, GH-3: the app's poll. Which repos to read (the priority copy's order, then the rest of
 //! the snapshot store by name), and the poll over the snapshot store in the app data folder.
+//! The poll thread is in app/src-tauri/src/main.rs: it calls `tick` every `TICK_EVERY_SECS` and
+//! sends `SNAPSHOT_EVENT`. The Sky's Refresh button calls the Tauri command `refresh_all`.
 
 use super::poll::Poller;
 use super::snapshot::SnapshotStore;

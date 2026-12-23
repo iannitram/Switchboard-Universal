@@ -1,6 +1,7 @@
 //! GH-5: the merge path. Only `merge_pr.py` (R32), only when the PR's latest `VERDICT: PASS`
 //! is on its head or carries over an update from main by patch-id (R25), and only once CI is
 //! green on that head (R14). Never `gh pr merge` or the merge API.
+//! `carried_over_by_patch_id` is called by the autopilot merge pass and by `switchboard merge`.
 
 use super::poll::Poller;
 use super::snapshot::PullRequest;
