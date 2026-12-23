@@ -149,6 +149,15 @@ unspecified:
 - open-in-claude: FD-8 says a handoff starts a desktop session seeded with the packet; the button copies the prompt; build the opener or change the Must (waits on: none)
 - priority-source: SKY-9 reads `priority.json` in the app data folder and nothing writes it there, so a fresh install polls no repo, U4 (waits on: none)
 - appimage-cli: The Spec says the AppImage bundles the `switchboard` binary; the bundle holds only the app (waits on: none)
+- summary-budget: `rewrite_summary` in `frontdoor/answer.rs` calls the outgoing model with no budget check, so a braked pool is still spent on a handoff summary; AUTO-1 and FD-3 (waits on: none)
+- untallied-calls: The handoff summary call and the paid labeller call log no tokens and no cost, so FD-11's numbers miss them (waits on: none)
+- prose-done-when: `BasicChecks` reads a `done_when` written as prose as unmet, so the `check-release` step of `specs/bug-loop.json` cannot pass in a live run (waits on: none)
+- stale-mentions: Comments that name things now gone: `dev-core.ts` in `tools/arch_lint.py`, `tools/test_arch_lint.py`, `crates/core/src/parity.rs` and `crates/core/tests/face_parity.rs`; "Skeleton only" in `crates/core/src/lib.rs`; and `settings::temp_path`, which only a test still calls (waits on: none)
+- view-list: Comments in `app/src-tauri/src/main.rs` and `app/src/App.tsx` say five views and `views()` leaves out Loadout; the face shows Loadout and Settings too (waits on: none)
+- report-bug-repo: `app/src/report-bug.ts` opens bug reports on the `switchboard` repo, not on this one; which repo they belong on is my call (waits on: none)
+- held-restore-check: The held new-repo pass of a restore writes without the full manifest check the first pass makes; decide whether it repeats the check (waits on: none)
+- milestone-1-0: The open issues for `feature: core` nodes carry no `1.0` milestone though the feature is release 1.0 (waits on: none)
+- brief-per-issue: AUTO-2 says one brief per issue and GH-4 says staggered batches; `pm_brief` and `ROADMAP_TASK` in `autopilot/passes.rs` ask for neither, and `unit/job.rs` and `roadmap/units.rs::plan` have no caller (waits on: none)
 
 ## Build waves
 

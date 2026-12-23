@@ -2,6 +2,7 @@
 
 Newest first. One line per change of stage, release or decision that the next session needs.
 
+- 2026-12-23 Build waves 1 to 3 are built: structural code map tests, the code map at one line per source file with its guards, SPEC.md without review dispositions, and the state-file module with nine stores on it. ROADMAP `unspecified:` gains nine gaps the builders found (25 items).
 - 2026-12-23 Review dispositions removed from SPEC.md: 24 rows restated a Must and are deleted, 7 after-1.0 ideas are listed under the after-1.0 table, and 4 clauses are folded into GH-4, AUTO-2, FD-9 and SKY-7. History kept from the table: Tauri was proven to run on the Strix Halo computer on 2026-11-07 at 3:55pm (`shell`; Game Mode is U1), and the reviewed pipeline batch lands first, with Switchboard reading its fields (CORE-4).
 - 2026-12-23 Two clauses of the deleted table that no Must states, kept here: the core applies the FD-4 rule itself, not `capability.py`'s proposals, and keys chat rows on request kind, service and model only (finding 2.6; routing by the FD-4 pick is still planned, #557); the instruction source changes only through a reviewed PR (finding 2.10a).
 - 2026-12-23 Documents: ROADMAP gains "Build waves" (seven waves, each a list of nodes in build order) and a node with its file under `roadmap/nodes/` for every open issue and for the 1.0 leftovers the Spec check found (Musts written and tested that no face calls); "Current state" is one sentence; the code map's status paragraph follows the code.
