@@ -22,8 +22,8 @@
 //! read from GitHub: the last backup's manifest is damaged, or is missing beside other files.
 //! The swap: each backup first `settle`s the repo's folder under `.<name>.switchboard-lock`,
 //! putting back an old backup a dead run moved aside or removing one already replaced, so the
-//! folder holds the old or the new backup whole. Restore marks are written with
-//! `lock::write_whole`; the bundle, the JSON, `releases.json`, the release files and the
+//! folder holds the old or the new backup whole. Restore marks are read and
+//! changed through `state_file`; the bundle, the JSON, `releases.json`, the release files and the
 //! folder moves of the swap, its rollback and `settle` go through `lock::rename_retrying`.
 //!
 //! BAK-3: the confirm step of a restore request has its "Restore to a new private repo instead"
