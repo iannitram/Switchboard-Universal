@@ -149,32 +149,35 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### github-archive
 `crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.
 
+### sky
+`crates/core/src/sky/mod.rs` · present · Constellation: declares the nine sky modules; everything the Sky view draws is worked out here as pure functions.
+
 ### sky-features
-`crates/core/src/sky/features.rs` · SKY-2, SKY-3, SKY-5 · present. Reads ROADMAP.md's `Updated:` and `features:` block (`parse`; `release: 1.0`, `after-1.0` or `after-2.0`) and the `Development stages` table (`parse_stages`, #392). Stages are in numeric order; the leading bold phrase supplies a stage name, and backtick-delimited ids in the Features cell supply membership. A feature repeated in later stages belongs to the first stage; prose such as "all with a view" assigns no features. Missing tables return `None`. Reader and model checks: `crates/core/tests/sky_stages.rs`.
+`crates/core/src/sky/features.rs` · present · SKY-2, SKY-3, SKY-5: reads ROADMAP.md's `Updated:` date and `features:` block (`parse`) and its Development stages table (`parse_stages`).
 
 ### sky-layout
-`crates/core/src/sky/layout.rs` · SKY-1, SKY-2 · present. Rank to radius, size and angle; brightness from the `1.0` milestone and `release: 1.0` dark stars (`after-1.0` and `after-2.0` are not counted).
+`crates/core/src/sky/layout.rs` · present · SKY-1, SKY-2: where each constellation sits and how big (`place`), and how bright (`brightness`).
 
 ### sky-drift
-`crates/core/src/sky/drift.rs` · SKY-5 · present. Orphan stars, `release: 1.0` dark stars (`after-1.0` and `after-2.0` are not drift), a roadmap more than 14 days old.
+`crates/core/src/sky/drift.rs` · present · SKY-5: drift (`find`): orphan stars, `release: 1.0` dark stars and a roadmap more than `STALE_DAYS` (14) days old.
 
 ### sky-chain
-`crates/core/src/sky/chain.rs` · SKY-3, SKY-7 · present. `Blocked by #N` edges and the longest open chain.
+`crates/core/src/sky/chain.rs` · present · SKY-3, SKY-7: the blocked-by lines between stars (`edges`) and the longest open chain of them (`longest`).
 
 ### sky-codemap
-`crates/core/src/sky/codemap.rs` · SKY-6, unit-proof (#405) · present. This file's `reuses:` block; a reuse of a Parked or archived repo is a warning. `modules` reads the `modules:` block; `check_modules(node, touched, base, head)` is the code map check: a file the change adds needs a `modules:` line of its node that covers it (a path ending in `/` covers its directory); a covered file's line must read `present`; and the change must touch docs/code-map.md with its `Updated:` date not older than the base's. Tests: `crates/core/tests/unit_proof.rs`.
+`crates/core/src/sky/codemap.rs` · present · SKY-6 and the code map check: reads this file's `reuses:` block (`reuses`, `is_warning`) and `modules:` block (`modules`); `check_modules` judges a change's files against the `modules:` lines of its node.
 
 ### sky-priority
-`crates/core/src/sky/priority.rs` · SKY-9 · present. The priority copy in fleet-state (U4's default), its age, stale after 7 days.
+`crates/core/src/sky/priority.rs` · present · SKY-9: the priority copy in fleet-state (`parse`), its age (`age_days`, `age_line`) and whether it is stale after `STALE_DAYS` (7) days (`is_stale`).
 
 ### sky-labels
-`crates/core/src/sky/labels.rs` · SKY-10 · present. The `feature:` label for a design-pass issue and an automatic bug.
+`crates/core/src/sky/labels.rs` · present · SKY-10: the `feature:` label for a design-pass issue (`design_pass_label`) and for an automatic bug (`bug_label`).
 
 ### sky-jobs
-`crates/core/src/sky/jobs.rs` · SKY-4, SKY-8 · present. The fleet jobs in flight from the fleet ledger's events (a `start` with no later `end` from the same machine), the job `star` names.
+`crates/core/src/sky/jobs.rs` · present · SKY-4, SKY-8: the fleet jobs in flight, read from the fleet ledger's events (`in_flight`).
 
 ### sky-model
-`crates/core/src/sky/model.rs` · SKY-1 to SKY-9 · present. The SkyModel the `sky` command answers: the snapshot store and the priority copy in the app data folder, with the jobs in flight from the fleet ledger (`load_with_ledger`), assembled from the sky modules; no snapshot is `GitHub: no snapshot yet`. Development stages carry done / total unique issues and completion (a nonempty stage with every issue closed); the optional `stages` field is omitted when there is no stages table, preserving older sky answers. The `nodes:` block (#413, `roadmap::graph::parse`) is layered by longest path (layer 0 has no `after`): `Constellation.nodeLayers` is the layer count and `Star.nodeLayer` the layer of the node its `node:<id>` label names, both omitted unless the block is usable. A cycle, an `after` naming no node, a repeated id or a line that does not parse gives no layers and never fails the sky. Tests: `crates/core/tests/sky_nodes.rs`.
+`crates/core/src/sky/model.rs` · present · SKY-1 to SKY-9: the `SkyModel` the `sky` command answers, assembled from the snapshot store, the priority copy and the jobs in flight (`build`, `load`, `load_with_ledger`).
 
 ### sky-face
 `app/src/views/Sky.tsx`, `app/src/sky3d/Sky3D.tsx` (+ `app/src/sky/`) · SKY-1, SKY-3, SKY-4, SKY-5, SKY-6, SKY-7, SKY-8 · present. The 3D sky and its SVG fallback paint clusters, stars, blocked-by lines, milestone rings, drift, reuse, the chain and star details. The project switcher includes Roadmap (`r`, #392): `RoadmapView.tsx`, `roadmap.ts` and `roadmap.css` draw scrollable columns, selectable stars and blocked-by lines. With `nodeLayers` from the core (#413) there is one column per dependency layer, headed `Layer n`, and each star joins the layer of its `nodeLayer`; then the stage columns with core-supplied counts and completion, then Unstaged. A star with no node, or an unknown one, goes in its feature's stage column (Unstaged when no stage holds it), so no star disappears. Unlisted features, including dark stars, go in the Unstaged column; a project with neither a nodes: block nor a stages table says so. Other lenses restore their sky. `RoadmapView.test.tsx` and `roadmapNodes.test.tsx` check layout, links, selection, fallback, missing data and the live switcher.

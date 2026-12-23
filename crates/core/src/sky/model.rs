@@ -75,6 +75,9 @@ pub struct SkyFeature {
     pub stars: Vec<Star>,
 }
 
+/// One development stage of the ROADMAP's stages table, with its issue counts. An issue on
+/// features in two stages counts once, in the first. `complete` is a stage that has at least
+/// one issue and every one of them closed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SkyStage {
     pub number: u32,
