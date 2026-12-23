@@ -233,18 +233,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
-`crates/core/src/budget.rs`, `app/src/views/Budget.tsx` · BUD-1 to BUD-4 · present. Rows from `fleet budget --json`, edits to `config.json` with a ledger row (U5: landed through review), refresh on a timer, Claude's pool as reading plus a labelled estimate from local session logs.
-
-- BUD-1 rows (`rows_from_json`, `read`): present.
-- BUD-4 Claude pool (`claude_pool`, `session_log_paths`, `parse_utc`): present.
-- BUD-4 Claude pool (`claude_pool`, `claude_for_rows`, `read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`, `session_log_paths`, `parse_utc`): present; wired into `budget_rows`, `budget_refresh`, `Budget.tsx`, `switchboard budget`, and MCP `budget` (#502).
-- BUD-3 refresh (`refresh`, `RefreshTimer`, `budget_rows`, `budget_refresh`): present.
-- BUD-1 panel (`BudgetPanel`, `Budget`): present.
-- BUD-2 save (`save_edit`, `parse_reset`, `budget_save_edit`): present.
-- BUD-2 save for the CLI and MCP (`save_pool_edit`: file, ledger row in `<data>/pool-edits.jsonl` and Waiting item, all or nothing; `edit_summary`, the reply text naming each new value and the old one): present.
-- BUD-2 edits at the same time (#416): the save holds `lock::FileLock` on `config.json`, then on the ledger, for the read, the writes, the Waiting item and any undo; a second edit waits up to `EDIT_LOCK_WAIT` (10 s), then is refused with what to do. Temp files are named per run (`lock::temp_path`). A cap is at least `MIN_CAP_USD` (a cent): present.
-- BUD-2 editor (`PoolEditor`): present.
-- BUD-4 log folders (`claude_config_dirs`, `claude_projects_dirs`: the `CLAUDE_CONFIG_DIR` list, then `$XDG_CONFIG_HOME/claude`, `~/.claude`; adapted from ccusage, credited in `NOTICE`; the caller passes the environment values): present.
+`crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
+`app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`).
 
 ### backup
 `crates/core/src/backup.rs` · BAK-1, BAK-2, BAK-3 · present. A git bundle of every ref plus JSON of issues, PRs, comments, labels, milestones, releases (under 1 GB) and the wiki, with a manifest, in `<NextCloud backups>/github/<repo>/`; the overwrite guard; restore to a new private repo (issues through the create queue), over a live repo only after `rules::guard`. The swap (#431): each backup first `settle`s the repo's folder under `.<name>.switchboard-lock`, putting back an old backup a dead run moved aside or removing one already replaced, so the folder holds the old or the new backup whole. Restore marks use `lock::write_whole`; `releases.json`, the verified bundle, staged JSON, streamed release files, folder moves, swap, rollback and settling use `lock::rename_retrying`, preserving their publication order and failure cleanup (#447).
