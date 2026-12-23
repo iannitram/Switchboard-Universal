@@ -6,7 +6,7 @@ Each source file has one line of its own, at most 400 bytes and with no issue nu
 
 Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; every other module below is **present**. Each file's line carries its status.
 
-Every source file under `crates/*/src/`, `app/src-tauri/src/`, `app/src/` and `app/scripts/` has its own line; the last node of the code map revision (wave 2 of ROADMAP.md's "Build waves") turns on the check that keeps it so.
+Every source file under `crates/*/src/`, `app/src-tauri/src/`, `app/src/` and `app/scripts/` has its own line; the structural code map tests fail a non-test source file under the `src` paths with no line.
 
 reuses:
 - brocrew: the chat parts, the Waiting on you item, the work report entry and the fixed-report shape (Apache-2.0; our fork is archived, read and copied from only)

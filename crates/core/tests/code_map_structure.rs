@@ -222,3 +222,158 @@ fn the_updated_line_is_a_date() {
         "`Updated:` is not a date: {date}"
     );
 }
+
+/// Entry lines of all four trees, outside fenced blocks, each with its number.
+fn all_tree_entries(map: &str) -> Vec<(usize, &str)> {
+    unfenced(map)
+        .into_iter()
+        .filter(|(_, line)| line.starts_with("`crates/") || line.starts_with("`app/"))
+        .collect()
+}
+
+fn over_long_entry_lines(map: &str) -> Vec<String> {
+    all_tree_entries(map)
+        .into_iter()
+        .filter(|(_, line)| line.len() > 400)
+        .map(|(number, line)| {
+            let path = spans(line).first().copied().unwrap_or(line);
+            format!("line {number}: {path} is {} bytes", line.len())
+        })
+        .collect()
+}
+
+fn entry_lines_with_an_issue_number(map: &str) -> Vec<String> {
+    all_tree_entries(map)
+        .into_iter()
+        .filter(|(_, line)| {
+            line.as_bytes()
+                .windows(2)
+                .any(|pair| pair[0] == b'#' && pair[1].is_ascii_digit())
+        })
+        .map(|(number, line)| {
+            let path = spans(line).first().copied().unwrap_or(line);
+            format!("line {number}: {path}")
+        })
+        .collect()
+}
+
+#[test]
+fn no_code_map_entry_line_is_over_400_bytes() {
+    let long = over_long_entry_lines(&code_map());
+    assert!(
+        long.is_empty(),
+        "over 400 bytes; shorten the line and move the detail to the file's header comment:\n{}",
+        long.join("\n")
+    );
+}
+
+#[test]
+fn the_400_byte_guard_bites() {
+    let head = "`crates/core/src/a.rs` \u{b7} present \u{b7} ";
+    let fits = format!("{head}{}", "x".repeat(400 - head.len()));
+    let long = format!("{fits}x");
+    let listed = format!("- {}", "x".repeat(399));
+    assert_eq!((fits.len(), long.len(), listed.len()), (400, 401, 401));
+    let map = format!("{fits}\r\n{listed}\n```\n{long}\n```\n{long}\n");
+    assert_eq!(
+        over_long_entry_lines(&map),
+        ["line 6: crates/core/src/a.rs is 401 bytes"]
+    );
+}
+
+#[test]
+fn no_code_map_entry_line_holds_an_issue_number() {
+    let numbered = entry_lines_with_an_issue_number(&code_map());
+    assert!(
+        numbered.is_empty(),
+        "remove the issue number (CHANGELOG holds history):\n{}",
+        numbered.join("\n")
+    );
+}
+
+#[test]
+fn the_issue_number_guard_bites() {
+    let map = "`app/src/a.ts` \u{b7} present \u{b7} see #123.\n\
+               `crates/cli/src/b.rs` \u{b7} present \u{b7} see #N.\n\
+               - reuses #123\n```\n`app/src/c.ts` #123\n```\n";
+    assert_eq!(
+        entry_lines_with_an_issue_number(map),
+        ["line 1: app/src/a.ts"]
+    );
+}
+
+/// A `.rs`, `.ts`, `.tsx` or `.css` file that is not a test file.
+fn is_source_file(path: &str) -> bool {
+    [".rs", ".ts", ".tsx", ".css"]
+        .iter()
+        .any(|end| path.ends_with(end))
+        && !["_tests.rs", ".test.ts", ".test.tsx"]
+            .iter()
+            .any(|end| path.ends_with(end))
+}
+
+/// The source files among `files` that no map line starts with.
+fn unlisted_files(map: &str, files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| is_source_file(file))
+        .filter(|file| {
+            let start = format!("`{file}`");
+            !map.lines().any(|line| line.starts_with(&start))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Every file under the repo path `dir`, at any depth, with `/` separators.
+fn files_under(dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root().join(dir)).expect("the source tree reads") {
+        let entry = entry.expect("a directory entry reads");
+        let path = format!("{dir}/{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn every_core_source_file_has_a_code_map_line() {
+    let files = files_under("crates/core/src");
+    assert!(
+        files.iter().any(|file| is_source_file(file)),
+        "no source file under crates/core/src"
+    );
+    let unlisted = unlisted_files(&code_map(), &files);
+    assert!(
+        unlisted.is_empty(),
+        "no line in docs/code-map.md for these files; for each add a line `path` \u{b7} status \u{b7} one sentence:\n{}",
+        unlisted.join("\n")
+    );
+}
+
+#[test]
+fn the_every_file_check_bites() {
+    let map =
+        "`crates/core/src/listed.rs` \u{b7} present \u{b7} beside `crates/core/src/later.rs`.\r\n\
+               `crates/core/src/dir/` \u{b7} present \u{b7} a directory.\n\
+               `crates/core/src/soon.rs` \u{b7} planned \u{b7} not written.\n";
+    let files = [
+        "listed.rs",
+        "missing.rs",
+        "later.rs",
+        "dir/inside.rs",
+        "x_tests.rs",
+        "x.test.tsx",
+        "font.ttf",
+    ]
+    .map(|name| format!("crates/core/src/{name}"));
+    assert_eq!(
+        unlisted_files(map, &files),
+        ["missing.rs", "later.rs", "dir/inside.rs"].map(|name| format!("crates/core/src/{name}"))
+    );
+}

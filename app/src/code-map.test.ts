@@ -60,3 +60,34 @@ test("every face entry has a valid status", () => {
     .map((line) => `line ${line.n}: ${line.spans[0]}`);
   expect(bad, `no valid status:\n${bad.join("\n")}`).toEqual([]);
 });
+
+// A `.rs`, `.ts`, `.tsx` or `.css` file that is not a test file.
+const isSourceFile = (path: string) => /\.(rs|ts|tsx|css)$/.test(path) && !/(_tests\.rs|\.test\.tsx?)$/.test(path);
+
+// The source files among `files` that no map line starts with.
+function unlistedFiles(map: string, files: string[]): string[] {
+  const lines = map.replace(/\r\n/g, "\n").split("\n");
+  return files.filter((file) => isSourceFile(file) && !lines.some((line) => line.startsWith(`\`${file}\``)));
+}
+
+test("every face source file has a code map line", () => {
+  const files = FILES.map((key) => `${PREFIX}${key.slice("./".length)}`);
+  expect(files.filter(isSourceFile).length).toBeGreaterThan(0);
+  const unlisted = unlistedFiles(codeMap, files);
+  expect(
+    unlisted,
+    `no line in docs/code-map.md for these files; for each add a line \`path\` \u00B7 status \u00B7 one sentence:\n${unlisted.join("\n")}`,
+  ).toEqual([]);
+});
+
+test("the every-file check bites", () => {
+  const map = [
+    "`app/src/listed.ts` \u00B7 present \u00B7 beside `app/src/later.ts`.",
+    "`app/src/dir/` \u00B7 present \u00B7 a directory.",
+    "`app/src/soon.ts` \u00B7 planned \u00B7 not written.",
+  ].join("\r\n");
+  const files = ["listed.ts", "missing.ts", "missing.css", "later.ts", "dir/inside.tsx", "x_tests.rs", "x.test.ts", "x.test.tsx", "OFL.txt"];
+  expect(unlistedFiles(map, files.map((name) => `app/src/${name}`))).toEqual(
+    ["missing.ts", "missing.css", "later.ts", "dir/inside.tsx"].map((name) => `app/src/${name}`),
+  );
+});

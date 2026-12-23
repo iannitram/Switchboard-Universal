@@ -124,3 +124,79 @@ fn every_cli_entry_has_a_valid_status() {
     assert!(seen > 0, "no {TREE} entry line in docs/code-map.md");
     assert!(bad.is_empty(), "no status:\n{}", bad.join("\n"));
 }
+
+/// A `.rs`, `.ts`, `.tsx` or `.css` file that is not a test file.
+fn is_source_file(path: &str) -> bool {
+    [".rs", ".ts", ".tsx", ".css"]
+        .iter()
+        .any(|end| path.ends_with(end))
+        && !["_tests.rs", ".test.ts", ".test.tsx"]
+            .iter()
+            .any(|end| path.ends_with(end))
+}
+
+/// The source files among `files` that no map line starts with.
+fn unlisted_files(map: &str, files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| is_source_file(file))
+        .filter(|file| {
+            let start = format!("`{file}`");
+            !map.lines().any(|line| line.starts_with(&start))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Every file under the repo path `dir`, at any depth, with `/` separators.
+fn files_under(dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root().join(dir)).expect("the source tree reads") {
+        let entry = entry.expect("a directory entry reads");
+        let path = format!("{dir}/{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn every_cli_source_file_has_a_code_map_line() {
+    let files = files_under("crates/cli/src");
+    assert!(
+        files.iter().any(|file| is_source_file(file)),
+        "no source file under crates/cli/src"
+    );
+    let unlisted = unlisted_files(&code_map(), &files);
+    assert!(
+        unlisted.is_empty(),
+        "no line in docs/code-map.md for these files; for each add a line `path` \u{b7} status \u{b7} one sentence:\n{}",
+        unlisted.join("\n")
+    );
+}
+
+#[test]
+fn the_every_file_check_bites() {
+    let map =
+        "`crates/cli/src/listed.rs` \u{b7} present \u{b7} beside `crates/cli/src/later.rs`.\r\n\
+               `crates/cli/src/dir/` \u{b7} present \u{b7} a directory.\n\
+               `crates/cli/src/soon.rs` \u{b7} planned \u{b7} not written.\n";
+    let files = [
+        "listed.rs",
+        "missing.rs",
+        "later.rs",
+        "dir/inside.rs",
+        "x_tests.rs",
+        "x.test.tsx",
+        "font.ttf",
+    ]
+    .map(|name| format!("crates/cli/src/{name}"));
+    assert_eq!(
+        unlisted_files(map, &files),
+        ["missing.rs", "later.rs", "dir/inside.rs"].map(|name| format!("crates/cli/src/{name}"))
+    );
+}
