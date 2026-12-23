@@ -312,17 +312,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/` · planned · No Musts yet (`local-only`, after 1.0): the work loop, stars built unattended in dependency order, each turn a fresh-context fleet job judged by the harness; design in `docs/work-loop.md`.
 
 ### it
-`crates/core/src/it.rs` · IT-1 to IT-4, FD-12 · present. The loadout from the platform's probe list, unmet `needs`, IT tickets through `fleet errors file`, `it-triage` jobs with `never_on` (waits for U9), ladder-out bugs with the star's `feature:` label. `open_tickets(snaps)` lists the open `it`-labelled issues in the stored snapshots, for `errors` (#375).
-- IT-1 loadout read (`read_loadout`): present. `SystemProbeRunner` kills a probe after `PROBE_TIMEOUT` (5 s, `run_probe_within`); it then has no exit code (#339).
-- IT-1 loadout every minute (`read_and_store`, `latest_loadout`, `current_loadout`, the `loadout` event): present.
-- IT-2 file error tickets (`file_error_tickets`): present.
-- IT-2 tickets for the app's fleet errors (`file_tickets`, `record_fleet_error`): present.
-- IT-3 triage job (`triage_job`): present.
-- FD-12 unmet needs (`unmet`, `held_job`): present.
-- FD-12 send a held request (`this_machine`, `send_held_job`, `chat_send_as_job`, `ChatHeld`): present.
-- FD-12 window wiring (#429): `chat_route` answers `ChatRouted` (the reply and `held`, from `ask::held_request` over the newest loadout read); `App.tsx` keeps `held` and hands it to `Chat`; `chat_send_as_job` is `#[tauri::command(async)]` with `start_filing`/`filing_key` refusing the same request while it is filed; `ChatHeld` says "sending…" while out (`App.held.test.tsx`, `chat_held_tests.rs`): present.
-- IT-4 ladder-out bug (`ladder_out_bug`): present.
-- IT-W loadout command (`SystemProbeRunner`, `read_this_machine`, `loadout`): present.
+`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`), the `it-triage` job (`triage_job`) and a ladder-out bug (`ladder_out_bug`).
 
 ### cli
 `switchboard spec validate <file> [--json]` (#395, `cli.rs`): calls `runner::spec::load`; exit 0 for a valid document, 1 for a read or validation failure, 2 for usage. JSON always contains `.errors` (empty on success).

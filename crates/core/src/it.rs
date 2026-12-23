@@ -1,5 +1,7 @@
 //! `it`: this machine's loadout (IT-1), fleet errors as IT tickets (IT-2), `it-triage` jobs for
-//! another machine (IT-3), and ladder-out coding errors as bugs in the project (IT-4).
+//! another machine (IT-3), and ladder-out coding errors as bugs in the project (IT-4). FD-12: the
+//! needs a loadout cannot meet (`unmet`) and the held job another machine pulls (`held_job`,
+//! `send_held_job`). `open_tickets` lists the open `it`-labelled issues in the stored snapshots.
 
 use crate::clock::UnixSeconds;
 use crate::fleet::{FleetBridge, FleetError, FleetErrorLog};
