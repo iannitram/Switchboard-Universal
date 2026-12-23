@@ -26,7 +26,8 @@ pub struct Bug {
 }
 
 impl Bug {
-    /// A bug still being worked: a repeat of it is a duplicate, not a new bug.
+    /// A bug still being worked (status `open` or `reproduced`): a repeat of it is a duplicate,
+    /// not a new bug.
     pub fn is_open(&self) -> bool {
         matches!(self.status.as_str(), "open" | "reproduced")
     }
