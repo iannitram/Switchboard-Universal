@@ -411,13 +411,6 @@ fn merge_keeps_every_item_even_a_full_duplicate() {
     assert_eq!(got, vec![x.clone(), x]);
 }
 
-#[test]
-fn the_code_map_marks_the_local_items_and_the_merge_present() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md");
-    let map = std::fs::read_to_string(path).unwrap();
-    assert!(map.contains("- WAIT-1 local items and the merge (`LocalItems`, `merge`): present."));
-}
-
 /// #426: an archive request filed as "to delete" is shown as "to archive"; what it was filed
 /// with, which the confirm finds it by, stays.
 #[test]

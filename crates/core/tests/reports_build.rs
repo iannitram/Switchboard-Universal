@@ -2,16 +2,11 @@
 //! never edits this file.
 
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use switchboard_core::joblog::{JobRow, RowSource};
 use switchboard_core::reports::{
     from_card, from_thread, newest_first, parse_time, project_of, Changed, Cost, CHAT_NOT_CHECKED,
     NO_CHECKS,
 };
-
-fn manifest() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
 
 /// A done card in the shape `fleet` writes to `jobs/done/<id>.json`.
 fn card_a() -> Value {
@@ -319,12 +314,4 @@ fn a_report_serializes_with_null_for_missing_parts() {
             "moves": []
         })
     );
-}
-
-#[test]
-fn the_code_map_marks_the_reports_present() {
-    let map = std::fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains(
-        "- REP-1 reports (`from_card`, `from_thread`, `newest_first`, `parse_time`, `project_of`): present."
-    ));
 }

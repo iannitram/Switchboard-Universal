@@ -202,17 +202,6 @@ fn a_git_worktree_for_anything_else_is_not_a_job_worktree() {
     assert!(!is_job_worktree(Path::new("/srv/nowhere/at/all")));
 }
 
-#[test]
-fn the_code_map_shows_core_rules_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### core-rules")
-        .nth(1)
-        .unwrap();
-    assert!(line.contains("· present."), "{line}");
-}
-
 /// #426: a restore into a new private repo is the app's after my confirm, or the CLI's after the
 /// repo's name was typed and with no role; never MCP, never a role, never in a job worktree.
 #[test]

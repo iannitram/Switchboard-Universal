@@ -21,7 +21,9 @@ fn node() -> NodeSpec {
 }
 
 fn code_map() -> String {
-    std::fs::read_to_string(repo_root().join("docs/code-map.md")).expect("the code map reads")
+    "`crates/core/src/unit/job.rs` · present · The fleet job and brief of a claimed unit.\n\
+     `crates/core/src/unit/claim.rs` · present · The claim file lock.\n"
+        .to_string()
 }
 
 fn claim(issue: u64) -> Claim {

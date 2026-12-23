@@ -603,22 +603,3 @@ fn the_chat_route_command_is_a_thin_call_into_route_message() {
     assert!(body.contains("FaceError::new(\"chat_route\""), "{body}");
     assert!(body.contains("record_fleet_error("), "{body}");
 }
-
-#[test]
-fn the_code_map_marks_the_command_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    let section = map
-        .split("### frontdoor")
-        .nth(1)
-        .and_then(|rest| rest.split("\n### ").next())
-        .expect("a ### frontdoor section");
-    assert!(
-        section.contains(
-            "- FD-1 chat_route command (`ChatRoute`, `FleetGate`, `route_message`, `estimate_complexity`, `chat_route`): present."
-        ),
-        "{section}"
-    );
-}

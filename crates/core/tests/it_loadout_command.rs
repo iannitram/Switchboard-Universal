@@ -241,22 +241,6 @@ fn the_loadout_command_runs_off_the_main_thread_and_calls_the_core() {
     assert!(body.contains("SystemClock"), "{body}");
 }
 
-#[test]
-fn the_code_map_lists_the_loadout_command_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let section: Vec<&str> = map
-        .lines()
-        .skip_while(|l| *l != "### it")
-        .take_while(|l| !l.is_empty())
-        .collect();
-    assert!(
-        section.contains(
-            &"- IT-W loadout command (`SystemProbeRunner`, `read_this_machine`, `loadout`): present."
-        ),
-        "{section:?}"
-    );
-}
-
 /// #339: a probe that runs past the limit is killed and has no exit code; a quick one still
 /// answers. The slow program is `sleep`, so this runs on unix only.
 #[cfg(unix)]

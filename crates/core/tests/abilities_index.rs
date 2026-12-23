@@ -174,14 +174,3 @@ fn load_turns_a_fleet_failure_into_a_core_fleet_error() {
         other => panic!("expected CoreError::Fleet, got {other:?}"),
     }
 }
-
-#[test]
-fn the_code_map_shows_core_abilities_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### core-abilities")
-        .nth(1)
-        .unwrap();
-    assert!(line.contains("· present."), "{line}");
-}

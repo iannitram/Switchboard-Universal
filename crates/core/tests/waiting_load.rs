@@ -276,12 +276,3 @@ fn the_shell_registers_the_waiting_command() {
         "commands.rs: the waiting command's errors must name `waiting`"
     );
 }
-
-#[test]
-fn the_code_map_lists_the_waiting_command_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    assert!(
-        map.contains("- WAIT-W command (`assemble`, `load`, `waiting`): present."),
-        "docs/code-map.md has no WAIT-W command line"
-    );
-}

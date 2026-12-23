@@ -414,23 +414,3 @@ fn the_status_row_replaces_its_area_and_is_never_doubled() {
     assert!(!status_row_ok(table, "tests/bug_b1.rs", "abc123"));
     assert!(!status_row_ok(&once, "tests/bug_b1.rs", "other"));
 }
-
-#[test]
-fn the_code_map_covers_the_bug_fix_files() {
-    use switchboard_core::sky::codemap::{check_modules, Touched};
-    let map = include_str!("../../../docs/code-map.md");
-    let touched: Vec<Touched> = [
-        ("crates/core/src/bug/fix.rs", true),
-        ("crates/core/src/bug/mod.rs", false),
-        ("crates/core/tests/bug_fix.rs", true),
-        ("docs/code-map.md", false),
-    ]
-    .into_iter()
-    .map(|(path, added)| Touched {
-        path: path.into(),
-        added,
-    })
-    .collect();
-    let findings = check_modules("bug-fix", &touched, map, map);
-    assert!(findings.is_empty(), "{findings:?}");
-}

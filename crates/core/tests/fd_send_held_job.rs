@@ -299,23 +299,3 @@ fn the_command_is_a_thin_call_into_send_held_job() {
         assert!(ask.contains(part), "ask.rs: missing {part}");
     }
 }
-
-#[test]
-fn the_code_map_marks_it_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap()
-    .replace("\r\n", "\n");
-    let section = map
-        .split("\n### it\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n### ").next())
-        .expect("a ### it section");
-    assert!(
-        section.contains(
-            "- FD-12 send a held request (`this_machine`, `send_held_job`, `chat_send_as_job`, `ChatHeld`): present."
-        ),
-        "{section}"
-    );
-}

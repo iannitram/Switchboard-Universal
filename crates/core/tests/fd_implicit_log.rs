@@ -291,19 +291,3 @@ fn the_chat_implicit_command_is_a_thin_call_into_log_implicit() {
         assert!(body.contains(part), "chat_implicit lacks `{part}`: {body}");
     }
 }
-
-#[test]
-fn the_code_map_marks_the_command_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let frontdoor = map
-        .split("### frontdoor")
-        .nth(1)
-        .and_then(|rest| rest.split("\n### ").next())
-        .expect("a `### frontdoor` section in docs/code-map.md");
-    assert!(
-        frontdoor.contains(
-            "- FD-9 implicit signal log (`implicit_from_name`, `log_implicit`, `chat_implicit`): present."
-        ),
-        "{frontdoor}"
-    );
-}

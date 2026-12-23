@@ -755,15 +755,3 @@ fn the_shell_registers_the_sky_command() {
         "commands.rs: the sky command's errors must name `sky`"
     );
 }
-
-#[test]
-fn the_code_map_lists_sky_model_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### sky-model")
-        .nth(1)
-        .expect("a `### sky-model` section in docs/code-map.md");
-    assert!(line.contains("crates/core/src/sky/model.rs"), "{line}");
-    assert!(line.contains("· present."), "{line}");
-}

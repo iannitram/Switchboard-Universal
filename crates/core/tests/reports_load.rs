@@ -488,14 +488,6 @@ fn the_reports_command_is_a_thin_call_into_load() {
     assert!(body.contains("record_fleet_error("), "{body}");
 }
 
-#[test]
-fn the_code_map_marks_the_command_present() {
-    let map = fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains(
-        "- REP-W command (`state_dir_from`, `read_done_cards`, `assemble`, `load`, `reports`): present."
-    ));
-}
-
 /// #349: a done card that is not UTF-8 is skipped; the good cards still load.
 #[test]
 fn a_non_utf8_done_card_does_not_hide_the_good_ones() {

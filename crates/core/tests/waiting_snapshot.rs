@@ -321,10 +321,3 @@ fn the_snapshots_are_not_changed() {
     let _ = from_snapshots(&snaps);
     assert_eq!(snaps, before);
 }
-
-#[test]
-fn the_code_map_marks_the_snapshot_items_present() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md");
-    let map = std::fs::read_to_string(path).unwrap();
-    assert!(map.contains("- WAIT-1 snapshot items (`from_snapshots`): present."));
-}

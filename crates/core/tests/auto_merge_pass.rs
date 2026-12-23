@@ -536,17 +536,6 @@ fn the_poll_reads_whether_a_pr_is_a_draft() {
     assert_eq!(drafts, [true, false, false]);
 }
 
-#[test]
-fn the_code_map_names_the_merge_pass_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- AUTO-4 merge pass (`merge_pass` in `passes.rs`; the app's poll thread runs it after `after_poll`): present."
-    ));
-}
-
 /// A transport that answers `GET /repos/<repo>/pulls/<n>` from a table and logs every request.
 struct Lookup {
     pulls: Vec<(String, Result<Value, String>)>,

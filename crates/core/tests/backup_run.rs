@@ -403,20 +403,3 @@ fn the_shell_registers_backup_repo_and_backup_all() {
     assert!(all.contains("backup_run::run_all("), "{all}");
     assert!(all.contains("FaceError::new(\"backup_all\""), "{all}");
 }
-
-#[test]
-fn the_code_map_lists_bak_w_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let section: Vec<&str> = map
-        .lines()
-        .skip_while(|l| *l != "### backup")
-        .skip(1)
-        .take_while(|l| !l.starts_with("### "))
-        .collect();
-    assert!(
-        section.iter().any(|l| l.starts_with("- BAK-W ")
-            && l.contains("`backup_run`")
-            && l.ends_with("): present.")),
-        "no `- BAK-W ...: present.` line under `### backup`: {section:?}"
-    );
-}

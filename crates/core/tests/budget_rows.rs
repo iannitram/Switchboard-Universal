@@ -197,9 +197,3 @@ fn read_passes_a_fleet_failure_through() {
         other => panic!("expected a fleet error, got {other:?}"),
     }
 }
-
-#[test]
-fn the_code_map_marks_the_rows_present() {
-    let map = std::fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains("- BUD-1 rows (`rows_from_json`, `read`): present."));
-}

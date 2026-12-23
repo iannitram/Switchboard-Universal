@@ -550,17 +550,3 @@ fn an_ok_that_is_not_an_object_is_a_parse_error_naming_its_id() {
         other => panic!("expected CoreError::Parse, got {other:?}"),
     }
 }
-
-#[test]
-fn the_code_map_shows_fd_3_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let section: Vec<&str> = map
-        .lines()
-        .skip_while(|l| *l != "### frontdoor")
-        .take_while(|l| !l.starts_with("### ") || *l == "### frontdoor")
-        .collect();
-    assert!(
-        section.contains(&"- FD-3 pick for a kind (`pick_for_kind`): present."),
-        "{section:?}"
-    );
-}

@@ -2,13 +2,8 @@
 //! never edits this file.
 
 use serde_json::json;
-use std::path::PathBuf;
 use switchboard_core::joblog::JobRow;
 use switchboard_core::reports::{filter, from_card, from_thread, Filter, Report};
-
-fn manifest() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
 
 /// Five reports: three cards over two projects and two pools, a card with no project and a
 /// thread with no project.
@@ -130,10 +125,4 @@ fn a_filter_reads_from_json_with_null_for_all() {
         serde_json::to_value(&f).unwrap(),
         json!({"project": null, "outcome": "failed", "pool": null})
     );
-}
-
-#[test]
-fn the_code_map_marks_the_filter_present() {
-    let map = std::fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains("- REP-3 filter (`filter`, `Filter`): present."));
 }

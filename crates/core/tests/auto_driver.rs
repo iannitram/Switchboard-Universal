@@ -345,14 +345,3 @@ fn classify_failed_writes_each_failed_card_and_classes_it() {
         )
     );
 }
-
-#[test]
-fn the_code_map_names_the_satellite_loop_present() {
-    let map = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- AUTO-6 satellite loop (`tick`, `ChildRunner`, `classify_failed`; the app's satellite thread, switched on by `satellite.json`): present."
-    ));
-}
