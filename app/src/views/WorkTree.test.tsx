@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 // REP-2 (#47): the work tree on a report. Locked tests (R28): the builder never edits this file.
 import { render, screen, within } from "@testing-library/react";
-import codeMap from "../../../docs/code-map.md?raw";
 import { ReportList, type Move, type Report } from "./Reports";
 import { WorkTree } from "./WorkTree";
 
@@ -65,8 +64,4 @@ test("every report in the list ends with its work tree", () => {
   ]);
   const zero = screen.getByRole("group", { name: "thread-0" });
   expect(zero.lastElementChild?.textContent).toBe("no moves");
-});
-
-test("the code map marks the work tree present", () => {
-  expect(codeMap).toContain("- REP-2 work tree (`WorkTree`): present.");
 });

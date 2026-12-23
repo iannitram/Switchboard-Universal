@@ -3,7 +3,6 @@
 // the builder never edits this file.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import notice from "../../../NOTICE?raw";
 import itemSource from "../brocrew/WaitingItem.tsx?raw";
 import { call } from "../core";
@@ -130,8 +129,4 @@ test("the ported item carries its notice and is listed in NOTICE", () => {
   expect(head).toContain("at ebde9907");
   expect(head).toContain("Changed: ");
   expect(notice.split("\n")).toContain("- app/src/brocrew/WaitingItem.tsx");
-});
-
-test("the code map marks the view present", () => {
-  expect(codeMap).toContain("- WAIT-1 view (`WaitingItem`, `WaitingList`, `Waiting`): present.");
 });

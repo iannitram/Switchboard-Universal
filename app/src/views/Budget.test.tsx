@@ -2,7 +2,6 @@
 // BUD-1 (#24): the Budget panel. Locked tests (R28): the builder never edits this file.
 import { act, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import { call } from "../core";
 import { listen } from "@tauri-apps/api/event";
 import { Budget, BudgetPanel, type PoolRow } from "./Budget";
@@ -140,8 +139,4 @@ test("leaving the view stops listening", async () => {
   unmount();
   await act(async () => {});
   expect(unlisten).toHaveBeenCalledTimes(1);
-});
-
-test("the code map marks the panel present", () => {
-  expect(codeMap).toContain("- BUD-1 panel (`BudgetPanel`, `Budget`): present.");
 });

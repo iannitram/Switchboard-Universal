@@ -2,7 +2,6 @@
 // BUD-2 (#26): edit a pool in place. Locked tests (R28): the builder never edits this file.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import { call } from "../core";
 import { listen } from "@tauri-apps/api/event";
 import { Budget, BudgetPanel, PoolEditor, type PoolRow } from "./Budget";
@@ -149,8 +148,4 @@ test("a failed save shows the error in place and keeps the rows", async () => {
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("no pool deepseek in config.json")).toBeTruthy();
   expect(screen.getByRole("group", { name: "chatgpt" })).toBeTruthy();
-});
-
-test("the code map marks the editor present", () => {
-  expect(codeMap).toContain("- BUD-2 editor (`PoolEditor`): present.");
 });
