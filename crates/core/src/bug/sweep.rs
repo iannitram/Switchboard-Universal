@@ -2,7 +2,9 @@
 //! `bug_class` signatures) and gives one create-queue issue per sister app with a hit. A sister
 //! app that already carries a `sibling-sweep` issue for the class, open or closed, gets none, so
 //! a second sweep of the class queues nothing new. The search sits behind `Search`; the rest is
-//! a plain function that returns the queue batch for the caller to send.
+//! a plain function that returns the queue batch for the caller to send. Each issue is labelled
+//! `sibling-sweep` and `bug-class:<id>` and lists the patterns that hit. No CLI command calls
+//! `sweep` yet.
 
 use crate::github::queue::Create;
 use crate::github::snapshot::Issue;

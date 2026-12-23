@@ -218,36 +218,19 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/sky3d/sky3d.css` · present · the 3D sky's dark look: canvas, labels, panels, drawer and bottom bar.
 
 ### bug
-`crates/core/src/bug/mod.rs` · bug-intake (#408) · present. The `Bug` row (`bugs.jsonl`; open and reproduced count as open) and the `OwnerRow` owner table (`parse_owners`: an array, or an object under `owners`).
-
-`crates/core/src/bug/intake.rs` · bug-intake (#408) · present. The seven intake steps as plain functions over files and rows: `scan` (`.zip` files at the inbox top and one folder down, never `_archive`, whose sha256 no bug row holds), `capture` (copy to `<date>-<id>/` with `SHA256SUMS`, read back), `validate` (the private-word scan of the whole text first, then the report form), `owner` (no row is refused naming the app), `dedupe` and `link_duplicate` (an open bug in the same repo with the same normalised signature gets the report's id instead of a new issue), `issue_text` (scans again, so a refused report yields no text), `record` (one `open` row, idempotent per report, under the ledger's `FileLock`) and `archive` (the original moves out of the inbox only when the raw copy's sha256 matches). Reports from GitHub issues, the CLI faces and the private-word list's source are not part of this file.
-
-`crates/core/src/bug/fix.rs` · bug-fix (#409) · present. `next` (claims matched by repo and issue; the unclaimed open bug first by severity, then most reports, then oldest row; none is exit 75), `job` (the repro job when no repro test is stored; the fix job only after the repro command, run on main through `Main`, exited non-zero with the bug's error signature, listing it `fail-before` and refusing unsupported scope globs and any `files_allowed` glob that matches the repro test), `attempts` (stop at the third failed try or a repeated diff, no cost read) with `park` (status `parked`, or `unreproduced` with no repro test, and one `owner-rules-on-parked` item in Waiting on you), `lesson_check` (exactly one added `bug: <id> class: <class> test: <path>` line, at most 60 words), `signature_check` (2 to 4 patterns, each hitting the fix's files at base and not at head, through `Grep`/`GitGrep`) and the status row (`StatusRow`, `put_status_row`, `status_row_ok`). The CLI faces are not part of this file.
-
-`crates/core/src/bug/sweep.rs` · bug-sweep (#410) · present. `sweep` searches each sister app for the class's signatures through the `Search` trait (one hit or more per pattern; a repo named twice is searched once) and gives one `sibling-sweep` create-queue issue per sister app with at least one hit, labelled `bug-class:<id>`, with the matched patterns in its body. A sister app that already has a `sibling-sweep` issue for the class, open or closed, gets none, so a second sweep queues nothing new. No patterns is refused. The caller sends the batch; the CLI faces are not part of this file. Tests: `crates/core/tests/bug_sweep.rs`.
+`crates/core/src/bug/mod.rs` · present · the bug-loop's two rows: `Bug` (one of `bugs.jsonl`) and `OwnerRow`, the owner table read by `parse_owners`.
+`crates/core/src/bug/intake.rs` · present · the intake steps: `scan`, `capture`, `validate`, `owner`, `dedupe`, `link_duplicate`, `issue_text`, `record` and `archive`; private words are refused.
+`crates/core/src/bug/fix.rs` · present · chooses a bug, writes its repro and fix jobs, stops and parks it and checks its record (`next`, `job`, `attempts`, `park`, `lesson_check`, `signature_check`, `put_status_row`).
+`crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs`, `app/src/views/Waiting.tsx` · WAIT-1, WAIT-2, WAIT-3 · present. Items from the snapshot, CalDAV (U7), handoffs, guarded actions, IT tickets, refused backups, the stale priority copy and pool edits (U5); merged newest first; carried between reads. `LocalItems` (`<data>/waiting/local.json`): every change (`add`, `add_new`, `remove`, `change`) is one read, change and write under the file's `FileLock` (#431). The item view is ported from BroCrew.
-
-- WAIT-1 snapshot items (`from_snapshots`): present.
-- WAIT-1 CalDAV items (`caldav_items`, `from_caldav`): present.
-- WAIT-1 view (`WaitingItem`, `WaitingList`, `Waiting`): present.
-- WAIT-2 tick a CalDAV task (`tick_caldav`): present.
-- WAIT-3 carry between reads (`carry`): present.
-- WAIT-1 local items and the merge (`LocalItems`, `merge`): present.
-- WAIT-W command (`assemble`, `load`, `waiting`): present.
+`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `load`); `tick_caldav`, `handoff_item` and `carry` have no caller yet.
+`app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
-`crates/core/src/reports.rs`, `app/src/views/Reports.tsx` · REP-1, REP-2, REP-3 · present. The five-part fixed report from a done card or a thread, its work tree of moves, filters. The report entry is ported from BroCrew.
-
-- REP-1 reports (`from_card`, `from_thread`, `newest_first`, `parse_time`, `project_of`): present.
-- REP-2 moves (`moves`): present.
-- REP-2 work tree (`WorkTree`): present.
-- REP-1 view (`ReportEntry`, `ReportList`, `Reports`): present.
-- REP-3 filter (`filter`, `Filter`): present.
-- REP-3 filter bar (`FilterBar`, `Reports`): present.
-- REP-W command (`state_dir_from`, `read_done_cards`, `assemble`, `load`, `reports`): present.
-- REP follow-up, chat threads in reports (`reports::thread_rows`, read from the thread store in the app data folder; the CLI and MCP pass them too, #348): present. A done card or ledger file that is not UTF-8 is skipped, not fatal (#349). `reports::thread_rows_checked` (#331, #459) gives the same rows plus a `ThreadWarning` for each thread that cannot be read; a thread store that cannot be listed (anything but NotFound) gives one warning with no thread id, naming the store path and the error (#465).
+`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`).
+`app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`) and filter bar (`FilterBar`).
+`app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
 `crates/core/src/budget.rs`, `app/src/views/Budget.tsx` · BUD-1 to BUD-4 · present. Rows from `fleet budget --json`, edits to `config.json` with a ledger row (U5: landed through review), refresh on a timer, Claude's pool as reading plus a labelled estimate from local session logs.

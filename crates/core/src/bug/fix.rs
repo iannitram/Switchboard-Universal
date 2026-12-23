@@ -5,7 +5,8 @@
 //! it with one Waiting on you item, and the three checks judge the one pitfalls line, the search
 //! patterns and the status row. No dollar cap is applied anywhere here: the budget gate is
 //! another step's. The side effects (running the repro command, `git grep`, the waiting items)
-//! sit behind small traits or take the caller's store; the rest is plain functions.
+//! sit behind small traits or take the caller's store; the rest is plain functions. No CLI command
+//! calls these steps yet.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

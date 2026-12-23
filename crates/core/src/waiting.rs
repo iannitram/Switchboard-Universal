@@ -1,6 +1,13 @@
 //! `waiting`: Waiting on you. One list of everything that needs me, each item with what, why,
 //! where it came from, and one action (WAIT-1); ticking a CalDAV task marks it done (WAIT-2);
 //! an item whose source clears drops at the next read (WAIT-3).
+//!
+//! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
+//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy and pool edit
+//! (U5). `load` merges, newest first, the snapshot's items, the local ones and the priority
+//! copy's. Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
+//! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
+//! handoff or IT ticket items yet, and only tests call `carry`, `tick_caldav` and `from_caldav`.
 
 use std::path::{Path, PathBuf};
 
