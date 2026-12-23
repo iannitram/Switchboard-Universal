@@ -1574,13 +1574,7 @@ impl Marks {
     }
 
     fn load(&self) -> Result<BTreeMap<String, Mark>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
     /// The record of `new_repo`, `None` when Switchboard made none.
@@ -1588,38 +1582,31 @@ impl Marks {
         Ok(self.load()?.remove(&new_repo.to_lowercase()))
     }
 
-    fn save(&self, all: &BTreeMap<String, Mark>) -> Result<(), CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
-        if all.is_empty() {
-            return match std::fs::remove_file(&self.path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
-                _ => Ok(()),
-            };
-        }
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let mut body = serde_json::to_string_pretty(all)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-        body.push('\n');
-        lock::write_whole(&self.path, body.as_bytes())
-    }
-
     /// Reads the record, lets `change` change it and writes it back, holding the record's lock
-    /// the whole time (#416): two restores at once never lose each other's marks.
+    /// the whole time (#416): two restores at once never lose each other's marks. An empty
+    /// record deletes the file, still under the lock.
     fn change(&self, change: impl FnOnce(&mut BTreeMap<String, Mark>)) -> Result<(), CoreError> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| CoreError::Io(format!("{}: {e}", self.path.display())))?;
-        }
-        let _lock = crate::lock::FileLock::take(&self.path, MARKS_LOCK_WAIT)?;
-        let mut all = self.load()?;
-        let before = all.clone();
-        change(&mut all);
-        if all == before {
-            return Ok(());
-        }
-        self.save(&all)
+        crate::state_file::change(
+            &self.path,
+            MARKS_LOCK_WAIT,
+            None,
+            |all: &mut BTreeMap<String, Mark>| {
+                let before = all.clone();
+                change(all);
+                if *all == before {
+                    return Ok(((), false));
+                }
+                if all.is_empty() {
+                    return match std::fs::remove_file(&self.path) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            Err(CoreError::Io(format!("{}: {e}", self.path.display())))
+                        }
+                        _ => Ok(((), false)),
+                    };
+                }
+                Ok(((), true))
+            },
+        )
     }
 
     /// Records that Switchboard made `new_repo` for a restore of `from`'s backup.
