@@ -3,7 +3,8 @@
 //! request as a fleet job another machine pulls) and `rate` (thumbs on one answer). The
 //! project-manager role holds them (MCP-2); `mcp.rs` puts every call through
 //! `rules::guard_front_door` first. Each answers with what the CLI command of the same name
-//! prints with `--json`.
+//! prints with `--json`. `ask` takes `message`, `thread` and `dry_run`; `ask_as_job` takes
+//! `kind`, `request`, `unmet` and `thread`; `rate` takes `thread`, `turn` and `rating`.
 
 use std::path::Path;
 

@@ -11,6 +11,14 @@
 //! The front door (#384): `ask`, `ask_as_job` and `rate`, in `cli_frontdoor.rs`.
 //! Workflow documents: `spec validate <file>` checks the core's typed spec without running it;
 //! `roadmap lint <clone>` checks the roadmap graph (#398) and names each problem by id.
+//! `spec validate <file> [--json]` exits 0 for a valid document, 1 for a read or validation
+//! failure and 2 for usage; its `--json` always has `errors`, empty on success. `roadmap lint
+//! <clone> [--json]` exits 0 with no errors (warnings print and do not fail), 1 for an error or
+//! a clone that cannot be read and 2 for usage; its text has `error <id> [check]` and `warning
+//! <id> [check]` lines, its `--json` `ok`, `nodes`, `unspecified`, `errors` and `warnings`, each
+//! finding with `check`, `id` and `message`.
+//! `sky` and `star` read the stored snapshot in the app data folder and never call GitHub.
+//! `backup` prints `<repo>: backed up to <path>` for each repo it backs up.
 //!
 //! The raw `fleet` CLI stays the documented escape hatch: Switchboard keeps no state that only
 //! it can read.

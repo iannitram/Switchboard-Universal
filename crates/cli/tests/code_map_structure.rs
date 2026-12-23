@@ -101,7 +101,7 @@ fn every_cli_path_in_the_code_map_is_on_disk() {
 }
 
 #[test]
-fn every_cli_entry_has_a_status() {
+fn every_cli_entry_has_a_valid_status() {
     let map = code_map();
     let mut seen = 0;
     let mut bad = Vec::new();
@@ -110,7 +110,14 @@ fn every_cli_entry_has_a_status() {
             continue;
         }
         seen += 1;
-        if line_status(line).is_none() {
+        let has_status_field = line.split(" \u{b7} ").skip(1).any(|field| {
+            ["present", "planned"].into_iter().any(|word| {
+                field
+                    .strip_prefix(word)
+                    .is_some_and(|rest| !rest.chars().next().is_some_and(is_word_char))
+            })
+        });
+        if !has_status_field {
             bad.push(format!("line {number}: {line}"));
         }
     }
