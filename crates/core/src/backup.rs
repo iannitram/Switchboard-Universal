@@ -934,8 +934,7 @@ fn build(
     };
     copy_wiki(wiki_mirror.as_deref(), staging, &mut manifest)?;
 
-    let path = staging.join("manifest.json");
-    std::fs::write(&path, pretty(&manifest)?).map_err(|e| io_error(&path, e))?;
+    crate::state_file::save(&staging.join("manifest.json"), &manifest)?;
     Ok(manifest)
 }
 
@@ -1015,15 +1014,7 @@ fn clone_mirror(remote: &Remote<'_>, url: &str, into: &Path) -> Result<(), CoreE
 
 /// The manifest of the backup in `folder`, or `None` when it has none.
 fn read_manifest(folder: &Path) -> Result<Option<Manifest>, CoreError> {
-    let path = folder.join("manifest.json");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io_error(&path, e)),
-    };
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+    crate::state_file::load::<Option<Manifest>>(&folder.join("manifest.json"))
 }
 
 /// The backup a new one would replace.
