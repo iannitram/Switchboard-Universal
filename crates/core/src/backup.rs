@@ -3,6 +3,29 @@
 //! private repo (BAK-3: history, labels and milestones in `restore_history`, issues and comments
 //! in `restore_issues`).
 //!
+//! BAK-1: a backup is a git bundle of every ref (`bundle`); JSON of issues, PRs, comments,
+//! labels and milestones with the manifest (`write_json`); `releases.json`
+//! (`write_release_list`) and every release file under 1 GB (`fetch_release_files`, part of
+//! every `backup_repo`); and the wiki (`copy_wiki`). A part that cannot be read or written
+//! fails the whole backup and the last one is kept: a mirror with no refs, a bundle that does
+//! not verify, a release file that does not come with the size the release gives, or a wiki
+//! clone that fails for any reason but the repo not being there (which means no wiki).
+//!
+//! `backup_repo` and `backup_all`: one backup of a repo at a time in a process, each built in
+//! a staging folder of its own (`.<name>.new-<run>`). `backup_all` tries every repo and gives
+//! each its own outcome or error. The manifest holds the bundle's hash (`bundle_hash`) and,
+//! when GitHub answered the name asked for with the items of another (a repo renamed or moved
+//! before the backup), that name (`resolved_repo`), which the outcome line also says.
+//!
+//! BAK-2: the backup is refused, and the last one kept, when `refuse_reason` says so or when
+//! the last backup has a wiki and the new one has none. Two refusals come before anything is
+//! read from GitHub: the last backup's manifest is damaged, or is missing beside other files.
+//! The swap: each backup first `settle`s the repo's folder under `.<name>.switchboard-lock`,
+//! putting back an old backup a dead run moved aside or removing one already replaced, so the
+//! folder holds the old or the new backup whole. Restore marks are written with
+//! `lock::write_whole`; the bundle, the JSON, `releases.json`, the release files and the
+//! folder moves of the swap, its rollback and `settle` go through `lock::rename_retrying`.
+//!
 //! BAK-3: the confirm step of a restore request has its "Restore to a new private repo instead"
 //! box ticked by default; untick it to restore over the live repo. A new repo is created private
 //! through the create queue, and the issues go through that queue after the history, labels and
@@ -10,6 +33,26 @@
 //! leaves the repo it created on record in `<data>/waiting/new-repo-restores.json`; a confirm
 //! again may reuse that recorded repo, and any other name that exists is still refused. A label
 //! the live repo already has is left alone by the restore.
+//!
+//! BAK-3, before any write: `restore_history`, `restore_over_live` and a restore into a new
+//! repo check the backup against its manifest (the repo name against the folder, and the
+//! manifest's `repo` or `resolved_repo` against the API addresses in the JSON; the ref count,
+//! bundle hash, label and milestone counts). Labels and milestones keep colour, description
+//! and due date. `confirm.rs` calls `restore_over_live` after my confirm, then
+//! `restore_held_over_live` for what was held back, or `restore_to_new` (a new private repo,
+//! then its issues) when the confirm names one.
+//!
+//! `restore_issues`, which `restore_over_live` and `restore_to_new` run: whatever the repo
+//! already has is not created again, and a comment goes to the number its issue has in the repo
+//! now. Issues and milestones that were closed in the backup are closed once they are there,
+//! and a plain `#N` in a restored body or comment gets the number its issue has now
+//! (`renumber.rs`; through `rest_patch`, counted in `closed`, `milestones_closed` and
+//! `renumbered`, and in `state_waiting` while they wait). Over a live repo only those the
+//! restore made are closed or renumbered (`Made`: the issues and milestones its batch added to
+//! the create queue, each by the number the queue's own record says it made, never one found by
+//! title); anything else is left as it is and named. What is not restored is listed in
+//! `left_out` (PRs and their comments, the wiki, releases, a label that is there with another
+//! colour).
 
 use crate::fleet::FleetBridge;
 use crate::github::queue::{self, Create, QueueStatus, Queued};
