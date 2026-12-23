@@ -15,7 +15,6 @@ use super::engine::{Outcome, StepRunner};
 use super::spec::{Actor, Ask, Spec, Step};
 use super::state::{Last, StateStore};
 use crate::clock::UnixSeconds;
-use crate::lock::FileLock;
 use crate::waiting::LOCAL_LOCK_WAIT;
 use crate::CoreError;
 
@@ -63,13 +62,7 @@ impl RunnerItems {
 
     /// No file is no items; a file that does not parse is a `CoreError::Parse` naming it.
     pub fn load(&self) -> Result<Vec<WaitingItem>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
     /// The open items, oldest first. No face calls it yet.
@@ -204,20 +197,7 @@ impl RunnerItems {
         &self,
         change: impl FnOnce(&mut Vec<WaitingItem>) -> Result<(T, bool), CoreError>,
     ) -> Result<T, CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let _held = FileLock::take_for(&self.path, LOCAL_LOCK_WAIT, HOLDER)?;
-        let mut items = self.load()?;
-        let (out, changed) = change(&mut items)?;
-        if changed {
-            let mut text = serde_json::to_string_pretty(&items)
-                .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-            text.push('\n');
-            crate::lock::write_whole(&self.path, text.as_bytes())?;
-        }
-        Ok(out)
+        crate::state_file::change(&self.path, LOCAL_LOCK_WAIT, Some(HOLDER), change)
     }
 }
 

@@ -127,6 +127,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-lock
 `crates/core/src/lock.rs` · present · BUD-2, CORE-2: one writer at a time for a file, across threads and processes: `FileLock::take` and `take_for`, `held`, `write_whole`, `rename_retrying`; a stale or dead holder's lock is taken over.
+`crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline) and `change` (lock, read, change, write only if it changed).
 
 ### core-lib
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.

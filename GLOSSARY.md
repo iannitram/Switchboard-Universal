@@ -74,6 +74,10 @@ _Avoid_: orphan, zombie
 The one latest copy of a repo, enough to rebuild it if GitHub loses it: all of its git history plus its issues, PRs, comments, labels, milestones, releases and wiki. Each new backup replaces the last one; no older versions are kept.
 _Avoid_: snapshot (that is the cached GitHub read), archive, mirror
 
+**State file**:
+A JSON file Switchboard owns and rewrites whole under a lock.
+_Avoid_: data file, database
+
 ## Local only (after 1.0)
 
 **Local only**:
