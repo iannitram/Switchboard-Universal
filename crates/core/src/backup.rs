@@ -34,17 +34,19 @@
 //! again may reuse that recorded repo, and any other name that exists is still refused. A label
 //! the live repo already has is left alone by the restore.
 //!
-//! BAK-3, before any write: `restore_history`, `restore_over_live` and a restore into a new
-//! repo check the backup against its manifest (the repo name against the folder, and the
-//! manifest's `repo` or `resolved_repo` against the API addresses in the JSON; the ref count,
-//! bundle hash, label and milestone counts). Labels and milestones keep colour, description
-//! and due date. `confirm.rs` calls `restore_over_live` after my confirm, then
+//! BAK-3, before any write: `restore_history`, `restore_over_live`, `restore_held_over_live`
+//! and the whole pass of `restore_to_new` check the backup against its manifest (the repo name
+//! against the folder, and the manifest's `repo` or `resolved_repo` against the API addresses
+//! in the JSON; the ref count, bundle hash, label and milestone counts). The held pass of
+//! `restore_to_new`, and `restore_issues` called alone, check only the manifest's issue,
+//! comment and milestone counts. Labels and milestones keep colour, description and due date.
+//! `confirm.rs` calls `restore_over_live` after my confirm, then
 //! `restore_held_over_live` for what was held back, or `restore_to_new` (a new private repo,
 //! then its issues) when the confirm names one.
 //!
-//! `restore_issues`, which `restore_over_live` and `restore_to_new` run: whatever the repo
-//! already has is not created again, and a comment goes to the number its issue has in the repo
-//! now. Issues and milestones that were closed in the backup are closed once they are there,
+//! `restore_issues`, whose steps `restore_over_live`, `restore_held_over_live` and
+//! `restore_to_new` run: whatever the repo already has is not created again, and a comment
+//! goes to the number its issue has in the repo now. Issues and milestones that were closed in the backup are closed once they are there,
 //! and a plain `#N` in a restored body or comment gets the number its issue has now
 //! (`renumber.rs`; through `rest_patch`, counted in `closed`, `milestones_closed` and
 //! `renumbered`, and in `state_waiting` while they wait). Over a live repo only those the
