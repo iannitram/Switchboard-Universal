@@ -12,6 +12,7 @@
 //! MCP-3: inside a job worktree, no write tool whatever the flag.
 //! #375: the satellite role also reads `errors`, the fleet errors the app recorded and the open
 //! IT tickets (IT-3: triage runs on another machine). MCP-1's six stay the list with no role.
+//! A line that is not UTF-8, a batch or any other non-object gets a JSON-RPC error.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
