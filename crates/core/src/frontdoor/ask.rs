@@ -1,6 +1,13 @@
 //! #384: the front door as one call, for every face. The Chat view's Send, the CLI's `ask` and
 //! MCP's `ask` all route and answer here (FD-1, FD-11); "Send as a fleet job" (FD-12) is
 //! `send_as_job`. A dry run routes and stops: nothing is sent, stored or spent.
+//!
+//! The local Qwen fallback (FD-3) is applied in `ask_on` and nowhere else, so the window, the
+//! CLI and MCP share it. On a dry run the CLI prints `Asked.budget_snapshot` as
+//! `budget snapshot: stale (...)` and each `Asked.refresh_first` line as it is. `send_as_job` is
+//! the call behind the window's `chat_send_as_job` and `ask_as_job` (CLI with `--thread`, MCP
+//! with `thread`, for a chat). `infer_unmet` gives `ask_as_job` its needs when the caller names
+//! none (CLI with no `--unmet`, MCP with no `unmet`).
 
 use super::adapters::{ChatTransport, HttpChatTransport};
 use super::answer::{self, AnswerContext, ChatReply};

@@ -144,6 +144,7 @@ pub fn with_move(row: JobRow, moved: bool) -> JobRow {
 }
 
 /// FD-10: over the rows, (thumbs-downs that did not move the chat, thumbs-downs that did). Rows with `implicit` true, thumbs-ups and rows with `moved` None are not counted.
+/// Only tests call it.
 pub fn thumbs_down_counts(rows: &[JobRow]) -> (usize, usize) {
     rows.iter()
         .filter(|row| !row.implicit && row.rating.as_deref() == Some("down"))

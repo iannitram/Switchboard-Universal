@@ -9,15 +9,18 @@ import { DEV_CHAT_TURNS } from "../dev-fixtures";
 import { call, type CoreError, type CoreResult } from "../core";
 
 // The Chat view (feature:frontdoor, SPEC.md). FD-1: the composer sends a message to the core's
-// router and shows which step picked the model. FD-8: the "Open in Claude" button shows when the
-// route's pick is a Claude handoff; the press hands the packet's prompt to the shell's opener.
+// router and shows which step picked the model. The composer (`PromptComposer`) and the messages
+// (`UserMessage`, `AssistantMessage`) are BroCrew's, ported. FD-8: the "Open in Claude" button
+// shows when the route's pick is a Claude handoff; the press hands the packet's prompt to the
+// `openInClaude` opener when one is passed, else copies it. No caller passes an opener yet.
 // FD-9 (#179): each answer has a thumbs up and a thumbs down; a press calls `rate` (the core's
 // rating row) and marks the button; a failed call shows the banner and clears the mark.
 // FD-9 (#378): the view logs the implicit signals through `chat_implicit`: `opened-in-claude` on
 // the button's press, `re-asked` when a message is sent again word for word, `copied-answer` when
 // an answer's text is copied, and `abandoned` when the view closes on an answer that got no
 // rating. Each needs a stored thread; a failed log is not shown (it is not something I did).
-// FD-3 (#377): a reply the local Qwen lane gave because the picked pool was braked says so.
+// FD-3 (#377): a reply the local Qwen lane gave because the picked pool was braked says so
+// ("Qwen answered: <reason>"), and a queued ask shows "Queued: <reason>".
 // FD-5 (#378): a turn that moved the chat shows the move's line, as the work tree does.
 // FD-12 (#429): the window hands the view the request this machine holds (`held`, from the
 // `chat_route` reply). Sending it as a fleet job does not block (owner ruling 2026-11-11): the

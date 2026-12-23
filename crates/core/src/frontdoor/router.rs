@@ -8,6 +8,9 @@
 //! The quotas that reset are Claude, ChatGPT and Gemini; they are preferred, and a paid pool is
 //! used only as overflow. An ask whose kind has no Qwen row, or whose kind is unknown, is queued
 //! like one that finds Qwen down, and the route reason says plainly when Qwen is the fallback.
+//!
+//! FD-4: the FD-4 learned pick (`sample_size`, `learned_pick`) is planned, not used by routing
+//! yet: only tests call it.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};
