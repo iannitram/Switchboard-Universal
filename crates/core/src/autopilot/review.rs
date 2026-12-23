@@ -1,6 +1,10 @@
 //! AUTO-3: the one R25 review of a PR this machine's satellite opened, as a state machine over
 //! R25's ladder. Sizes climb Easy -> Medium -> Hard -> Opus -> Fable; each fixer gets up to 3
 //! tries; Fable only after Opus has failed its 3.
+//!
+//! A fix the reviewer makes is labelled `fixed-in-review` and marked `FIX ATTEMPT <n>`; the
+//! builder's model is recorded failed with `fleet ledger --review-failed`; a PR that passes gets
+//! `VERDICT: PASS`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rung {

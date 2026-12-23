@@ -1,4 +1,10 @@
 //! FD-1, FD-3, FD-4: where a message goes.
+//!
+//! FD-3: a kind's candidates are its `first` list in the routing table, and whether a pool is under
+//! budget is what `fleet budget allow` answers. A pool that is braked or over budget is skipped;
+//! when none is left, or the ask is waiting for Claude's budget, the local Qwen lane is the
+//! fallback. The Claude subscription is the `claude` lane (`runnable: false`): the core never calls
+//! it. judgement-planning is a kind with no fallback.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};

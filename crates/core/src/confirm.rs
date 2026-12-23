@@ -12,6 +12,10 @@
 //! does what was held back: it pushes no ref again. What the first restore made (the issues and
 //! milestones the create queue made for it) is kept beside the item, in
 //! `<data>/waiting/held-restores.json`, and the second confirm closes and renumbers only those.
+//!
+//! CORE-3: the CLI calls the archive request `archive`, and `delete` stays as a silent alias for
+//! it. The CLI confirms a restore into a new private repo with
+//! `switchboard confirm restore <repo> --into <new>`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -2,6 +2,12 @@
 //! guarded against a bad pass overwriting the last good copy (BAK-2), restorable to a new
 //! private repo (BAK-3: history, labels and milestones in `restore_history`, issues and comments
 //! in `restore_issues`).
+//!
+//! BAK-3: the confirm step of a restore request has its "Restore to a new private repo instead"
+//! box ticked by default; untick it to restore over the live repo. A new repo is created private
+//! through the create queue, and the issues go through that queue after the history, labels and
+//! milestones. A restore into a new repo that stops half-done (the repo made, the issues failed)
+//! leaves the repo it created on record in `<data>/waiting/new-repo-restores.json`.
 
 use crate::fleet::FleetBridge;
 use crate::github::queue::{self, Create, QueueStatus, Queued};

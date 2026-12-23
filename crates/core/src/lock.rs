@@ -15,6 +15,11 @@
 //! run took over. A lock whose holder's process is provably gone is taken over at once; one
 //! whose holder may be alive (an old lock file with no process in it, a process list that could
 //! not be read) waits for `STALE_LOCK` as before.
+//!
+//! The window and a headless run can work at once. Every change to `<data>/waiting/local.json`
+//! (core, CLI, app, MCP) is one read, change and write under this lock. Snapshots and
+//! `autopilot.json` are written whole, through a temp file of each save's own renamed over the
+//! file.
 
 use crate::CoreError;
 use std::io::Write;
