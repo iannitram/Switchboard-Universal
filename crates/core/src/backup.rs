@@ -25,6 +25,8 @@
 //! folder holds the old or the new backup whole. Restore marks are read and
 //! changed through `state_file`; the bundle, the JSON, `releases.json`, the release files and the
 //! folder moves of the swap, its rollback and `settle` go through `lock::rename_retrying`.
+//! `manifest.json` is written twice: with the other JSON, then, once the counts are full, whole
+//! through `state_file::save`.
 //!
 //! BAK-3: the confirm step of a restore request has its "Restore to a new private repo instead"
 //! box ticked by default; untick it to restore over the live repo. A new repo is created private
