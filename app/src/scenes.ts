@@ -68,12 +68,12 @@ export type SceneName = keyof typeof SCENES;
 
 /** Answers the core's commands from the scene `name`; any other command rejects. */
 export function seedScene(name: string): Scene {
-  if (!Object.prototype.hasOwnProperty.call(SCENES, name)) {
+  if (!Object.keys(SCENES).includes(name)) {
     throw new Error(`no scene "${name}" (scenes: ${Object.keys(SCENES).join(", ")})`);
   }
   const scene: Scene = SCENES[name as SceneName];
   mockIPC(<T>(command: string) =>
-    Object.prototype.hasOwnProperty.call(scene.answers, command)
+    Object.keys(scene.answers).includes(command)
       ? Promise.resolve(scene.answers[command] as T)
       : Promise.reject<T>(`scene "${name}" has no answer for command "${command}"`),
   );
