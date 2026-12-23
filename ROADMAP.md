@@ -1,6 +1,6 @@
 # Roadmap: Switchboard
 
-Updated: 2026-11-21
+Updated: 2026-12-23
 
 features:
 - core: The core and the fleet bridge, with the abilities index (release: 1.0)
@@ -49,23 +49,13 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state (2026-11-21).** Stages 1 to 7, the live-loop wiring issues (#240 to #251), the 2026-11-10/11 bug-fix run (#334 to #433), and the core/CLI architecture hardening (#489 command registry, #490 face parity, #491 stable error codes, #493 CI gate + `arch_lint.py`, #497 Tauri/CLI registry rows, #501 `claude_projects_dirs`) are closed and merged. On the `runner` feature, 16 of the 19 nodes are implemented (`runner-spec` #395 through `unit-land` #406, `bug-intake` #408 through `bug-sweep` #410, and `sky-roadmap-graph` #413).
-
-Open for **1.0**:
-- `#492` (`shell`, in-progress on `sat/492-shell-scenes`): named scenes for the face, rendered in vitest and to PNG for the design pass.
-- `#502` (`budget`): BUD-W wiring Claude's reading and labelled estimate into the Budget view, CLI, and MCP (unblocked now that `#501` is merged).
-- Stage 8 (`design-pass`): follows `#492`.
-
-Open **After 1.0 / Runner / Follow-ups**:
-- Runner live wiring & scoring: `#407` (`roadmap-run-live`), `#411` (`bug-loop-live`), `#412` (`run-scoring`).
-- Runner/unit-claim & bug-fix follow-ups: `#482` (`unit-claim` follow-ups; items 2 and 3 split into `#506` and `#507`), `#506` (short label window), `#507` (reap retry half-mirrored claim), `#486` (`files_allowed` glob rules).
-- Core, Budget, and Sky after-1.0: `#503` (`craft-atomic` reuse, `needs-ian`), `#494` (`budget` after-1.0, `needs-split`), `#302`, `#333`, `#376` (`sky` after-1.0).
+**Current state.** Stages 1 to 7 and the `runner` feature are merged; what is left before 1.0 is stage 8 (the design pass) and whatever is still open in the `1.0` milestone on GitHub, the open `core` work is laid out under "Build waves" below, and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
 ## The roadmap graph
 
-The format, settled by `roadmap-graph`. One line per node: `- <id>: <title> (feature: <id>, type: build|research|prototype|grilling|task, size: easy|medium|hard, kind: <k>, after: <ids separated by spaces, or none>)`; `kind` is optional. A node is one unit of work; `after` lists the nodes that must be done first. Each node's detail is `roadmap/nodes/<id>.json`. An issue is made from a node, never the other way round. `unspecified:` holds what is known to be missing: `- <id>: <gist> (waits on: <ids>)`. `switchboard roadmap lint <clone>` checks the graph and names each problem by id: ids are unique and lowercase, every `after` and `waits on` id is a node, no dependency cycle, every node has its spec file, a build node has `verify`, `files_allowed`, `test_files` and `code_map_entries`, and each node's feature is in the features block. A feature with no node is a warning. The workflows that run this graph are in `specs/`.
+The format, settled by `roadmap-graph`. One line per node: `- <id>: <title> (feature: <id>, type: build|research|prototype|grilling|task, size: easy|medium|hard, kind: <k>, after: <ids separated by spaces, or none>)`; `kind` is optional. A node is one unit of work; `after` lists the nodes that must be done first. Each node's detail is `roadmap/nodes/<id>.json`: `what`, `expectations`, `files_allowed`, `test_files`, `verify`, `code_map_entries`, and `issue` once the node has its issue (a `grilling` node also has `question`). An issue is made from a node, never the other way round; the issue carries the label `node:<id>`. `unspecified:` holds what is known to be missing: `- <id>: <gist> (waits on: <ids>)`. `switchboard roadmap lint <clone>` checks the graph and names each problem by id: ids are unique and lowercase, every `after` and `waits on` id is a node, no dependency cycle, every node has its spec file, a build node has `verify`, `files_allowed`, `test_files` and `code_map_entries`, and each node's feature is in the features block. A feature with no node is a warning. The workflows that run this graph are in `specs/`.
 
 nodes:
 - runner-spec: Spec files load and validate (feature: runner, type: build, size: medium, kind: data-shape, after: none)
@@ -87,11 +77,102 @@ nodes:
 - bug-loop-live: bug-loop fixes one reported bug end to end (feature: runner, type: build, size: hard, kind: wiring, after: runner-waiting bug-sweep unit-land)
 - run-scoring: Score a sample of runs and propose changes to the specs (feature: runner, type: build, size: hard, kind: state, after: roadmap-run-live)
 - sky-roadmap-graph: The Roadmap lens draws the node graph (feature: runner, type: build, size: medium, kind: ui, after: roadmap-graph)
+- map-test-core: Structural code map tests for the core and CLI trees replace the tests that pin its wording (feature: core, type: build, size: medium, kind: docs, after: none)
+- map-test-tauri: A structural code map test replaces the Tauri tests that pin its wording (feature: core, type: build, size: medium, kind: docs, after: none)
+- map-test-face: A structural code map test replaces the React face tests that pin its wording (feature: core, type: build, size: medium, kind: docs, after: none)
+- spec-musts: Shorten the long Musts in SPEC.md, take issue numbers out, mark the learned pick planned (feature: core, type: task, size: medium, kind: docs, after: none)
+- glossary-runner: GLOSSARY gains a Runner section defining Node, Unit, Spec and Run (feature: core, type: task, size: easy, kind: docs, after: none)
+- shell-scenes: Named scenes for the face, rendered in vitest and to PNG for the design pass (feature: shell, type: build, size: medium, kind: ui, after: none)
+- spec-fold: SPEC.md loses Review dispositions and tells prior art and the platform plan once (feature: core, type: task, size: medium, kind: docs, after: spec-musts)
+- map-core: Code map header, Layout and core sections, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-test-core map-test-face)
+- map-github: Code map github sections, one line per file (feature: core, type: task, size: easy, kind: docs, after: map-core)
+- map-sky-core: Code map core sky sections, one line per file (feature: core, type: task, size: easy, kind: docs, after: map-github)
+- map-sky-face: Code map Sky face sections, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-sky-core)
+- map-waiting-reports: Code map bug, waiting and reports sections, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-sky-face)
+- map-budget: Code map budget section, one line per file (feature: core, type: task, size: easy, kind: docs, after: map-waiting-reports)
+- map-backup: Code map backup section, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-budget)
+- map-frontdoor: Code map frontdoor section, one line per file (feature: core, type: task, size: hard, kind: docs, after: map-backup)
+- map-autopilot: Code map autopilot section, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-frontdoor)
+- map-runner: Code map runner, roadmap, unit and workloop sections, one line per file, and the status paragraph (feature: core, type: task, size: hard, kind: docs, after: map-autopilot)
+- map-it: Code map it section, one line for it.rs (feature: core, type: task, size: easy, kind: docs, after: map-runner map-test-tauri)
+- map-cli-mcp: Code map cli and mcp sections, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-it)
+- map-shell-face: Code map Tauri shell and React face, one line per file (feature: core, type: task, size: medium, kind: docs, after: map-cli-mcp)
+- map-guards: Turn on the code map size guard, the no-issue-number guard and the every-file check (feature: core, type: build, size: medium, kind: wiring, after: map-shell-face)
+- state-file: The state-file module, with LocalItems and RunnerItems moved onto it (feature: core, type: build, size: medium, kind: state, after: map-guards)
+- state-file-held: HeldRecords on the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-marks: Marks on the state-file module, keeping delete-when-empty (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-backup: The backup manifest through the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-settings: The settings file through the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-runner: The runner's StateStore on the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-snapshot: SnapshotStore on the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- state-file-autopilot: AutopilotState on the state-file module (feature: core, type: build, size: easy, kind: state, after: state-file)
+- guarded-core: One guarded-write module in core (feature: core, type: build, size: hard, kind: wiring, after: state-file)
+- guarded-cli: The CLI's guarded writes on the core module, trait Writes deleted (feature: core, type: build, size: medium, kind: wiring, after: guarded-core)
+- guarded-mcp: MCP's guarded writes on the core module, the drift fixed, trait WriteCore shrunk (feature: core, type: build, size: hard, kind: wiring, after: guarded-cli)
+- read-waiting: One core read model for Waiting on you, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: guarded-mcp)
+- read-sky: One core read model for the Sky, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-waiting)
+- read-constellation: One core read model for a Constellation, with warnings, for MCP (feature: core, type: build, size: easy, kind: wiring, after: read-sky)
+- read-star: One core read model for a Star's facts, with warnings, for the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-constellation)
+- read-reports: One core read model for Reports, naming the chat threads left out (feature: core, type: build, size: medium, kind: wiring, after: read-star)
+- read-budget: One core read model for the Budget view, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-reports)
+- read-errors: One core read model for Fleet errors and open IT tickets, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-budget)
+- line-file-stores: Decide whether the line-file stores share one module (feature: core, type: grilling, size: medium, kind: state, after: state-file)
+- state-file-locks: Decide whether the five unlocked state files need the file lock (feature: core, type: grilling, size: medium, kind: state, after: state-file-snapshot spec-musts)
+- learned-pick: Wire the learned pick into routing, or rule it out (feature: core, type: grilling, size: medium, kind: wiring, after: spec-musts map-frontdoor)
+- review-verdict-head: The verdict reader accepts the head sha the review brief asks for (feature: autopilot, type: build, size: easy, kind: pure-fn, after: none)
+- budget-timer-claude: The budget timer's push keeps Claude's reading and estimate (feature: budget, type: build, size: easy, kind: wiring, after: none)
+- weekly-backup-waiting: The weekly backup records its result in Waiting on you (feature: backup, type: build, size: medium, kind: wiring, after: none)
+- write-refresh: Archive and restore re-read the repo right after the write (feature: github, type: build, size: medium, kind: wiring, after: none)
+- poll-paging: The poll pages past the 100 newest issues (feature: github, type: build, size: medium, kind: wiring, after: none)
+- waiting-age-refresh: Waiting on you shows the snapshot's age and has Refresh (feature: waiting, type: build, size: easy, kind: ui, after: none)
+- waiting-carry: A snapshot item keeps the time it was first seen (feature: waiting, type: build, size: easy, kind: wiring, after: none)
+- waiting-actions: Every Waiting on you item's one action does something (feature: waiting, type: build, size: easy, kind: ui, after: none)
+- waiting-handoffs-it: Unopened Claude handoffs and IT tickets that need a setting show in Waiting on you (feature: waiting, type: build, size: medium, kind: wiring, after: waiting-carry)
+- queued-asks-list: A face lists the held asks (feature: frontdoor, type: build, size: easy, kind: wiring, after: none)
+- runner-waiting-load: Runner owner steps show in Waiting on you (feature: runner, type: build, size: medium, kind: wiring, after: waiting-carry)
+- spec-truth: SPEC.md says what the build does where the two have drifted (feature: core, type: task, size: medium, kind: docs, after: spec-fold)
 
 unspecified:
 - approval-lines: Who writes the dated approval line into SPEC.md and ROADMAP.md after you answer (waits on: runner-waiting)
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again (waits on: unit-job)
 - fleet-pick-exits: `fleet pick` answers with exits 3, 4 and 5; the runner reads only 0 and 75 today (waits on: runner-engine)
+- design-pass: The stage 8 design pass findings, filed as `design-pass` issues once the scenes render (waits on: shell-scenes)
+- craft-atomic: Write state files through craft-atomic instead of a second copy; held by the Rust version decision and the save-relay import (waits on: state-file)
+- budget-after-1-0: Shared quota, fallback before output, the MCP reply budget, setup and doctor: one issue that needs splitting into four nodes (waits on: none)
+- sky-after-1-0: The project prompt panel, stage to celestial body, and priority as distance from the centre have issues but no Spec yet (waits on: none)
+- review-ladder: AUTO-3's fixer tries and the step up to the next size: only the first review is ever started and `autopilot::review::step` has no caller; build it or mark it planned (waits on: review-verdict-head)
+- runner-faces: No face runs `specs/roadmap-run.json` or `specs/bug-loop.json` yet: the commands the specs mark `exists: false`, and the git and GitHub adapters behind them (waits on: runner-waiting-load)
+- caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation; it needs my yes for a stored credential, U7 (waits on: none)
+- it-ladder-bug: IT-4 and SKY-10: `it::ladder_out_bug` and `sky::labels::bug_label` have no caller; nothing records that a card ran out of ladder, so the rule for it is my call (waits on: none)
+- it-triage: IT-3's `triage_job` has no caller and nothing reads `never_on`, U9 (waits on: none)
+- instruction-files: AUTO-7 and AUTO-8: `instructions::place` and `drifted` have no caller; whether the core or the pipeline handles the worktree is my call, U6 (waits on: none)
+- open-in-claude: FD-8 says a handoff starts a desktop session seeded with the packet; the button copies the prompt; build the opener or change the Must (waits on: none)
+- priority-source: SKY-9 reads `priority.json` in the app data folder and nothing writes it there, so a fresh install polls no repo, U4 (waits on: none)
+- appimage-cli: The Spec says the AppImage bundles the `switchboard` binary; the bundle holds only the app (waits on: none)
+
+## Build waves
+
+A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Wave 7 changes files that waves 3 to 5 also change (`waiting.rs`, `confirm.rs`, `cli.rs`, `commands.rs`, `Waiting.tsx`), so it waits its turn; `review-verdict-head` alone touches none of them and may be taken at any time. Wave 7 is what stands between the build and the Spec's waypoints WP2 to WP6. The nodes in the `nodes:` block above that are in no wave are done.
+
+| Wave | What it is | Nodes, in build order | Inside the wave |
+|---|---|---|---|
+| 1 | The tests that pin code map wording give way to structural tests; the document prep | `map-test-core`, `map-test-tauri`, `map-test-face`, `spec-musts`, `glossary-runner`, `shell-scenes` | in parallel; no two change the same file |
+| 2 | The code map revision: one line per source file, then the guards that keep it so | `map-core`, `map-github`, `map-sky-core`, `map-sky-face`, `map-waiting-reports`, `map-budget`, `map-backup`, `map-frontdoor`, `map-autopilot`, `map-runner`, `map-it`, `map-cli-mcp`, `map-shell-face`, `map-guards`; beside them `spec-fold` | one at a time in this order (each edits `docs/code-map.md`); `spec-fold` in parallel |
+| 3 | The state-file module: one way to read, change and write a JSON state file | `state-file`, then `state-file-held`, `state-file-marks`, `state-file-backup`, `state-file-settings`, `state-file-runner`, `state-file-snapshot`, `state-file-autopilot` | `state-file` first; the seven moves in parallel, each adding its own code map line |
+| 4 | Guarded writes: the rules guard and the write behind it in one core module, for both faces | `guarded-core`, `guarded-cli`, `guarded-mcp` | one at a time in this order |
+| 5 | Read models: one core answer per view, with warnings, for the window, the CLI and MCP | `read-waiting`, `read-sky`, `read-constellation`, `read-star`, `read-reports`, `read-budget`, `read-errors` | one at a time in this order (each edits `crates/core/src/read/mod.rs`) |
+| 6 | Three questions for me; each is built only after my answer | `line-file-stores`, `state-file-locks`, `learned-pick` | each raises one Waiting on you item; in parallel once answered |
+| 7 | The 1.0 leftovers: Musts whose code is written and tested but that no face calls (found by the 2026-12-23 Spec check) | `review-verdict-head`, `budget-timer-claude`, `weekly-backup-waiting`, `write-refresh`, `poll-paging`, `waiting-age-refresh`, `waiting-carry`, `waiting-actions`, `queued-asks-list`, then `waiting-handoffs-it`, `runner-waiting-load`; beside them `spec-truth` | in parallel, except that the nodes changing `crates/core/src/waiting.rs` or `app/src/views/Waiting.tsx` go one at a time; these nodes get their issues from this file (`roadmap-units`) before the wave starts |
+
+How to build one node (the same for a person, a paid model and a local model):
+
+1. Open `roadmap/nodes/<id>.json`. `what` says what changes and in what order; `expectations` is the list the reviewer checks; `issue` is the issue number, and the issue body is the full brief (`AGENTS.md`, rule 2): it holds the exact text to paste and the line numbers, which the node file only summarises. `roadmap/briefs/<id>.md` is a copy of that body for a builder with no way to read GitHub; where the two differ the issue is right. A node with no `issue` yet is built from its node file alone.
+2. Change only the files in `files_allowed`. A file in `test_files` that already exists is a locked test: it must pass unchanged unless `what` says to edit it.
+3. Run every command in `verify` from the repo root. One marked `fail-before` must fail before the change and pass after it; one marked `pass` must pass after it. Then run the `tools/ci.sh` part for what you touched (`rust`, `app`, `face` or `lint`).
+4. A node that adds, moves or deletes a source file changes that file's line in `docs/code-map.md` in the same pull request (`code_map_entries` names the files).
+5. Open the pull request with `Closes #<issue>` and the verify output in its body (`AGENTS.md`, rules 4 and 5).
+
+Sizes say who builds: an `easy` node is written so the local lane can do it from the node file and the issue's "Qwen brief"; `medium` and `hard` go to a paid lane; a failed job moves the issue up one size (`AGENTS.md`, rule 6). A `grilling` node is never built before its `question` is answered. `task` nodes change documents only.
 
 ## Code map and skeleton
 

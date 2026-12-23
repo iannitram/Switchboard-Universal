@@ -1,0 +1,43 @@
+{
+  "id": "guarded-core",
+  "issue": 545,
+  "what": "Add one core module, `crates/core/src/guarded.rs`, holding the guarded-write sequence the CLI and MCP each carry a copy of today: resolve the repo, ask `rules::guard`, then merge or file the request in Waiting on you. It returns `CoreError`; faces only render, and where the two faces drifted the CLI rule wins. Declare `pub mod guarded;` in `crates/core/src/lib.rs`; no file under `crates/cli` or `app` changes. The copies it replaces (for reference, do not edit) are in `crates/cli/src/cli.rs` (`trait Writes`, `repo_known`, `resolve_repo`, `readable_snapshots`, `write_command`, `drop_command`) and `crates/cli/src/mcp.rs` (`trait WriteCore`, `CoreWrites`, `guarded_request`, `guarded_merge`). The interface in the expectations is settled; do not redesign it.",
+  "expectations": [
+    "`guarded.rs` has a `//!` header and a doc comment on every item. `pub trait GuardedWrites` has: `fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError>` (repo as typed; the adapter resolves it); `fn file(&self, item: Item) -> Result<(), CoreError>` (asking twice keeps the first); `fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError>`; `fn drop_requests(&self, action: &GuardedAction, caller: &Caller) -> Result<Vec<String>, CoreError>` and `fn confirm_restore_new(&self, typed: &str, into: &str, caller: &Caller) -> Result<Vec<String>, CoreError>`, both defaulting to `Err(CoreError::Refused(\"no Waiting on you list here\"))`.",
+    "`pub fn repo_known(repo: &str, known: &[String]) -> bool` follows `cli.rs` `repo_known`. `pub fn resolve_repo<'a>(repo: &str, known: impl IntoIterator<Item = &'a str>) -> Result<Option<&'a str>, CoreError>` follows `cli.rs` `resolve_repo`, matches sorted and deduped; a bare name matching more than one owner is `CoreError::Refused(\"{repo} matches {a} and {b}; name it as <owner>/{repo}\")`.",
+    "`pub fn snapshots_for(store: &SnapshotStore, repo: &str) -> Result<Vec<RepoSnapshot>, CoreError>` follows `cli.rs` `readable_snapshots`: only an unreadable snapshot that could be `repo` (by `repo_known` on its `Unreadable::repo`) refuses, as `CoreError::Refused(\"{file.error}; run switchboard refresh\")`; a `load_each` error passes through unchanged; no terminal escaping. `pub fn full_repo(data_dir: &Path, repo: &str) -> Result<Option<String>, CoreError>` is `snapshots_for` then `resolve_repo`.",
+    "`pub fn file(data_dir: &Path, item: Item) -> Result<(), CoreError>` is `LocalItems::new(data_dir).add_new(item)`. `pub fn confirm_restore_new(settings: &Settings, data_dir: &Path, typed: &str, into: &str, caller: &Caller) -> Result<Done, CoreError>` uses `confirm::request_text_for` for `GuardedAction::RestoreOverLive { repo: typed }`; no such request is `CoreError::Refused(\"restore over {typed}: no such request is waiting on you; nothing was changed\")`; else `confirm::confirm_into(settings, data_dir, &text, typed, Some(into), caller)`.",
+    "`pub const DATA_FOLDER: &str = \"the app data folder\";` and `pub const CONFIG_FOLDER: &str = \"the app config folder\";` are the names an adapter puts in `CoreError::MissingPath`. The module adds no error code and no `CoreError` variant.",
+    "`pub fn request_text(action: &GuardedAction) -> String` gives `merge {repo}#{pr}`, `archive {repo}`, `restore over {repo}`. `pub fn resolve(action: GuardedAction, as_written: bool, writes: &dyn GuardedWrites) -> Result<Option<GuardedAction>, CoreError>`: a `Merge` is returned unchanged without calling `full_repo`; for archive or restore `full_repo` `Some(full)` returns the action naming `full`; `None` with `as_written` and a `/` in the repo returns it as typed; any other `None` is `Ok(None)`; an error passes through.",
+    "`pub enum Asked { Merged, Waiting { refusal: String, filed: Result<(), CoreError> } }` and `pub fn ask(caller: &Caller, action: &GuardedAction, from: &str, now: UnixSeconds, writes: &dyn GuardedWrites) -> Result<Asked, CoreError>` over `rules::guard(caller, action)`: `Refuse(text)` is `Err(CoreError::Refused(text))` with nothing called; `Allow` on a `Merge` calls `writes.merge` then `Ok(Asked::Merged)` or its error; `Allow` on anything else is `Err(CoreError::Refused(\"{request_text}: needs a confirm in the app\"))`; `ToWaiting(text)` calls `writes.file(waiting::guarded_item(action, \"I was asked from {from} to {request_text}\", now))` and returns `Ok(Asked::Waiting { refusal: text, filed })` with a filing error carried in `filed`.",
+    "`crates/core/tests/guarded_writes.rs` (fake `GuardedWrites` plus temp app data folder) covers `resolve_repo`: whole `owner/name`; bare name with one owner; with two owners (sorted `matches ... and ...; name it as <owner>/...` refusal); a name listed twice counts once; unknown `owner/name` and unknown bare name give `Ok(None)`. `full_repo`: another repo's unreadable snapshot does not refuse; one that could be the asked repo (by `owner/name` and by bare name) refuses with text ending `; run switchboard refresh`.",
+    "Tests of `resolve` and `ask`: a `Merge` never calls `full_repo`; an archive by bare name gets the full `owner/name`; unknown repo is `Ok(None)`; with `as_written` an unknown `owner/name` comes back as typed and an unknown bare name is `Ok(None)`. Inside a job worktree nothing is called and the text passes `rules::is_job_worktree_refusal`; a merge with the project-manager role calls `merge` once, without the role nothing; archive and restore from `Face::Cli` and `Face::Mcp` file one item whose `Source::GuardedAction` text is `I was asked from {from} to archive o/r` (or `restore over o/r`) with link `https://github.com/o/r`; a filing error comes back in `Asked::Waiting { filed: Err(..) }` beside the guard's text.",
+    "Further tests: the same item filed twice leaves one item; a `Merge` item filed through `file` links to `https://github.com/o/r/pull/7`; `confirm_restore_new` with no waiting request gives the `no such request is waiting on you; nothing was changed` refusal; both trait defaults refuse; `ErrorBody::from(&CoreError::MissingPath(guarded::DATA_FOLDER))` has code `ErrorCode::SettingMissing` and reason `the app data folder`, and the same for `CONFIG_FOLDER` with `the app config folder`.",
+    "`docs/code-map.md`, section `### core-rules`, has one new line `` `crates/core/src/guarded.rs` · present · <one sentence> ``. The entry line has the form `` `path` · status · one sentence ``, is under 400 bytes and holds no `#<number>`; behaviour detail goes in the file's `//!` header comment.",
+    "`tools/ci.sh rust` passes and its output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/guarded.rs",
+    "crates/core/src/lib.rs",
+    "crates/core/tests/guarded_writes.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/guarded_writes.rs"
+  ],
+  "verify": [
+    {
+      "name": "guarded_writes",
+      "cmd": "cargo test -p switchboard-core --test guarded_writes",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/guarded.rs"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "id": "state-file-runner",
+  "issue": 542,
+  "what": "Move the runner's `StateStore` (one JSON run-state file per Spec and Unit, crates/core/src/runner/state.rs) onto `crate::state_file`; it takes no lock today and takes none after. A run-state file holding only the JSON word `null` must stay a parse error, so the store reads a private `Saved` type, not `Option<RunState>`. Remove `use crate::lock::write_whole;`, find functions by name (line numbers have moved), and if the `runner/state.rs` line of docs/code-map.md names `lock::write_whole`, make it name `state_file` (under 400 bytes, no #<number>); do not edit files under crates/core/tests.",
+  "expectations": [
+    "`crates/core/src/runner/state.rs` has one new private type `struct Saved(Option<RunState>)` with `#[derive(Default)]` (no file is `Saved(None)`) and a hand-written `Deserialize` that is `RunState::deserialize(from).map(|x| Saved(Some(x)))`, so a file holding only `null` is a `CoreError::Parse` naming the file; `Option<RunState>` is never the type `state_file::load` reads.",
+    "`StateStore::load(spec, unit)` keeps its signature (`Result<Option<RunState>, CoreError>`); its body is `crate::state_file::load::<Saved>(&self.file(spec, unit)).map(|saved| saved.0)`.",
+    "`StateStore::save(state)` keeps its signature; its body is `crate::state_file::save(&self.file(&state.spec, &state.unit), state)`; the `write_whole` import is gone.",
+    "`StateStore::file` and `RunState` are untouched; the doc comment on `load` keeps \"a run is never restarted from a guess\".",
+    "Unchanged: no lock; no file is `None`; unparsable, `null` included, is `CoreError::Parse` naming the file; `save` makes the folder and writes whole.",
+    "The PR body lists exactly these changes: the file ends in one newline; a serialize failure reads `<path>: <e>` instead of `run state: <e>`; a folder that cannot be made gives `CoreError::Io` starting with the run-state file's path.",
+    "A new `#[cfg(test)] mod tests` in runner/state.rs (fresh folder under `std::env::temp_dir()` named with `crate::lock::run_tag()`) proves: `StateStore::new(&dir).load(\"s\", \"u\")` is `Ok(None)`; after saving `RunState::new(\"s\", \"u\", \"start\")`, `load` gives `Some` of it and the file (`s--u.json`) ends in `}\\n`; with `{ nope` it is `CoreError::Parse`; with `null` it is `CoreError::Parse` whose text contains the file's name.",
+    "If the runner/state.rs code map line named `lock::write_whole` it now names `state_file`; otherwise it is left alone.",
+    "No file under crates/core/tests changes, and crates/core/tests/runner_engine.rs (among them `success_moves_on_and_a_restart_continues_from_the_saved_state`), runner_waiting.rs, roadmap_run_live.rs and bug_loop_live.rs stay green.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; their output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/runner/state.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/src/runner/state.rs",
+    "crates/core/tests/runner_engine.rs",
+    "crates/core/tests/runner_waiting.rs",
+    "crates/core/tests/roadmap_run_live.rs",
+    "crates/core/tests/bug_loop_live.rs"
+  ],
+  "verify": [
+    {
+      "name": "new state tests",
+      "cmd": "grep -q '#\\[cfg(test)\\]' crates/core/src/runner/state.rs && cargo test -p switchboard-core --lib runner::state",
+      "expect": "fail-before"
+    },
+    {
+      "name": "runner tests",
+      "cmd": "cargo test -p switchboard-core --test runner_engine --test runner_waiting --test roadmap_run_live --test bug_loop_live",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/runner/state.rs"
+  ]
+}

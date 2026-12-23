@@ -1,0 +1,37 @@
+{
+  "id": "review-verdict-head",
+  "what": "AUTO-3. `review_brief` (crates/core/src/autopilot/passes.rs) tells the reviewer to end with `VERDICT: PASS <head sha>`, but `verdict_in` (crates/core/src/github/poll.rs) accepts only `VERDICT: PASS` or `VERDICT: FAIL`, so a reviewer who follows the brief is never read and nothing auto-merges. Fix only the parser: a verdict line may carry one extra trailing token, the head sha (7 to 40 hexadecimal characters), after PASS or FAIL. Split the line's last whitespace-separated token off after the `*`, `_` and backtick markup is removed, and only when it is such a sha; then apply today's rule to the rest. Do not change the brief or its locked test. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "`verdict_in(\"VERDICT: PASS 0123abc\")` and `verdict_in(\"`VERDICT: FAIL aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\")` give `Some(\"PASS\")` and `Some(\"FAIL\")`; `**VERDICT: PASS** 0123abc` gives `Some(\"PASS\")`.",
+    "`VERDICT: PASS pending`, `VERDICT: PASS 0123abc extra`, `VERDICT: MAYBE 0123abc` and `The VERDICT: PASS 0123abc` give `None`.",
+    "`parse_repo` over a PR whose only comment ends `VERDICT: PASS <40-hex head sha>` records one PASS verdict on that PR.",
+    "`crates/core/tests/gh_parse_repo.rs` and `crates/core/tests/auto_after_poll_review.rs` pass unedited; `review_brief` is unchanged.",
+    "The doc comment of `verdict_in` states the new rule.",
+    "The PR body says that `merge_pr.py` (pipeline repo) applies its own verdict rule to the same comment and was not changed here."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/poll.rs",
+    "crates/core/tests/gh_verdict_sha.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/gh_verdict_sha.rs",
+    "crates/core/tests/gh_parse_repo.rs",
+    "crates/core/tests/auto_after_poll_review.rs"
+  ],
+  "verify": [
+    {
+      "name": "gh_verdict_sha",
+      "cmd": "cargo test -p switchboard-core --test gh_verdict_sha",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/poll.rs"
+  ]
+}

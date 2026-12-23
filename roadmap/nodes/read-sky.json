@@ -1,0 +1,87 @@
+{
+  "id": "read-sky",
+  "issue": 549,
+  "what": "Move the Sky read into core as one read model returning the answer plus warnings, used by the Tauri `sky` command, the CLI and MCP. By owner ruling (2026-11-26), a fleet job ledger that does not read becomes a warning in every face: the Sky is shown without jobs in flight, and `switchboard sky` and MCP `sky` no longer fail on it. Finding the ledger files stays face work (the CLI honours `SWITCHBOARD_STATE` before `FLEET_STATE_DIR`; the window reads settings and `FLEET_STATE_DIR`). Find items by name; line numbers move.",
+  "expectations": [
+    "`crates/core/src/read/sky.rs` (declared in `read/mod.rs`): `pub struct SkyRow { repo, brightness, open, drifted, priority_age_days }` (types of today's CLI `SkyRow`); `pub struct SkyAnswer { pub model: Option<SkyModel>, pub rows: Vec<SkyRow>, pub warnings: Vec<Warning> }` (`model` `None` and `rows` empty exactly when no snapshot was read; warnings still returned); `pub fn load(data: &Path, ledger: Option<&[PathBuf]>, now: UnixSeconds) -> Result<SkyAnswer, CoreError>` where `ledger` is what `joblog::ledger_files` returns, `None` without a pipeline checkout.",
+    "Snapshots come through `read::snapshots`; the priority copy is read as `load_with_ledger` does and the model built with `sky::model::build` (refactor `load_with_ledger` so both share the code, behaviour unchanged). The ledger is read with `joblog::read_ledger`; on failure the Sky has no jobs plus one warning whose `reason` is the error text and `file` the first listed file `read_ledger` fails on read alone.",
+    "`cli.rs` has no `sky_model`, `sky_rows` or `struct SkyRow`; `sky_command`, `Core::call` and `sky_at` use `switchboard_core::read::sky::load`. The CLI keeps `sky_command`, `sky_text`, `sky_json` (same five fields), `data_or_fail` and the `NO_SNAPSHOT` refusal (exit 1) when `model` is `None`; stderr lines before any refusal: `switchboard sky: <reason>; skipped, run switchboard refresh` for a snapshot file, `switchboard sky: <reason>; jobs in flight not shown` for a ledger file. The CLI's `ledger_events` now returns the file list; `running_job` keeps working.",
+    "MCP: the first content item is unchanged (`sky --json`), warnings ride in the second content item; the `NO_SNAPSHOT` refusal stays.",
+    "Window: `sky_at` returns `Result<SkyAnswer, CoreError>` (settings file, `reports::state_dir`, `joblog::ledger_files`); a settings file that does not read gives the Sky without jobs plus one warning (`file` = settings path, `reason` = error text); `ledger_events` in commands.rs goes if unused. The `sky` command returns the `SkyModel` fields flattened (`#[serde(flatten)]`) with `warnings` beside them, so `ageMinutes` and `constellations` stay; `model` `None` fails as today with `FaceError::new(\"sky\", &CoreError::GitHub(\"no snapshot yet\".into()))`; the stderr print of the jobs error goes.",
+    "`app/src-tauri/src/sky_ledger_tests.rs` keeps its four tests, edited only where they read `sky_at`'s second value: three assert no warnings, and `a_settings_file_that_does_not_read_still_gives_the_sky_without_jobs_and_says_why` asserts one warning whose `file` contains `settings.json`.",
+    "`app/src/views/Sky.tsx` reads `warnings` from the `sky` answer (missing means none) and shows `WarningLine` at the top. New `app/src/views/SkyWarning.test.tsx`: the line names the file when there is a warning, no `status` role otherwise.",
+    "`crates/core/tests/read_sky.rs`: a corrupt snapshot beside a good one gives the good Constellation plus a warning with the corrupt path; no snapshot gives `model` `None` and keeps warnings; a ledger list holding a folder's path gives `Ok`, no jobs, one warning with that path and the read error text; a job in flight marks its Star; each row's `open` matches the snapshot.",
+    "A new test in `crates/cli/tests/mcp_warnings.rs`: MCP `sky` with a corrupt snapshot file has first item equal to `sky --json`, second naming the file.",
+    "These pass unedited: `sky_cli.rs` (`sky_prints_one_line_per_repo_in_placement_order`, `sky_json_is_the_same_rows_as_the_window`, `a_missing_snapshot_exits_1_with_the_message`); `sky_github_cli.rs` (`sky_text_json_and_mcp_show_the_priority_copy_age`, `the_views_show_the_good_repo_and_name_the_bad_file`); `cli_edges.rs` (`json_sky_without_an_app_data_path_returns_setting_missing`, `sky_text_escapes_the_repo_name`); `sky_model.rs`; `sky_jobs.rs`; `SkyRefresh.test.tsx`; `SkyBackup.test.tsx`.",
+    "`docs/code-map.md` has a line for `crates/core/src/read/sky.rs` under `### sky-model` (`` `<path>` · present · <one sentence> ``, under 400 bytes, no `#<number>`), untrue lines of `### sky-model`, `### sky-jobs`, `### cli`, `### mcp`, `### shell` are corrected, and `code_map_structure.rs` passes. Each read-model source file starts with a `//!` header saying what it is for.",
+    "The PR body lists the ledger rule as a deliberate change. `tools/ci.sh rust`, `tools/ci.sh app`, `tools/ci.sh face` pass, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/sky.rs",
+    "crates/core/src/read/mod.rs",
+    "crates/core/src/sky/model.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src-tauri/src/sky_ledger_tests.rs",
+    "app/src/views/Sky.tsx",
+    "crates/core/tests/read_sky.rs",
+    "app/src/views/SkyWarning.test.tsx",
+    "crates/cli/tests/mcp_warnings.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_sky.rs",
+    "app/src/views/SkyWarning.test.tsx",
+    "crates/cli/tests/mcp_warnings.rs",
+    "app/src-tauri/src/sky_ledger_tests.rs",
+    "crates/cli/tests/sky_cli.rs",
+    "crates/cli/tests/sky_github_cli.rs",
+    "crates/core/tests/sky_model.rs"
+  ],
+  "verify": [
+    {
+      "name": "read_sky",
+      "cmd": "cargo test -p switchboard-core --test read_sky",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_warnings",
+      "cmd": "cargo test -p switchboard-cli --test mcp_warnings",
+      "expect": "fail-before"
+    },
+    {
+      "name": "SkyWarning",
+      "cmd": "cd app && npm test -- SkyWarning",
+      "expect": "fail-before"
+    },
+    {
+      "name": "sky_model",
+      "cmd": "cargo test -p switchboard-core --test sky_model",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/sky.rs",
+    "crates/core/src/sky/model.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Sky.tsx"
+  ]
+}

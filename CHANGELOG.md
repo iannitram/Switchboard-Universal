@@ -2,6 +2,16 @@
 
 Newest first. One line per change of stage, release or decision that the next session needs.
 
+- 2026-12-23 Documents: ROADMAP gains "Build waves" (seven waves, each a list of nodes in build order) and a node with its file under `roadmap/nodes/` for every open issue and for the 1.0 leftovers the Spec check found (Musts written and tested that no face calls); "Current state" is one sentence; the code map's status paragraph follows the code.
+- 2026-11-22 Peers file (#515): the upstream and the peer list are in `PEERS.md` at the repo root; `SPEC.md`'s Prior art section and `AGENTS.md` point at it.
+- 2026-11-21 Run scoring (#412): `runner/score.rs` samples runs by each scorer's `sample_rate`, writes one `ScoreRow` per sampled run and scorer, batches the failed ratings into one proposed spec PR and adds one Waiting on you item.
+- 2026-11-21 Bug loop, live (#411): `runner/bug_loop.rs` runs `specs/bug-loop.json` through the engine and the owner steps (`drive_bug`, `run_end_to_end`).
+- 2026-11-21 Budget view (#502): Claude's reading and its labelled estimate are shown in the Budget view, the CLI and MCP (BUD-4).
+- 2026-11-21 Roadmap run, live (#407): `runner/roadmap_run.rs` runs `specs/roadmap-run.json` (`drive_unit`, `run_frontier`); after 3 failed builds (`MAX_BUILD_ATTEMPTS`) a unit is parked with one Waiting on you item.
+- 2026-11-21 Fix file rules (#486): `bug::fix::glob_match` applies the harness glob rules to the files a fix may change; the `test-not-edited-by-fix` invariant in `specs/bug-loop.json` is reworded.
+- 2026-11-21 Unit claim follow-ups (#482, #506, #507): `unit/claim.rs` reconciles a lost push reply and restores the mirror; the claim record in `specs/roadmap-run.json` gains `token`, and `claimed_at` is an integer.
+- 2026-11-21 Documents (#508): ROADMAP and the code map brought in line with the merged runner nodes; documents only.
+- 2026-11-18 Stable error codes (#491): `error.rs` holds `ErrorCode` and `ErrorBody`; the CLI prints `{"error": ..}` on stdout under `--json`, MCP's read tools return the same `ErrorBody`, and GLOSSARY gains "Error code".
 - 2026-11-18 Claude log folders (BUD-4): `budget::claude_config_dirs` and `claude_projects_dirs` resolve where Claude Code keeps its session logs (the `CLAUDE_CONFIG_DIR` list, XDG, `~/.claude`), adapted from ccusage with credit in `NOTICE`; nothing calls them yet.
 - 2026-11-18 PM audit: code map statuses brought in line with the code (seven modules marked planned are present), BUD-4 recorded as not wired to any face, ROADMAP re-dated; documents only.
 - 2026-11-12 Roadmap lens (#392): project stars follow development-stage columns with issue counts, completion and blocked-by links; unlisted features stay Unstaged and a missing stages table says so.

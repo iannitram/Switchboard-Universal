@@ -1,0 +1,67 @@
+{
+  "id": "map-guards",
+  "issue": 532,
+  "what": "Turn on three checks in the structural code map tests: an entry line over 400 bytes fails, an entry line with `#` followed by a digit fails, and every non-test source file (.rs, .ts, .tsx, .css; not `*_tests.rs`, `*.test.ts`, `*.test.tsx`) under crates/core/src, crates/cli/src, app/src-tauri/src and app/src must have its own entry line. An entry line starts with `` `crates/ `` or `` `app/ ``; a file is listed when some map line starts with its backticked path (closing backtick included, `/` separators); read the map with `\\r\\n` turned into `\\n`, and the two line guards skip fence lines and fenced blocks. Each check is a function over its inputs (map text, plus the file list for the every-file check) returning the failures, so it runs both on the real tree and on inline text; failure messages say what to do (shorten and move detail to the header comment; remove the issue number; add a line `` `path` · status · one sentence ``). The every-file check goes from disk to map only, and a directory line does not list the files under it. The four files are locked tests the owner ruling lets this node add to: change or remove nothing already in them, add no dependency, and edit docs/code-map.md only if a check finds a miss.",
+  "expectations": [
+    "`the_400_byte_guard_bites` (beside `no_code_map_entry_line_is_over_400_bytes`, both in crates/core/tests/code_map_structure.rs, over entry lines of all four trees, length by `str::len`, message naming path and size) shows on inline text that a 401-byte entry line is reported, a 400-byte one is not, and a 401-byte non-entry line (a `- ` line, a line inside a fenced block) is not.",
+    "`the_issue_number_guard_bites` (beside `no_code_map_entry_line_holds_an_issue_number`, core test file, all four trees) shows an inline entry line containing `#123` is reported and one containing `#N` is not.",
+    "Each file has its every-file test (`every_core_source_file_has_a_code_map_line`, `every_cli_source_file_has_a_code_map_line`, `every_tauri_source_file_has_a_code_map_line`, and \"every face source file has a code map line\") and its bite test (`the_every_file_check_bites` in Rust, \"the every-file check bites\" in the face) showing: a file with no line is reported by path; a `.css` file with no line is reported (face); `x_tests.rs` / `x.test.tsx` with no line is not; a file whose path appears only later in another file's line is reported; an inline `planned` entry whose path is not in the file list reports nothing. Rust walks the tree with std only; the face keeps `Object.keys(import.meta.glob(\"./**/*\"))` (key `./<rest>` is `app/src/<rest>`) and does not import `node:fs`.",
+    "On the real docs/code-map.md and trees all tests pass; a file found unlisted or a line failing a guard is added or shortened under the section rules and named in the PR body.",
+    "No line of docs/code-map.md starting `` `crates/ `` or `` `app/ `` is over 400 bytes or holds `#<number>`.",
+    "`git diff main --stat` shows only the four test files (and docs/code-map.md if the previous item applies); the diff of the test files is added lines only.",
+    "`tools/ci.sh rust`, `tools/ci.sh app` and `tools/ci.sh face` pass; the PR body carries all three outputs."
+  ],
+  "files_allowed": [
+    "crates/core/tests/code_map_structure.rs",
+    "crates/cli/tests/code_map_structure.rs",
+    "app/src-tauri/src/code_map_tests.rs",
+    "app/src/code-map.test.ts",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/code_map_structure.rs",
+    "crates/cli/tests/code_map_structure.rs",
+    "app/src-tauri/src/code_map_tests.rs",
+    "app/src/code-map.test.ts"
+  ],
+  "verify": [
+    {
+      "name": "size and number guards exist",
+      "cmd": "grep -q 'fn no_code_map_entry_line_is_over_400_bytes' crates/core/tests/code_map_structure.rs && grep -q 'fn no_code_map_entry_line_holds_an_issue_number' crates/core/tests/code_map_structure.rs",
+      "expect": "fail-before"
+    },
+    {
+      "name": "every-file checks exist",
+      "cmd": "grep -q 'fn every_core_source_file_has_a_code_map_line' crates/core/tests/code_map_structure.rs && grep -q 'fn every_cli_source_file_has_a_code_map_line' crates/cli/tests/code_map_structure.rs && grep -q 'fn every_tauri_source_file_has_a_code_map_line' app/src-tauri/src/code_map_tests.rs && grep -q 'every face source file has a code map line' app/src/code-map.test.ts",
+      "expect": "fail-before"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`(crates|app)\\// && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`(crates|app)/.*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "docs/code-map.md"
+  ]
+}

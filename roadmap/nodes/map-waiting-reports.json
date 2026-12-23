@@ -1,0 +1,110 @@
+{
+  "id": "map-waiting-reports",
+  "issue": 523,
+  "what": "Rewrite the `bug`, `waiting` and `reports` sections of docs/code-map.md so their nine source files each have one short line, remove the 15 bullets and move cut detail into the files' header comments. Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Behaviour detail cut from the map goes into the header comment (`//!` Rust, `//` TypeScript) of the file holding the code unless already said there or on the named item; fix history is dropped (CHANGELOG.md has it). Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. Keep any comment already added about `shown` in waiting.rs or `shownItem` in Waiting.tsx. Keep the lines for the four bug files (roadmap node specs name them). `WaitingItem` and `ReportEntry` live under app/src/brocrew/, so do not list them as names of Waiting.tsx or Reports.tsx; brocrew files and crates/core/src/runner/waiting.rs are not this node's.",
+  "expectations": [
+    "Each starts exactly one line in entry format: crates/core/src/bug/{mod,intake,fix,sweep}.rs, crates/core/src/waiting.rs, app/src/views/Waiting.tsx, crates/core/src/reports.rs, app/src/views/Reports.tsx, app/src/views/WorkTree.tsx.",
+    "No entry in the three sections is over 400 bytes or holds an issue number, and no bullets remain.",
+    "Cut detail lands: intake.rs (what each of the seven steps does); fix.rs (order of `next`, the `job` rules, `attempts` and `park`, `lesson_check`, `signature_check`); sweep.rs; waiting.rs (item sources, `LocalItems` with its file and lock; view names `WaitingList`, `Waiting` go to Waiting.tsx); reports.rs (including `thread_rows`, `thread_rows_checked` and its `ThreadWarning`, and that a non-UTF-8 done card or ledger file is skipped; `ReportList`, `FilterBar`, `Reports` go to Reports.tsx). If a bug file header does not say the file has no CLI face, add that sentence.",
+    "Every function, type or constant an entry line names exists in that file.",
+    "The PR body lists each fact cut with where it is now (\"already there\"/\"added\") or \"dropped as history\".",
+    "git diff --stat shows only docs/code-map.md and the nine source files, every source hunk a comment; the reuses/modules blocks unchanged; the first `Updated:` line has the PR date.",
+    "`tools/ci.sh rust` and `tools/ci.sh face` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/bug/mod.rs",
+    "crates/core/src/bug/intake.rs",
+    "crates/core/src/bug/fix.rs",
+    "crates/core/src/bug/sweep.rs",
+    "crates/core/src/waiting.rs",
+    "app/src/views/Waiting.tsx",
+    "crates/core/src/reports.rs",
+    "app/src/views/Reports.tsx",
+    "app/src/views/WorkTree.tsx"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(sed -n '/^### bug$/,/^### budget$/p' docs/code-map.md | LC_ALL=C awk '/^`/ && length($0) > 400')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(sed -n '/^### bug$/,/^### budget$/p' docs/code-map.md | grep -E '^`.*#[0-9]')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no bullets",
+      "cmd": "test -z \"$(sed -n '/^### bug$/,/^### budget$/p' docs/code-map.md | grep '^- ')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for mod.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/bug/mod.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for intake.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/bug/intake.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for fix.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/bug/fix.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for sweep.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/bug/sweep.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for waiting.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/waiting.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for Waiting.tsx",
+      "cmd": "test \"$(grep -c '^`app/src/views/Waiting.tsx`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for reports.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/reports.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for Reports.tsx",
+      "cmd": "test \"$(grep -c '^`app/src/views/Reports.tsx`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for WorkTree.tsx",
+      "cmd": "test \"$(grep -c '^`app/src/views/WorkTree.tsx`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/bug/mod.rs",
+    "crates/core/src/bug/intake.rs",
+    "crates/core/src/bug/fix.rs",
+    "crates/core/src/bug/sweep.rs",
+    "crates/core/src/waiting.rs",
+    "app/src/views/Waiting.tsx",
+    "crates/core/src/reports.rs",
+    "app/src/views/Reports.tsx",
+    "app/src/views/WorkTree.tsx"
+  ]
+}

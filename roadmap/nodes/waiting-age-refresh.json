@@ -1,0 +1,57 @@
+{
+  "id": "waiting-age-refresh",
+  "what": "GH-1: each view shows the snapshot's age and the Refresh button reads now. Only the Sky does; app/src/views/Waiting.tsx does neither and ignores the `snapshot` event. In crates/core/src/waiting.rs add `pub fn snapshot_age_minutes(data_dir, now) -> Result<Option<i64>, CoreError>` (the oldest snapshot's age by `github::snapshot::age_minutes`, `None` with no snapshot), and make the Tauri `waiting` command return `{ items, ageMinutes }` (if `read::waiting::WaitingAnswer` already exists, add the field to it instead). The view reads either that object or a bare list, shows `snapshot N min old`, has a Refresh button that calls `refresh_all` then `waiting` (as `Refresh` in app/src/views/Sky.tsx does, with its error shown), and re-reads on each `snapshot` event (`listen(...).catch`, as Sky.tsx). It must still make only the one `waiting` call on load: the locked `Waiting.test.tsx` counts it. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "`snapshot_age_minutes` over two snapshots returns the older one's age in minutes, and `None` over an empty data folder.",
+    "The view shows `snapshot 12 min old` for `{ items: [], ageMinutes: 12 }`, and no age line for a bare list or `ageMinutes: null`.",
+    "Pressing Refresh calls `refresh_all` and then `waiting` again; a `refresh_all` error is shown and the items stay.",
+    "A `snapshot` event makes the view call `waiting` again.",
+    "`Waiting.test.tsx`, `WaitingConfirm.test.tsx` and `crates/core/tests/waiting_load.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/waiting.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Waiting.tsx",
+    "crates/core/tests/waiting_age.rs",
+    "app/src/views/WaitingAge.test.tsx",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/waiting_age.rs",
+    "app/src/views/WaitingAge.test.tsx",
+    "app/src/views/Waiting.test.tsx",
+    "crates/core/tests/waiting_load.rs"
+  ],
+  "verify": [
+    {
+      "name": "waiting_age",
+      "cmd": "cargo test -p switchboard-core --test waiting_age",
+      "expect": "fail-before"
+    },
+    {
+      "name": "WaitingAge",
+      "cmd": "cd app && npm test -- WaitingAge",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/waiting.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Waiting.tsx"
+  ]
+}

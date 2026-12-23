@@ -1,0 +1,52 @@
+{
+  "id": "map-test-face",
+  "issue": 518,
+  "what": "Add the React face's structural test of docs/code-map.md and remove the nine tests under app/src/views that assert literal map text. Owner ruling (2026-11-26) permits editing the nine locked files for these removals only; the builder writes the new locked file and adds, drops or loosens no rule. Read the map with `import codeMap from \"../../docs/code-map.md?raw\";` (replace `\\r\\n` with `\\n`) and the disk with `Object.keys(import.meta.glob(\"./**/*\"))`, keys relative to app/src/; do not import node:fs (@types/node is not installed) and add no dependency. A path `app/src/<rest>` is on disk when `./<rest>` is a key, or, if it ends in `/`, when some key starts with `./<rest>`; .css files count like any other. Reading rules (same in every tree's test): R2 lines starting with three backticks open or close a fenced block, and fence lines and fenced lines are skipped; R3 a span is the text between the 1st and 2nd backtick of a line, the 3rd and 4th, and so on; R4 a tree span starts with the tree prefix; R5 an entry line starts with a backtick and its first span is a tree span; R6 the line status is the first whole word `present` or `planned` on the line (case-sensitive, no ASCII letter, digit or underscore directly before or after).",
+  "expectations": [
+    "In each of the nine files app/src/views/<name>.test.tsx remove the whole test() call with one blank line beside it and the line `import codeMap from \"../../../docs/code-map.md?raw\";`, leaving everything else (including line 1's vite/client reference). Name:test title: Budget:the code map marks the panel present; Loadout:the code map marks IT-1's timer present; PoolEditor:the code map marks the editor present; Reports:the code map marks the view present; ReportsFilter:the code map marks the filter bar present; Settings:the code map shows core-settings present; SkyRefresh:the code map has github-poll present, with live.rs; Waiting:the code map marks the view present; WorkTree:the code map marks the work tree present. In Loadout.test.tsx the test after it (\"gemini is the Antigravity CLI: a missing agy is not found, never not signed in\") stays. git diff of the nine files shows only these deletions.",
+    "`grep -rn \"code-map.md\" app/src` names only app/src/code-map.test.ts.",
+    "app/src/code-map.test.ts starts with `/// <reference types=\"vite/client\" />` then `// Locked tests (R28): the structure of docs/code-map.md for the React face. Written under the owner ruling of 2026-11-26; a builder edits this file only where an issue names the edit under an owner ruling.`; tree prefix `app/src/` (not app/src-tauri/).",
+    "Test \"every face path in the code map is on disk\": every tree span names a path on disk as defined; spans on a `planned` line are not checked; fails if there is no tree span; the failure message lists every missing path with its line number.",
+    "Test \"every face entry has a valid status\": split each entry line on the separator ` · ` (space, U+00B7, space); at least one field after the first begins with `present` or `planned`, not followed by an ASCII letter, digit or underscore; fails if there is no entry line.",
+    "Both tests pass against the map as it is, and the PR body lists the two reading steps, R2-R6 and the two tests with line ranges.",
+    "The tests bite: the PR body shows failing output after a one-line working-tree change to docs/code-map.md (an `app/src/` path not on disk; `· done.` for `· present.` on the sky-layers line), and shows test 1 still passes with an added line `` `app/src/not_yet.ts` · planned · x `` and with `` `app/src/theme.css` · present · x ``. All changes reverted.",
+    "git diff --stat shows no change to docs/code-map.md, crates/, app/src-tauri/, app/package.json or app/package-lock.json.",
+    "`tools/ci.sh face` passes; output in the PR body."
+  ],
+  "files_allowed": [
+    "app/src/views/Budget.test.tsx",
+    "app/src/views/Loadout.test.tsx",
+    "app/src/views/PoolEditor.test.tsx",
+    "app/src/views/Reports.test.tsx",
+    "app/src/views/ReportsFilter.test.tsx",
+    "app/src/views/Settings.test.tsx",
+    "app/src/views/SkyRefresh.test.tsx",
+    "app/src/views/Waiting.test.tsx",
+    "app/src/views/WorkTree.test.tsx",
+    "app/src/code-map.test.ts"
+  ],
+  "test_files": [
+    "app/src/code-map.test.ts"
+  ],
+  "verify": [
+    {
+      "name": "face structure",
+      "cmd": "cd app && npm test -- code-map",
+      "expect": "fail-before"
+    },
+    {
+      "name": "only one reader of the map",
+      "cmd": "test \"$(grep -rl 'code-map.md' app/src)\" = app/src/code-map.test.ts",
+      "expect": "fail-before"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src/views/Sky.tsx",
+    "app/src/sky/layers.ts"
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "guarded-mcp",
+  "issue": 547,
+  "what": "Move MCP's guarded writes (`merge`, `request_archive`, `request_restore`, `drop_request`) in `crates/cli/src/mcp.rs` onto `switchboard_core::guarded` and shrink `trait WriteCore` to what is not a guarded write. This fixes three drifts from the CLI (CLI rule wins): any unreadable snapshot refused instead of only one that could be the asked repo; matching owners were not sorted or deduped; a merge sent to Waiting on you was hand-built with an empty link and added twice. MCP keeps only its wording and reply shape. Owner ruling (2026-11-26) lets the builder edit one test in the locked `mcp_write_core.rs` and the fake `Never` in the locked `face_parity_mcp.rs`, exactly as below. Do not edit `cli.rs`, `main.rs` (it builds `CoreWrites { merge: &merge, fleet, data, clock }`; the fields stay) or `mcp_requests.rs`.",
+  "expectations": [
+    "`pub trait WriteCore: switchboard_core::guarded::GuardedWrites` declares exactly `pool_edit`, `set_pool_cap`, `budget_refresh`, `front_door` and a new `fn now(&self) -> UnixSeconds { 0 }` (`CoreWrites` returns `self.clock.now()`); `merge`, `waiting`, `full_repo`, `request`, `drop_requests` are deleted. `serve`, `serve_with`, `serve_outside_job_worktree` keep their signatures; `mcp.rs` imports nothing from `cli.rs`.",
+    "`impl GuardedWrites for CoreWrites<'_>`: `merge` calls the `merge` closure (its `Err(text)` becomes `CoreError::Refused(text)`) and does not look at `data`; `file` is `guarded::file`; `full_repo` is `guarded::full_repo`; `drop_requests` is `confirm::drop_requests_for(..).map(|dropped| dropped.lines)`; `confirm_restore_new` is not overridden; no data folder is `CoreError::MissingPath(guarded::DATA_FOLDER)` in `file`, `full_repo` and `drop_requests`.",
+    "`guarded_merge` calls `guarded::ask(&caller, &action, \"MCP\", write.now(), write)` with no `resolve` first; `guarded_request` calls `guarded::resolve(action, dropping, write)` then `write.drop_requests` for `drop_request`, else `guarded::ask`. Because `rust-version` is 1.80 (no trait upcasting), keep `write: &dyn WriteCore` and pass a private adapter `struct Guarded<'a>(&'a dyn WriteCore)` with `impl GuardedWrites` forwarding `merge`, `file`, `full_repo`, `drop_requests`, `confirm_restore_new`.",
+    "Replies: `Asked::Merged` is `merge: done`; `Waiting { filed: Ok(()) }` is `{refusal}; the request is in Waiting on you`; `Waiting { filed: Err(e) }` is a tool error `waiting: {text of e}`; an `Err` is a tool error with its text. One private function maps `CoreError`: `Refused(why)` is `why`; `MissingPath(DATA_FOLDER)` is `set SWITCHBOARD_DATA to the app data folder`; else `Display`. A `resolve` error is `{tool}: {text}`; `Ok(None)` is `{tool}: no such repo: {repo}`; a `drop_requests` error is `why` alone when `Refused`, else `drop_request: {text}`.",
+    "`refusal_body` no longer matches text for the unknown repo (no `\": no such repo: \"` inside it). `guarded_request` returns the code beside the text: `not_found` for `Ok(None)`, `in_job_worktree` when `rules::is_job_worktree_refusal`, else `ErrorBody::from(&CoreError)`'s code. `request_archive`, `request_restore`, `drop_request` with no data folder now answer `setting_missing` (same text); `merge` still answers `refused`.",
+    "`mcp.rs` does not call `rules::guard(` (the `guard_pool_edit`, `guard_front_door`, `guard_autopilot` calls stay), does not call `SnapshotStore::load_each`, and builds no `Item` by hand.",
+    "New `crates/cli/tests/mcp_guarded.rs` (set up like `mcp_requests.rs`, real `CoreWrites` over a temp data folder): with another repo's snapshot corrupt, `request_archive` for a known repo files the request; with the asked repo's snapshot corrupt it is refused with text ending `; run switchboard refresh` and nothing is filed. Second test: `data: None`, `request_archive` as project-manager gives an error with code `setting_missing` and message `request_archive: set SWITCHBOARD_DATA to the app data folder`.",
+    "Locked test `waiting_adds_one_guarded_action_item_to_the_local_items` in `mcp_write_core.rs`, same name and place: `fresh(\"waiting\")`, `data = dir.join(\"data\")`, `FixedClock::at(NOW)`, `CoreWrites { merge: &no_merge, fleet: None, data: Some(data.clone()), clock: &clock }`; `action = GuardedAction::Merge { repo: \"o/r\".to_string(), pr: 7 }`, `text = \"I was asked from MCP to merge o/r#7\"`; `first = guarded_item(&action, text, NOW)`, `second = guarded_item(&action, text, NOW + 60)`; `GuardedWrites::file` of each is `Ok(())`; `LocalItems::new(&data).load().unwrap()` equals `vec![first.clone()]`; `first.link` is `\"https://github.com/o/r/pull/7\"`; `first.source` is `Source::GuardedAction { text: text.to_string() }`; same fields with `data: None` gives `Err(CoreError::MissingPath(guarded::DATA_FOLDER))`. No other assertion or helper.",
+    "Besides that test, `mcp_write_core.rs` changes only header lines 3-4 (`` and `waiting` adds one local Waiting on you item. `` becomes `` and `file` adds one Waiting on you item that links to its PR; asking twice keeps the first. ``; `Locked tests (R28): the builder never edits this file.` stays) and the `use` lines the test needs (`guarded_item`, `GuardedWrites`, `guarded`, `GuardedAction`, `CoreError` in; unused names out). The PR body quotes the owner ruling (2026-11-26) and shows the file's whole diff; the reviewer checks it line by line.",
+    "Each of the eight fakes (`mcp_write.rs`, `mcp_frontdoor.rs` twice, `mcp_read.rs`, `mcp_robust.rs`, `mcp_registry.rs`, `face_parity_mcp.rs`, `autopilot_mcp.rs`) gains `impl GuardedWrites` with `merge`, `file`, `full_repo` and drops `merge` and `waiting` from `impl WriteCore`: `merge` returns what it did with errors inside `CoreError::Refused`; `file` does what `waiting` did with text from `Source::GuardedAction`; `full_repo` returns `Err(CoreError::Refused(\"no repo list here\".to_string()))` unless the fake had its own. No assertion changes. In `face_parity_mcp.rs` only the fake `Never` and its `use` lines change, each method `unreachable!(\"tools/list calls no tool\")`.",
+    "`mcp_requests.rs` passes with no asserted string or code changed (`request_archive: no such repo: nope` with `not_found`; `no such request is waiting on you; nothing was dropped` with `refused`). `cli.rs` and `main.rs` are unchanged.",
+    "`docs/code-map.md` `### mcp` (and the `guarded_request` mention under `### core-rules`): the `mcp.rs` line says the guarded write tools go through `guarded` with `CoreWrites` as the adapter. The entry line has the form `` `path` · status · one sentence ``, is under 400 bytes and holds no `#<number>`; behaviour detail goes in the file's `//!` header comment.",
+    "The PR body lists the deliberate changes (setting_missing; a corrupt snapshot of another repo no longer refuses; the locked test edit). `tools/ci.sh rust` passes, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/cli/src/mcp.rs",
+    "crates/cli/tests/mcp_guarded.rs",
+    "crates/cli/tests/mcp_write_core.rs",
+    "crates/cli/tests/mcp_write.rs",
+    "crates/cli/tests/mcp_frontdoor.rs",
+    "crates/cli/tests/mcp_read.rs",
+    "crates/cli/tests/mcp_robust.rs",
+    "crates/cli/tests/mcp_registry.rs",
+    "crates/cli/tests/face_parity_mcp.rs",
+    "crates/cli/tests/autopilot_mcp.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/mcp_guarded.rs",
+    "crates/cli/tests/mcp_write_core.rs",
+    "crates/cli/tests/mcp_requests.rs"
+  ],
+  "verify": [
+    {
+      "name": "mcp_guarded",
+      "cmd": "cargo test -p switchboard-cli --test mcp_guarded",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_write_core",
+      "cmd": "cargo test -p switchboard-cli --test mcp_write_core",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_requests",
+      "cmd": "cargo test -p switchboard-cli --test mcp_requests",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/mcp.rs"
+  ]
+}

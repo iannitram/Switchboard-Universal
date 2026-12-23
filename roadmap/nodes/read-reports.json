@@ -1,0 +1,77 @@
+{
+  "id": "read-reports",
+  "issue": 552,
+  "what": "Give Reports one read model in core returning the answer plus warnings, used by the Tauri `reports` command, the CLI and MCP. The visible change: the CLI and MCP also say which chat threads were left out, as the window already does (today `load_reports` calls `reports::thread_rows`, which drops the thread warnings). Finding the pipeline checkout and reading `FLEET_STATE_DIR` (`reports::FLEET_STATE_DIR_ENV`) stay in each face. Find items by name; line numbers move.",
+  "expectations": [
+    "`crates/core/src/read/reports.rs` (declared in `read/mod.rs`): `pub struct ReportsRead { pub reports: Vec<Report>, pub threads: Vec<ThreadWarning> }` with `pub fn warnings(&self) -> Vec<Warning>` (each `ThreadWarning`: `file` = `chat thread <id>`, or `chat thread store` when no id; `reason` = its reason), and `pub fn load(fleet: &FleetBridge, state: Option<&OsStr>, data: Option<&Path>, filter: Option<&Filter>) -> Result<ReportsRead, CoreError>` doing what the Tauri command does: `reports::thread_rows_checked(data)` when there is a data folder (else no threads, no warnings), then `reports::load`.",
+    "`cli.rs` no longer calls `reports::thread_rows`; the Tauri `reports` command, `load_reports` (now `Result<ReportsRead, CoreError>`) and `reports_answer` all use `switchboard_core::read::reports::load`. The CLI keeps `die_stderr`, `pipeline_or_fail`, `reports_text`, `report_text`, `duration` and the bare-list `--json`, and prints per warning on stderr `switchboard reports: <file>: <reason>; left out` through `terminal_safe`. `load_reports_tests` changes only to `found.reports` in place of `found`.",
+    "MCP: first content item unchanged (what `reports --json` prints, truncated to `limit`); warnings in the second.",
+    "Window: the `reports` command still returns `ReportsAnswer { reports, warnings }` with `threads` as warnings; `Reports.tsx` is not edited. The locked `reports_load.rs` needs the command body to keep `filter: Option<Filter>`, `reports::load(`, `FLEET_STATE_DIR_ENV`, `FaceError::new(\"reports\"` and `record_fleet_error(`; the call `switchboard_core::read::reports::load(` satisfies `reports::load(`.",
+    "`crates/core/tests/read_reports.rs`: a thread store with one damaged thread gives the other reports plus one warning with `file` `chat thread <id>`; no data folder gives reports and no warnings; the filter narrows reports.",
+    "New test in `waiting_reports_cli.rs`: `switchboard reports` with a damaged thread exits 0, lists the others, prints `switchboard reports: chat thread <id>: <reason>; left out` on stderr. New test in `mcp_warnings.rs`: MCP `reports` names the thread in a second content item.",
+    "These pass unedited: the five `reports_` tests in `waiting_reports_cli.rs`; `cli_edges.rs` (`budget_and_reports_read_pipeline_repo_from_settings`); `reports_thread_warning.rs`; `reports_load.rs`; `app/src-tauri/src/reports_threads_tests.rs`; `Reports.test.tsx`, `ReportsFilter.test.tsx`, `ReportsWarning.test.tsx`.",
+    "`docs/code-map.md` has a line for `crates/core/src/read/reports.rs` under `### reports` (`` `<path>` · present · <one sentence> ``, under 400 bytes, no `#<number>`); untrue lines of `### reports`, `### cli`, `### shell` are corrected; `code_map_structure.rs` passes. Each read-model source file starts with a `//!` header saying what it is for.",
+    "`tools/ci.sh rust`, `tools/ci.sh app`, `tools/ci.sh face` pass, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/reports.rs",
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "crates/core/tests/read_reports.rs",
+    "crates/cli/tests/waiting_reports_cli.rs",
+    "crates/cli/tests/mcp_warnings.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_reports.rs",
+    "crates/cli/tests/waiting_reports_cli.rs",
+    "crates/cli/tests/mcp_warnings.rs",
+    "crates/core/tests/reports_load.rs",
+    "crates/core/tests/reports_thread_warning.rs"
+  ],
+  "verify": [
+    {
+      "name": "read_reports",
+      "cmd": "cargo test -p switchboard-core --test read_reports",
+      "expect": "fail-before"
+    },
+    {
+      "name": "waiting_reports_cli",
+      "cmd": "cargo test -p switchboard-cli --test waiting_reports_cli",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_warnings",
+      "cmd": "cargo test -p switchboard-cli --test mcp_warnings",
+      "expect": "fail-before"
+    },
+    {
+      "name": "reports_load",
+      "cmd": "cargo test -p switchboard-core --test reports_load",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/reports.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs"
+  ]
+}

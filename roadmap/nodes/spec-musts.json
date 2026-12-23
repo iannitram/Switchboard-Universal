@@ -1,0 +1,52 @@
+{
+  "id": "spec-musts",
+  "issue": 533,
+  "what": "Shorten the long Musts in SPEC.md without changing what they require, remove every issue number from the Spec, and mark FD-4's learned pick planned (owner ruling 2026-11-26). Strictly meaning-preserving: every Must keeps its id, none is split, merged, renumbered or dropped; only mechanism detail (file names, flag spellings, exact message text, field names, order of internal steps) moves out, into the existing `//!` header of the implementing file, in plain sentences with no issue number (add, do not replace or repeat; touch a header only when a clause really leaves a cell). Do not edit CHANGELOG.md. Find places by Must id or opening words if line numbers moved. Wiring the pick into routing is #557, not this node.",
+  "expectations": [
+    "The \"Must\" cells of CORE-3 (headers rules.rs, confirm.rs), BAK-3 (backup.rs, renumber.rs), FD-3 (frontdoor/router.rs, frontdoor/chat.rs), FD-5 (frontdoor/sticky.rs) and AUTO-3 (autopilot/review.rs, autopilot/passes.rs) are each under 800 characters, and no table cell in SPEC.md is over 800 characters.",
+    "SPEC.md has no `#` followed directly by a digit: the ten references on CORE-3, the \"State files two processes write (#431)\" paragraph, BAK-3, FD-3, FD-5, FD-6, FD-12, AUTO-4, AUTO-5, AUTO-6 are removed and the sentence reworded to the current rule. Placeholders `#N`, `owner/name#N`, `<repo>#<n>`, `<repo>#<pr>` stay.",
+    "SPEC.md still has 68 Must rows with the same ids in the same order.",
+    "The paragraph starting \"**State files two processes write\" is rewritten shorter than 985 characters with no issue number; its mechanism detail goes to the header of crates/core/src/lock.rs.",
+    "FD-4's Must cell is unchanged and its \"Done looks like\" cell ends with \"Planned: the rule is written and tested, and routing does not use it yet.\"",
+    "The code map frontdoor section says the FD-4 learned pick is planned: if the bullet \"- FD-4 learned pick (`sample_size`, `learned_pick`): present.\" exists, change it to \"- FD-4 learned pick (`sample_size`, `learned_pick`): present, called only by tests; routing by the learned pick: planned.\" and set the first `Updated:` line to the PR day; if instead a line starts `` `crates/core/src/frontdoor/router.rs` ``, make sure it says so (status `present`, at most 400 bytes, no issue number) and re-date only if you edit. Change nothing else in the map.",
+    "The PR body shows before and after for each changed Must and the line-81 paragraph, listing every clause that left with the file whose header now holds it (a clause with no home fails review).",
+    "git diff shows no change in any .rs file outside `//!` comment lines, and none to CHANGELOG.md, ROADMAP.md or GLOSSARY.md.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "SPEC.md",
+    "docs/code-map.md",
+    "crates/core/src/rules.rs",
+    "crates/core/src/confirm.rs",
+    "crates/core/src/backup.rs",
+    "crates/core/src/renumber.rs",
+    "crates/core/src/frontdoor/router.rs",
+    "crates/core/src/frontdoor/chat.rs",
+    "crates/core/src/frontdoor/sticky.rs",
+    "crates/core/src/autopilot/review.rs",
+    "crates/core/src/autopilot/passes.rs",
+    "crates/core/src/lock.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "no issue numbers in spec",
+      "cmd": "test -z \"$(grep -E '#[0-9]' SPEC.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "SPEC.md",
+    "docs/code-map.md"
+  ]
+}

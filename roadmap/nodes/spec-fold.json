@@ -1,0 +1,59 @@
+{
+  "id": "spec-fold",
+  "issue": 534,
+  "what": "Delete SPEC.md's \"Review dispositions\" section and put what only it says where it belongs, tell the prior art once (PEERS.md) and the platform plan once (the code map). Documents only; no source file changes. The dispositions are already ruled: do not re-sort rows (24 restate a Must/Unknown/Won't and are deleted; history goes to CHANGELOG.md; 7 ideas become a list; 4 clauses fold into Musts). Find places by heading or opening words; line numbers move, and after deleting the section every SPEC.md line after it shifts.",
+  "expectations": [
+    "SPEC.md: delete `## Review dispositions` and everything under it up to `## Implementation decisions`; end the intro paragraph at \"This file collapses them.\" (drop \", and rules on every review finding and feature idea (see [Review dispositions](#review-dispositions))\"); remove \" (the review's 3.1)\" from U14. No `#review-dispositions` link remains.",
+    "In the `local-only` row replace \"plus the six review ideas ruled inside its own Spec (see [dispositions](#review-dispositions))\" with \"plus the review ideas listed under this table, ruled inside its own Spec\" (state no count).",
+    "Directly after the last row (`dashboard`) of the after-1.0 table and before \"Moving CC into a repo is its own project\" add: \"Review ideas ruled into the `local-only` Spec:\", a blank line, then bullets \"- Brief compiler: enforces a size on each brief.\", \"- Readiness on the sky: stars show their Readiness, which supersedes a colour taken from the old Qwen-fit count.\", \"- Overnight Qwen shift.\", \"- Prefix-ordered Qwen queue.\", \"- Replay bench.\", \"- Ghost split stars.\", \"- Symbol fence.\".",
+    "Third cell of GH-4 appends \"The Roadmap files its issues in staggered batches through the queue.\"; of AUTO-2 appends \"The job writes one brief per issue and builders get only that; the brief compiler that enforces a size is in Local only (`local-only`).\"; FD-9 Must cell: \"which FD-4 does not count in 1.0\" becomes \"which FD-4 does not count until I rule on their weight after 1.0\"; SKY-7 third cell appends \"Pricing the chain in Qwen-hours and paid points is After 1.0, with Readiness.\" 68 Must rows, same ids, same order.",
+    "CHANGELOG.md gets these two lines at the top of its list, with <date> replaced by the day the PR is opened (write the issue number as #557). Line 1: - <date> Review dispositions removed from SPEC.md: 24 rows restated a Must and are deleted, 7 after-1.0 ideas are listed under the after-1.0 table, and 4 clauses are folded into GH-4, AUTO-2, FD-9 and SKY-7. History kept from the table: Tauri was proven to run on the Strix Halo computer on 2026-11-07 at 3:55pm (`shell`; Game Mode is U1), and the reviewed pipeline batch lands first, with Switchboard reading its fields (CORE-4). || Line 2: - <date> Two clauses of the deleted table that no Must states, kept here: the core applies the FD-4 rule itself, not `capability.py`'s proposals, and keys chat rows on request kind, service and model only (finding 2.6; routing by the FD-4 pick is still planned, #557); the instruction source changes only through a reviewed PR (finding 2.10a).",
+    "ROADMAP.md: \"this follows `SPEC.md` 2.10b\" becomes \"this follows `SPEC.md` (SKY-2, SKY-3 and SKY-5)\"; in \"## Open source brought in\" replace the intro sentence and table with \"What we take from each peer is in `PEERS.md`.\" (keep the Rust crates sentence); \"## Platforms (R04)\" paragraph becomes \"The platform plan is in `docs/code-map.md`, Platforms. An issue that is specific to one OS carries a `platform:` label.\"; re-date its `Updated:` line; `features:` and `nodes:` blocks unchanged.",
+    "PEERS.md: `peer:` and `upstream:` lines byte-for-byte unchanged; rename \"### Notes moved from SPEC.md `## Prior art`\" to \"### What we take from each\"; keep the status paragraph; under it add ROADMAP.md's peer table with columns `Project | What we take | Where it lands` (no license column), the ocuclaw/obsidian-wayfinder \"What we take\" reading \"Code adopted with credit (`NOTICE`): the dependency layers and in-column order (`app/src/sky/layers.ts`). Ideas: the takeable frontier\". `## Imported code` table untouched.",
+    "PIPELINE.md line 6: \"(the list is in SPEC.md, Prior art)\" becomes \"(the list is in PEERS.md)\". README.md line 11 becomes \"- `ROADMAP.md`: the feature list and the build stages; `docs/code-map.md`: the modules and the platform plan.\" SPEC.md \"## Prior art\" and README \"Credits\" stay.",
+    "docs/code-map.md, section \"## Platforms (R04)\" only: first sentence \"(SteamOS on the Strix Halo computer)\" becomes \"(SteamOS on the Strix Halo computer, Desktop Mode; Game Mode is U1)\"; after the table add \"The `platforms` feature (After 1.0) fills in the Mac and Windows seams and adds the dmg and nsis bundles.\"; set the first `Updated:` line to the PR day unless already that day or later. git diff of the map shows only those three changes.",
+    "SPEC.md \"### Platform plan (R04)\" keeps its heading and its paragraph becomes \"1.0 ships one AppImage for Linux. The Mac and Windows seams, and what the `platforms` region fills in, are in [docs/code-map.md](docs/code-map.md), Platforms.\" The list of seams appears only in the code map.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "SPEC.md",
+    "ROADMAP.md",
+    "PEERS.md",
+    "PIPELINE.md",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/code-map.md"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "dispositions gone",
+      "cmd": "test -z \"$(grep -iE \"review-dispositions|## Review dispositions|the review's 3\\.1\" SPEC.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no 2.10b",
+      "cmd": "test -z \"$(grep '2\\.10b' ROADMAP.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "SPEC.md",
+    "ROADMAP.md",
+    "PEERS.md",
+    "PIPELINE.md",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/code-map.md"
+  ]
+}

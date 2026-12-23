@@ -1,0 +1,56 @@
+{
+  "id": "line-file-stores",
+  "issue": 555,
+  "what": "Four core files are written one JSON record per line, each with its own append, rewrite and read code: the thread store (`frontdoor/thread.rs`), bug ledger (`bug/intake.rs`), fleet error record (`fleet_errors.rs`) and pool edit ledger (`budget.rs`); the job log and Claude session logs are only read. Waits on an owner ruling: move the written ones onto one line-file module beside `crates/core/src/state_file.rs`, or leave them. If one module, this work builds it and moves only the thread store; the other three get follow-on issues. Do not start before the ruling; find functions by name.",
+  "question": "(1) One module: a line-file module with three operations (read lines, append lines, rewrite whole file); each store keeps its row type and rules. Or (2) Leave them: the stores differ enough that a shared module would be wide and shallow; one sentence in `state_file.rs` says so. If 1, confirm or correct: (a) the store takes the lock, the module takes none (proposed: yes); (b) the module gives every line with its 1-based number, blank lines included, a missing file gives none, each store keeps its own blank/bad-line rule, and the fleet error record keeps its own byte-based read (proposed: yes); (c) GLOSSARY gains \"Line file\" when the first follow-on store moves, not now (proposed: yes).",
+  "expectations": [
+    "Both options: the owner ruling (1 or 2, and for 1 the rules a, b, c) is written as a comment on the issue.",
+    "Option 1: `crates/core/src/line_file.rs`, declared in `lib.rs`, has exactly three public operations and takes no lock: read (every line as text with its 1-based number, blanks included; missing file gives none; other read errors `CoreError::Io(\"<path>: <e>\")`), append (lines each ended with a newline, one write, open with create and append), rewrite (whole file through `lock::write_whole`). If the ruling corrects rule (a) or (b), its comment replaces the matching clause.",
+    "Option 1: `ThreadStore` uses the module in `append_unlocked`, `rewrite_unlocked` and `read`; `locked`, public functions, `THREAD_LOCK_WAIT` and every error text are unchanged (a bad or blank line is still `CoreError::Parse(\"<path>: line <n>: <e>\")`).",
+    "Option 1: new `crates/core/tests/line_file.rs` shows: missing file reads as no lines; an appended line reads back with number 1; a blank line is given with its number; two threads each holding `FileLock` and appending 50 lines leave 100 whole lines; a rewrite leaves the given lines and no other file. No existing file under `crates/core/tests` changes; `fd_thread.rs`, `fd_thread_lock.rs`, `fd_rating_log.rs`, `fd_implicit_log.rs` pass.",
+    "Option 1: the code map gains a `` `crates/core/src/line_file.rs` · present · one sentence `` line, the `frontdoor/thread.rs` line names the module (both under 400 bytes, no `#<number>`), the first `Updated:` line is re-dated, and `line_file.rs` has a `//!` header stating the three operations and that the store takes the lock. Three follow-on issues are filed (bug ledger, fleet error record, pool edit ledger), each saying what stays the store's own.",
+    "Option 1: `tools/ci.sh rust` and `tools/ci.sh lint` pass, output in the PR body.",
+    "Option 2: the `//!` header of `crates/core/src/state_file.rs` gains one sentence saying the line files keep their own read and write code and why (no issue number). No code map line changes. `tools/ci.sh rust` passes, output in the PR body, and the issue closes."
+  ],
+  "files_allowed": [
+    "crates/core/src/line_file.rs",
+    "crates/core/src/lib.rs",
+    "crates/core/src/frontdoor/thread.rs",
+    "crates/core/tests/line_file.rs",
+    "crates/core/src/state_file.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/line_file.rs",
+    "crates/core/tests/fd_thread.rs",
+    "crates/core/tests/fd_thread_lock.rs",
+    "crates/core/tests/fd_rating_log.rs",
+    "crates/core/tests/fd_implicit_log.rs"
+  ],
+  "verify": [
+    {
+      "name": "line_file",
+      "cmd": "cargo test -p switchboard-core --test line_file",
+      "expect": "fail-before"
+    },
+    {
+      "name": "fd_thread",
+      "cmd": "cargo test -p switchboard-core --test fd_thread",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/line_file.rs",
+    "crates/core/src/frontdoor/thread.rs"
+  ]
+}

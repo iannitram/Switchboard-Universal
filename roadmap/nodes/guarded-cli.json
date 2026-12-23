@@ -1,0 +1,68 @@
+{
+  "id": "guarded-cli",
+  "issue": 546,
+  "what": "Move the CLI's guarded writes (`merge`, `archive` with alias `delete`, `restore`, `drop`, `confirm restore --into`) in `crates/cli/src/cli.rs` onto the core module `guarded` (`crates/core/src/guarded.rs`) and delete `trait Writes` and the CLI's own repo resolution. The CLI keeps only its wording and exit codes, and every test that pins CLI wording stays green. `CliWrites` keeps its five public fields (`data`, `pipeline`, `dev_root`, `in_job_worktree`, `transport`) and `from_env`, and becomes `impl switchboard_core::guarded::GuardedWrites for CliWrites`. Do not edit `cli_writes.rs` (locked), `cli_drop.rs`, `mcp.rs` or `main.rs`.",
+  "expectations": [
+    "`cli.rs` has no `trait Writes`, `fn repo_known`, `fn resolve_repo`, `fn readable_snapshots` or `fn request_text`; `grep -n \"dyn Writes\" crates/cli/src` finds nothing. `run_with`, `write_command`, `drop_command` and `confirm_command` take `&dyn GuardedWrites`.",
+    "Adapter: `merge` is `try_merge` using `guarded::snapshots_for` and `guarded::resolve_repo`, every failure `CoreError::Refused(\"merge {repo}#{pr}: {why}\")` (prefix added in the adapter, not in `write_command`); `file` is `guarded::file`; `full_repo` is `guarded::full_repo`; `drop_requests` is `confirm::drop_requests_for(..).map(|dropped| dropped.lines)`; `confirm_restore_new` reads settings from `config_dir()`, calls `guarded::confirm_restore_new` and returns today's lines (`{what}: done`, the lines, and `The request stays in Waiting on you.` when not cleared). An unknown folder is `CoreError::MissingPath(guarded::DATA_FOLDER)` or `MissingPath(guarded::CONFIG_FOLDER)`, except inside `merge`, which stays `Refused`.",
+    "`real_merge` keeps the signature `fn(&str, u64) -> Result<(), String>` (MCP calls it from `main.rs`), returning the text inside `CoreError::Refused`, else the error's `Display`.",
+    "`write_command` calls `guarded::resolve(action, false, writes)` then `guarded::ask(&caller, &action, \"the CLI\", now, writes)`; `cli.rs` no longer calls `rules::guard` for merge, archive or restore. `Asked::Merged` prints `merge {repo}#{pr}: done`; `Asked::Waiting` prints `waiting: {error}` on stderr if filing failed, then refuses with `refusal`, exit 1 either way; an `Err` refuses with its text, exit 1. `drop_command` calls `guarded::resolve(action, true, writes)` then `writes.drop_requests`; `confirm_command` calls `writes.confirm_restore_new`. The two read commands that called `resolve_repo` call `guarded::resolve_repo` and print the error text as before.",
+    "One private function turns `CoreError` into CLI text: `Refused(why)` is `why`; `MissingPath(DATA_FOLDER)` is `set SWITCHBOARD_DATA to the app data folder`; `MissingPath(CONFIG_FOLDER)` is `set SWITCHBOARD_CONFIG to the app config folder` (`CONFIG_ENV`); else `Display`. Prefixes: a `resolve` error prints `switchboard: {command}: {text}` (`archive`, `restore` or `drop`; `delete` prints as `archive`; `terminal_safe` on the text); `Ok(None)` prints `switchboard: no such repo: {repo}`; a filing error `waiting: {text}`; a `drop_requests` or `confirm_restore_new` error prints `why` alone when `Refused`, else `drop: {text}` or `confirm: {text}`.",
+    "Error code under `--json`: `not_found` for `Ok(None)`; `in_job_worktree` when the text passes `rules::is_job_worktree_refusal`; else what `ErrorBody::from(&CoreError)` gives; exit code 1 in every refusal. So `archive`, `delete`, `restore`, `drop` and `confirm restore --into` with the data or config folder unset now answer `setting_missing` (was `refused`); `merge` still answers `refused`. The PR body lists this deliberate change and no other code changes.",
+    "`cli_writes.rs` and `cli_drop.rs` are byte for byte unchanged and pass, including `each_unset_folder_is_named` and `delete_with_no_data_folder_cannot_tell_and_writes_nothing`.",
+    "In `cli_rules.rs` and `cli_confirm.rs` only imports, the `Fake` implementations (now `GuardedWrites`: `merge`, `file`, `full_repo`; `cli_confirm.rs` also `confirm_restore_new`) and the `&dyn Writes` parameter types change. In `cli_rules.rs` `full_repo` records the repo in `asked` and answers as `knows_repo` did, and `repo_known` is imported from `switchboard_core::guarded`. No expected string or exit code changes.",
+    "In `cli_edges.rs` the test `resolve_repo_names_both_matches` is deleted (covered in `crates/core/tests/guarded_writes.rs`), and one new test, set up like `json_sky_without_an_app_data_path_returns_setting_missing`, runs the built binary `--json archive switchboard` with `SWITCHBOARD_DATA`, `HOME`, `XDG_DATA_HOME` and `APPDATA` removed and expects exit code 1 and Error code `setting_missing`.",
+    "`mcp.rs` and `main.rs` are unchanged and every `crates/cli/tests/mcp_*.rs` test passes.",
+    "`docs/code-map.md` (`### cli`, `### core-rules`) no longer names `Writes::confirm_restore_new` or a `resolve_repo` in `cli.rs`; the `cli.rs` line says the guarded writes go through `guarded` with `CliWrites` as the adapter. The entry line has the form `` `path` · status · one sentence ``, is under 400 bytes and holds no `#<number>`; behaviour detail goes in the file's `//!` header comment.",
+    "`tools/ci.sh rust` passes and its output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli.rs",
+    "crates/cli/tests/cli_rules.rs",
+    "crates/cli/tests/cli_confirm.rs",
+    "crates/cli/tests/cli_edges.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/cli_edges.rs",
+    "crates/cli/tests/cli_rules.rs",
+    "crates/cli/tests/cli_confirm.rs",
+    "crates/cli/tests/cli_writes.rs",
+    "crates/cli/tests/cli_drop.rs"
+  ],
+  "verify": [
+    {
+      "name": "cli_edges",
+      "cmd": "cargo test -p switchboard-cli --test cli_edges",
+      "expect": "fail-before"
+    },
+    {
+      "name": "cli_rules",
+      "cmd": "cargo test -p switchboard-cli --test cli_rules",
+      "expect": "pass"
+    },
+    {
+      "name": "cli_confirm",
+      "cmd": "cargo test -p switchboard-cli --test cli_confirm",
+      "expect": "pass"
+    },
+    {
+      "name": "cli_writes",
+      "cmd": "cargo test -p switchboard-cli --test cli_writes",
+      "expect": "pass"
+    },
+    {
+      "name": "cli_drop",
+      "cmd": "cargo test -p switchboard-cli --test cli_drop",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli.rs"
+  ]
+}

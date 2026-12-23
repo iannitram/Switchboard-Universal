@@ -1,0 +1,92 @@
+{
+  "id": "map-sky-face",
+  "issue": 522,
+  "what": "Rewrite the `sky-face` and `sky-layers` sections of docs/code-map.md so every Sky file in the React face has one short line (32 files; test files get none), and keep the Roadmap lens rules cut from the map in the comments of app/src/sky/RoadmapView.tsx and roadmap.ts. Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Behaviour detail cut from the map goes into the header comment (`//!` Rust, `//` TypeScript) of the file holding the code unless already said there or on the named item; fix history is dropped (CHANGELOG.md has it). Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. Write each sentence from the file itself (read all 30 .ts/.tsx files); all are `present`. Sky.tsx and the app/src/sky/ files except layers.ts go under `### sky-face` (roadmap.css too), layers.ts stays under `### sky-layers`, and a new `### sky-3d` after it holds the app/src/sky3d/ files including sky3d.css. Keep the MIT port notice in layers.ts's top comment; if a line says nothing calls `dependencyLayers`, check it first.",
+  "expectations": [
+    "Each of the 32 paths starts exactly one line in entry format: app/src/views/Sky.tsx; app/src/sky/{ConstellationView,DriftList,ReuseLines,RoadmapView,SkyMap,StarPanel}.tsx, {chain,geometry,layers,model,roadmap,stars}.ts, roadmap.css; app/src/sky3d/Sky3D.tsx, {SkyScene,anchor,camera,galaxy,labels,layout,milkyway,motion,nebula,optics,physics,post,random,support,wayfind,wink}.ts, sky3d.css. app/src/theme.css is not done here.",
+    "`grep -c '^`app/src/sky/' docs/code-map.md`, the same for `app/src/sky3d/` and for `` `app/src/views/Sky.tsx` `` print 13, 18 and 1.",
+    "No such entry is over 400 bytes or holds an issue number; every exported name a line gives exists in that file.",
+    "Comments in RoadmapView.tsx and roadmap.ts between them state every column rule: one column per dependency layer headed `Layer n` when the core gives `nodeLayers`; then stage columns; then Unstaged; a star with no node or an unknown one goes in its feature's stage column; unlisted features and dark stars go in Unstaged; a project with neither a `nodes:` block nor a stages table says so.",
+    "The PR body lists each fact cut with where it is now (\"already there\"/\"added\") or \"dropped as history\".",
+    "git diff --stat shows only docs/code-map.md and files under app/src/sky/, every source hunk a comment; the first `Updated:` line has the PR date.",
+    "`tools/ci.sh face` and `tools/ci.sh rust` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "app/src/sky/RoadmapView.tsx",
+    "app/src/sky/roadmap.ts",
+    "app/src/sky/layers.ts"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "13 sky lines",
+      "cmd": "test \"$(grep -c '^`app/src/sky/' docs/code-map.md)\" = 13",
+      "expect": "pass"
+    },
+    {
+      "name": "18 sky3d lines",
+      "cmd": "test \"$(grep -c '^`app/src/sky3d/' docs/code-map.md)\" = 18",
+      "expect": "pass"
+    },
+    {
+      "name": "one Sky.tsx line",
+      "cmd": "test \"$(grep -c '^`app/src/views/Sky.tsx`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`app\\/src\\/(sky|sky3d|views\\/Sky)/ && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(grep -nE '^`app/src/(sky|sky3d|views/Sky).*#[0-9]' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src/views/Sky.tsx",
+    "app/src/sky/ConstellationView.tsx",
+    "app/src/sky/DriftList.tsx",
+    "app/src/sky/ReuseLines.tsx",
+    "app/src/sky/RoadmapView.tsx",
+    "app/src/sky/SkyMap.tsx",
+    "app/src/sky/StarPanel.tsx",
+    "app/src/sky/chain.ts",
+    "app/src/sky/geometry.ts",
+    "app/src/sky/layers.ts",
+    "app/src/sky/model.ts",
+    "app/src/sky/roadmap.ts",
+    "app/src/sky/stars.ts",
+    "app/src/sky/roadmap.css",
+    "app/src/sky3d/Sky3D.tsx",
+    "app/src/sky3d/SkyScene.ts",
+    "app/src/sky3d/anchor.ts",
+    "app/src/sky3d/camera.ts",
+    "app/src/sky3d/galaxy.ts",
+    "app/src/sky3d/labels.ts",
+    "app/src/sky3d/layout.ts",
+    "app/src/sky3d/milkyway.ts",
+    "app/src/sky3d/motion.ts",
+    "app/src/sky3d/nebula.ts",
+    "app/src/sky3d/optics.ts",
+    "app/src/sky3d/physics.ts",
+    "app/src/sky3d/post.ts",
+    "app/src/sky3d/random.ts",
+    "app/src/sky3d/support.ts",
+    "app/src/sky3d/wayfind.ts",
+    "app/src/sky3d/wink.ts",
+    "app/src/sky3d/sky3d.css"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "map-sky-core",
+  "issue": 521,
+  "what": "Rewrite the nine core `sky-*` sections of docs/code-map.md so the ten files under crates/core/src/sky/ each have one short line, and add one doc comment in model.rs (the face's `sky-face` and `sky-layers` are another node). Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. Replace the block from `### sky-features` to the `sky-model` entry line. The exact replacement text is in the issue; its shape is a new `### sky` (mod.rs), then `### sky-features`, `-layout`, `-drift`, `-chain`, `-codemap`, `-priority`, `-labels`, `-jobs`, `-model`, one line each, one blank line between sections and before `### sky-face`.",
+  "expectations": [
+    "Lines say: mod.rs declares the nine sky modules, pure functions for the Sky view; features.rs SKY-2, SKY-3, SKY-5 `parse` (ROADMAP `Updated:` and `features:`), `parse_stages`; layout.rs SKY-1, SKY-2 `place`, `brightness`; drift.rs SKY-5 `find`: orphan stars, `release: 1.0` dark stars, roadmap older than `STALE_DAYS` (14); chain.rs SKY-3, SKY-7 `edges`, `longest`.",
+    "Lines say: codemap.rs SKY-6 and the code map check `reuses`, `is_warning`, `modules`, `check_modules`; priority.rs SKY-9 `parse`, `age_days`, `age_line`, `is_stale` after `STALE_DAYS` (7); labels.rs SKY-10 `design_pass_label`, `bug_label`; jobs.rs SKY-4, SKY-8 `in_flight` from the fleet ledger's events; model.rs SKY-1 to SKY-9 `SkyModel`, `build`, `load`, `load_with_ledger`. All `present`.",
+    "Nothing else in the map changes except the `Updated:` date; `grep -c '^`crates/core/src/sky/' docs/code-map.md` prints 10; no sky core entry is over 400 bytes or has an issue number.",
+    "Directly above the `#[derive(Debug, Clone, PartialEq, Serialize)]` that precedes `pub struct SkyStage` in model.rs add exactly: `/// One development stage of the ROADMAP's stages table, with its issue counts. An issue on` / `/// features in two stages counts once, in the first. `complete` is a stage that has at least` / `/// one issue and every one of them closed.` git diff --stat shows only docs/code-map.md and model.rs, and only those three lines change there.",
+    "`tools/ci.sh rust` and `tools/ci.sh face` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/sky/model.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "ten sky lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/sky/' docs/code-map.md)\" = 10",
+      "expect": "pass"
+    },
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`crates\\/core\\/src\\/sky/ && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(grep -nE '^`crates/core/src/sky.*#[0-9]' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/sky/mod.rs",
+    "crates/core/src/sky/features.rs",
+    "crates/core/src/sky/layout.rs",
+    "crates/core/src/sky/drift.rs",
+    "crates/core/src/sky/chain.rs",
+    "crates/core/src/sky/codemap.rs",
+    "crates/core/src/sky/priority.rs",
+    "crates/core/src/sky/labels.rs",
+    "crates/core/src/sky/jobs.rs",
+    "crates/core/src/sky/model.rs"
+  ]
+}

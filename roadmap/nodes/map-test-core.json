@@ -1,0 +1,86 @@
+{
+  "id": "map-test-core",
+  "issue": 516,
+  "what": "Replace the 32 core test functions that assert on the real text of docs/code-map.md with structural tests, one file for the core tree and one for the CLI tree, so rewording a map line no longer breaks a test. Owner ruling (2026-11-26) permits editing the locked test files, for these removals only; the builder writes both new locked files and adds, drops or loosens no rule. Do not change docs/code-map.md or anything under crates/core/src, crates/cli/src or app/. R1 read `docs/code-map.md` from disk under `Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../..\")` and replace `\\r\\n` with `\\n`. Reading rules (same in every tree's test): R2 lines starting with three backticks open or close a fenced block, and fence lines and fenced lines are skipped; R3 a span is the text between the 1st and 2nd backtick of a line, the 3rd and 4th, and so on; R4 a tree span starts with the tree prefix; R5 an entry line starts with a backtick and its first span is a tree span; R6 the line status is the first whole word `present` or `planned` on the line (case-sensitive, no ASCII letter, digit or underscore directly before or after).",
+  "expectations": [
+    "Remove these functions in crates/core/tests (each with its #[test] line and one adjacent blank line, nothing else), file:function: abilities_index.rs:the_code_map_shows_core_abilities_present; auto_after_poll_review.rs:the_code_map_names_the_review_start_present; auto_driver.rs:the_code_map_names_the_satellite_loop_present; auto_merge_pass.rs:the_code_map_names_the_merge_pass_present; auto_roadmap_pass.rs:the_code_map_names_the_roadmap_pass_present; auto_weekly_run.rs:the_code_map_names_the_weekly_run_present; backup_run.rs:the_code_map_lists_bak_w_present; budget_claude.rs:the_code_map_marks_the_claude_pool_present; budget_edit.rs:the_code_map_marks_the_save_present; budget_refresh.rs:the_code_map_marks_the_refresh_present; budget_rows.rs:the_code_map_marks_the_rows_present; bug_fix.rs:the_code_map_covers_the_bug_fix_files; fd_chat_route.rs:the_code_map_marks_the_command_present; fd_implicit_log.rs:the_code_map_marks_the_command_present; fd_pick_for_kind.rs:the_code_map_shows_fd_3_present; fd_rating_log.rs:the_code_map_marks_the_command_present; fd_send_held_job.rs:the_code_map_marks_it_present; fleet_error_log.rs:the_code_map_shows_core_fleet_present; it_loadout_command.rs:the_code_map_lists_the_loadout_command_present; job_log.rs:the_code_map_shows_core_joblog_present; platform_seams.rs:the_code_map_shows_core_platform_present; reports_build.rs:the_code_map_marks_the_reports_present; reports_filter.rs:the_code_map_marks_the_filter_present; reports_load.rs:the_code_map_marks_the_command_present; reports_moves.rs:the_code_map_marks_the_moves_present; rules_guard.rs:the_code_map_shows_core_rules_present; sky_codemap.rs:the_repo_code_map_names_brocrew; sky_model.rs:the_code_map_lists_sky_model_present; unit_proof.rs:the_repo_code_map_has_both_unit_proof_files_present; waiting_load.rs:the_code_map_lists_the_waiting_command_present; waiting_local.rs:the_code_map_marks_the_local_items_and_the_merge_present; waiting_snapshot.rs:the_code_map_marks_the_snapshot_items_present. git diff of those 32 files shows only those deletions plus: auto_roadmap_pass.rs and auto_weekly_run.rs change `use std::path::{Path, PathBuf};` to `use std::path::PathBuf;`, and reports_build.rs, reports_filter.rs and reports_moves.rs drop the now-unused `fn manifest` helper and its `use std::path::PathBuf;` line.",
+    "git diff of crates/core/tests/unit_job.rs shows a change only inside the body of `code_map()`, which returns the fixed text of two newline-ended lines: \"`crates/core/src/unit/job.rs` · present · The fleet job and brief of a claimed unit.\" and \"`crates/core/src/unit/claim.rs` · present · The claim file lock.\" The fixture contains neither `unit-claim` nor `ROADMAP`.",
+    "`grep -rlE 'include_str!\\(\"\\.\\./\\.\\./\\.\\./docs/code-map\\.md\"\\)|join\\(\"(\\.\\./\\.\\./)?docs/code-map\\.md\"\\)' crates/core/tests crates/cli/tests` lists no file other than the two new code_map_structure.rs files.",
+    "crates/core/tests/code_map_structure.rs (std plus switchboard_core::sky::codemap::{modules, reuses}, no new dependency or helper file) starts with `//! Locked tests (R28): the structure of docs/code-map.md for the core tree. Written under the owner ruling of 2026-11-26; a builder edits this file only where an issue names the edit under an owner ruling.` and uses tree prefix `crates/core/`.",
+    "Core tests 1-3: `the_code_map_backticks_pair_up` (every line outside a fenced block has an even number of backticks; failure names the line number); `every_core_path_in_the_code_map_is_on_disk` (every tree span names a path that exists under the repo root (a span ending in `/` must be a directory); spans on a line whose line status is `planned` are not checked; fails if there is no tree span; the failure message lists every missing path with its line number); `every_core_entry_has_a_valid_status` (split each entry line on the separator ` · ` (space, U+00B7, space); at least one field after the first begins with `present` or `planned`, not followed by an ASCII letter, digit or underscore; fails if there is no entry line).",
+    "Core test 4 `the_modules_block_parses_and_its_paths_are_on_disk`: take the raw lines after the first line equal to `modules:` (trailing whitespace trimmed) while they start with `- `; `modules(text)` gives the same non-zero number of rows; per row `node` is non-empty and only a-z, 0-9, `-`; `path` non-empty; `status` exactly `present` or `planned`; `format!(\"- {node}: {path} ({status})\")` equals the raw line; a `present` row's path exists (ending in `/` means directory).",
+    "Core tests 5-6: `the_reuses_block_parses` (same for `reuses:` with `reuses(text)`, non-zero rows, `repo` non-empty without whitespace, `what` non-empty, `format!(\"- {repo}: {what}\")` equals the raw line); `the_updated_line_is_a_date` (first line starting `Updated:` exists and the trimmed rest is `YYYY-MM-DD`: 10 chars, `-` 5th and 8th, month 01-12, day 01-31).",
+    "crates/cli/tests/code_map_structure.rs (std only) has the header `//! Locked tests (R28): the structure of docs/code-map.md for the CLI tree. Written under the owner ruling of 2026-11-26; a builder edits this file only where an issue names the edit under an owner ruling.`, tree prefix `crates/cli/`, and two tests: `every_cli_path_in_the_code_map_is_on_disk` (as core test 2) and `every_cli_entry_has_a_status` (every entry line has a line status; fails if there is none; the field rule is NOT applied to the CLI tree).",
+    "All eight new tests pass against the map as it is; the PR body lists R1-R6 and the eight tests, each with its line range.",
+    "The tests bite: the PR body shows failing output for core tests 2, 3 and 4 after a one-line working-tree change to docs/code-map.md (a `crates/core/` path not on disk; `· done.` for `· present.`; a modules: line ending `(done)`), and shows test 2 still passes with an added line `` `crates/core/src/not_yet/` · planned · x ``. All changes reverted.",
+    "git diff --stat shows no change to docs/code-map.md and none under crates/core/src, crates/cli/src or app/.",
+    "`tools/ci.sh rust` passes; output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/tests/code_map_structure.rs",
+    "crates/cli/tests/code_map_structure.rs",
+    "crates/core/tests/abilities_index.rs",
+    "crates/core/tests/auto_after_poll_review.rs",
+    "crates/core/tests/auto_driver.rs",
+    "crates/core/tests/auto_merge_pass.rs",
+    "crates/core/tests/auto_roadmap_pass.rs",
+    "crates/core/tests/auto_weekly_run.rs",
+    "crates/core/tests/backup_run.rs",
+    "crates/core/tests/budget_claude.rs",
+    "crates/core/tests/budget_edit.rs",
+    "crates/core/tests/budget_refresh.rs",
+    "crates/core/tests/budget_rows.rs",
+    "crates/core/tests/bug_fix.rs",
+    "crates/core/tests/fd_chat_route.rs",
+    "crates/core/tests/fd_implicit_log.rs",
+    "crates/core/tests/fd_pick_for_kind.rs",
+    "crates/core/tests/fd_rating_log.rs",
+    "crates/core/tests/fd_send_held_job.rs",
+    "crates/core/tests/fleet_error_log.rs",
+    "crates/core/tests/it_loadout_command.rs",
+    "crates/core/tests/job_log.rs",
+    "crates/core/tests/platform_seams.rs",
+    "crates/core/tests/reports_build.rs",
+    "crates/core/tests/reports_filter.rs",
+    "crates/core/tests/reports_load.rs",
+    "crates/core/tests/reports_moves.rs",
+    "crates/core/tests/rules_guard.rs",
+    "crates/core/tests/sky_codemap.rs",
+    "crates/core/tests/sky_model.rs",
+    "crates/core/tests/unit_proof.rs",
+    "crates/core/tests/waiting_load.rs",
+    "crates/core/tests/waiting_local.rs",
+    "crates/core/tests/waiting_snapshot.rs",
+    "crates/core/tests/unit_job.rs"
+  ],
+  "test_files": [
+    "crates/core/tests/code_map_structure.rs",
+    "crates/cli/tests/code_map_structure.rs",
+    "crates/core/tests/unit_job.rs"
+  ],
+  "verify": [
+    {
+      "name": "core structure",
+      "cmd": "cargo test -p switchboard-core --test code_map_structure",
+      "expect": "fail-before"
+    },
+    {
+      "name": "cli structure",
+      "cmd": "cargo test -p switchboard-cli --test code_map_structure",
+      "expect": "fail-before"
+    },
+    {
+      "name": "no test reads the map",
+      "cmd": "test -z \"$(grep -rlE 'include_str!\\(\"\\.\\./\\.\\./\\.\\./docs/code-map\\.md\"\\)|join\\(\"(\\.\\./\\.\\./)?docs/code-map\\.md\"\\)' crates/core/tests crates/cli/tests | grep -v '/code_map_structure\\.rs$')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/sky/codemap.rs"
+  ]
+}

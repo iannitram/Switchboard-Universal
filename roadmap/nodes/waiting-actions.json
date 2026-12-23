@@ -1,0 +1,35 @@
+{
+  "id": "waiting-actions",
+  "what": "WAIT-1: each item has one action. In app/src/views/Waiting.tsx the action button calls `ask`, which returns early for every item that is not an archive or restore request, so the other buttons do nothing. Keep the confirm step for guarded requests. For any other item whose `link` is `http://` or `https://`, open it in the system browser the way app/src/report-bug.ts does (`openUrl` from `@tauri-apps/plugin-opener` inside Tauri, `window.open` otherwise). For any other link (a backup folder, the priority file, `handoff:...`), copy the link to the clipboard and show a `role=\"status\"` line `Copied: <link>`; if the clipboard is missing or refuses, the line is the link itself. No new command and no new permission. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "Pressing `Open issue` or `Open PR` opens exactly that item's link once and shows no confirm step.",
+    "Pressing `Open the backup folder` copies the folder path and shows `Copied: <path>`.",
+    "Pressing `Confirm in the app` still opens the confirm step and opens or copies nothing.",
+    "`Waiting.test.tsx` and `WaitingConfirm.test.tsx` pass unedited."
+  ],
+  "files_allowed": [
+    "app/src/views/Waiting.tsx",
+    "app/src/views/WaitingActions.test.tsx",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "app/src/views/WaitingActions.test.tsx",
+    "app/src/views/Waiting.test.tsx",
+    "app/src/views/WaitingConfirm.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "WaitingActions",
+      "cmd": "cd app && npm test -- WaitingActions",
+      "expect": "fail-before"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src/views/Waiting.tsx"
+  ]
+}
