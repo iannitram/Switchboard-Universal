@@ -180,10 +180,42 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/sky/model.rs` · present · SKY-1 to SKY-9: the `SkyModel` the `sky` command answers, assembled from the snapshot store, the priority copy and the jobs in flight (`build`, `load`, `load_with_ledger`).
 
 ### sky-face
-`app/src/views/Sky.tsx`, `app/src/sky3d/Sky3D.tsx` (+ `app/src/sky/`) · SKY-1, SKY-3, SKY-4, SKY-5, SKY-6, SKY-7, SKY-8 · present. The 3D sky and its SVG fallback paint clusters, stars, blocked-by lines, milestone rings, drift, reuse, the chain and star details. The project switcher includes Roadmap (`r`, #392): `RoadmapView.tsx`, `roadmap.ts` and `roadmap.css` draw scrollable columns, selectable stars and blocked-by lines. With `nodeLayers` from the core (#413) there is one column per dependency layer, headed `Layer n`, and each star joins the layer of its `nodeLayer`; then the stage columns with core-supplied counts and completion, then Unstaged. A star with no node, or an unknown one, goes in its feature's stage column (Unstaged when no stage holds it), so no star disappears. Unlisted features, including dark stars, go in the Unstaged column; a project with neither a nodes: block nor a stages table says so. Other lenses restore their sky. `RoadmapView.test.tsx` and `roadmapNodes.test.tsx` check layout, links, selection, fallback, missing data and the live switcher.
+`app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback, with Refresh and backup buttons (`backupLine`).
+`app/src/sky/ConstellationView.tsx` · present · SKY-3, SKY-7: the SVG fallback's one constellation zoomed in (`ConstellationView`): milestone rings, feature clusters, stars, blocked-by lines and the lit chain.
+`app/src/sky/DriftList.tsx` · present · SKY-5: `DriftList`, the drift items the core sent, each linking to the issue or ROADMAP.md that fixes it.
+`app/src/sky/ReuseLines.tsx` · present · SKY-6: the SVG map's dashed line from a project to each one it reuses, amber on a warning (`reuseLines`, `ReuseLines`).
+`app/src/sky/RoadmapView.tsx` · present · the Roadmap lens (`RoadmapView`): scrollable columns of selectable stars with blocked-by lines and the picked star's panel.
+`app/src/sky/SkyMap.tsx` · present · SKY-1, SKY-2: the flat SVG sky used without WebGL (`SkyMap`): a constellation per repo with drift count, reuse lines and the ages line.
+`app/src/sky/StarPanel.tsx` · present · SKY-8: `StarPanel`, one star's labels, size, PR, review verdict, fleet job and GitHub link.
+`app/src/sky/chain.ts` · present · SKY-7: `highlightChain`, the stars a focused star waits on and those waiting on it; a cycle ends.
+`app/src/sky/geometry.ts` · present · SKY-1, SKY-2, SKY-3: view coordinates for the SVG sky (`project`, `glow`, `RINGS`, `layoutConstellation`).
+`app/src/sky/model.ts` · present · SKY-1 to SKY-9: the types of the sky as the core sends it (`SkyModel`, `Constellation`, `Feature`, `Star`); no rules.
+`app/src/sky/roadmap.ts` · present · the Roadmap lens's column layout (`layoutRoadmap`, `RoadmapColumn`): dependency layers, then stages, then Unstaged.
+`app/src/sky/stars.ts` · present · SKY-4: `starLook`, the opacity of an open or closed star and the pulse of one in flight.
+`app/src/sky/roadmap.css` · present · the Roadmap lens's columns, links, stars and side panel.
 
 ### sky-layers
-`app/src/sky/layers.ts` · SKY-3 · present. Pure functions over issue numbers and `Constellation.edges`: dependency layers (cycles share one), the order inside each column (a barycenter pass, called by `sky/roadmap.ts` for #392), and how many open issues wait on each. The face's layer columns come from the core (`sky-model`, #413), so nothing in the face calls `dependencyLayers`. Ported from obsidian-wayfinder (MIT, #455), its notice in the file.
+`app/src/sky/layers.ts` · present · SKY-3: graph passes on issue numbers, ported from obsidian-wayfinder: `orderWithinLayers` (used by `roadmap.ts`); `dependencyLayers` and `downstreamImpact` have no caller in the face.
+
+### sky-3d
+`app/src/sky3d/Sky3D.tsx` · present · SKY-1 to SKY-9: the React overlay on the 3D sky (default export `Sky3D`): buttons, labels, panels, search, lenses, breadcrumb and drift drawer.
+`app/src/sky3d/SkyScene.ts` · present · SKY-1, SKY-3 to SKY-8: the three.js renderer (`SkyScene`): the galaxy, each constellation, the camera, and where things are on screen.
+`app/src/sky3d/anchor.ts` · present · `anchorPanel`, places the info panel beside its object and inside the view.
+`app/src/sky3d/camera.ts` · present · the zoom camera: wheel and pinch factors, easing, entering and leaving a project, label count (`zoneStep`, `zoomToward`).
+`app/src/sky3d/galaxy.ts` · present · a seeded per-repo galaxy shape and particles (`galaxyShape`, `galaxyParticles`); only `sky3d.test.ts` imports it.
+`app/src/sky3d/labels.ts` · present · which labels show and where, so none overlaps or leaves the view (`placeLabels`, `truncate`, `shortName`, `outsideX`).
+`app/src/sky3d/layout.ts` · present · SKY-1, SKY-3: stars inside an opened constellation and camera poses (`layoutInterior`, `fitDistance`, `blendPose`, `RING_NAMES`).
+`app/src/sky3d/milkyway.ts` · present · SKY-1: the one spiral galaxy: where each project sits, the `switchboard` black hole, disc and gas particles (`placeSystems`, `isCentre`).
+`app/src/sky3d/motion.ts` · present · flight timing and easing; `SkyScene` uses only `easeInOutCubic`, the `Flight` functions are called only by `sky3d.test.ts`.
+`app/src/sky3d/nebula.ts` · present · `Nebulae`, each project's baked gas texture, drawn as camera-facing slices.
+`app/src/sky3d/optics.ts` · present · pure light maths the scene reads: star colour, brightness, exposure by zoom, nebula stage (`blackbody`, `nebulaStage`).
+`app/src/sky3d/physics.ts` · present · SKY-2, SKY-4, SKY-5, SKY-8: how core facts shine (`condensation`, `starPhysics`, `debrisCount`) and the lenses (`LENSES`, `systemFacts`).
+`app/src/sky3d/post.ts` · present · the post-processing pass: black hole lensing, bloom, filmic exposure and vignette (`makeOptics`).
+`app/src/sky3d/random.ts` · present · seeded randomness, so a repo always draws the same (`seeded`, `gauss`).
+`app/src/sky3d/support.ts` · present · whether WebGL and motion are available, and the DEV-only start settings (`hasWebGL`, `prefersReducedMotion`, `devSkyStart`).
+`app/src/sky3d/wayfind.ts` · present · feature star figures, the breadcrumb and jump search (`spanningTree`, `breadcrumbs`, `searchSky`).
+`app/src/sky3d/wink.ts` · present · the live search filter and how a non-match winks out (`matchSky`, `winkStep`, `winkLook`).
+`app/src/sky3d/sky3d.css` · present · the 3D sky's dark look: canvas, labels, panels, drawer and bottom bar.
 
 ### bug
 `crates/core/src/bug/mod.rs` · bug-intake (#408) · present. The `Bug` row (`bugs.jsonl`; open and reproduced count as open) and the `OwnerRow` owner table (`parse_owners`: an array, or an object under `owners`).
