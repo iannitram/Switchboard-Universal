@@ -7,7 +7,9 @@
 //! box ticked by default; untick it to restore over the live repo. A new repo is created private
 //! through the create queue, and the issues go through that queue after the history, labels and
 //! milestones. A restore into a new repo that stops half-done (the repo made, the issues failed)
-//! leaves the repo it created on record in `<data>/waiting/new-repo-restores.json`.
+//! leaves the repo it created on record in `<data>/waiting/new-repo-restores.json`; a confirm
+//! again may reuse that recorded repo, and any other name that exists is still refused. A label
+//! the live repo already has is left alone by the restore.
 
 use crate::fleet::FleetBridge;
 use crate::github::queue::{self, Create, QueueStatus, Queued};

@@ -9,6 +9,9 @@
 //! machine). For a stale auto-read pool (`gemini`, `chatgpt`, `deepseek`, `agy-claude`) the route
 //! used, which a real ask would refresh first, it says
 //! `a real ask would refresh <pool> first; this answer uses the reading from N min ago`.
+//! When Qwen passes the probe but fails mid-answer, the ask goes to the held queue just as if
+//! Qwen were down, and the chat says Qwen failed mid-answer and the ask is held for Claude. A
+//! thumbs down on a fallback answer puts the same ask in that queue.
 
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::autopilot::may_spend;

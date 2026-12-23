@@ -4,7 +4,10 @@
 //! budget is what `fleet budget allow` answers. A pool that is braked or over budget is skipped;
 //! when none is left, or the ask is waiting for Claude's budget, the local Qwen lane is the
 //! fallback. The Claude subscription is the `claude` lane (`runnable: false`): the core never calls
-//! it. judgement-planning is a kind with no fallback.
+//! it. judgement-planning is a kind with no fallback: its ask waits for Claude's budget.
+//! The quotas that reset are Claude, ChatGPT and Gemini; they are preferred, and a paid pool is
+//! used only as overflow. An ask whose kind has no Qwen row, or whose kind is unknown, is queued
+//! like one that finds Qwen down, and the route reason says plainly when Qwen is the fallback.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};
