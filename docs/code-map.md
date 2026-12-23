@@ -312,7 +312,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/` · planned · No Musts yet (`local-only`, after 1.0): the work loop, stars built unattended in dependency order, each turn a fresh-context fleet job judged by the harness; design in `docs/work-loop.md`.
 
 ### it
-`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`), the `it-triage` job (`triage_job`) and a ladder-out bug (`ladder_out_bug`).
+`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`); the `it-triage` job (`triage_job`) and the ladder-out bug (`ladder_out_bug`) have no caller yet.
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
