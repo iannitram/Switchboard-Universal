@@ -129,3 +129,21 @@ _Avoid_: refusal, give-up
 **Claude handoff**:
 A big ask that needs tools. It goes to Claude through an "Open in Claude" button that starts a session seeded with the packet. I press the button; Switchboard never starts the session itself.
 _Avoid_: escalation (that is moving up the tier ladder)
+
+## Runner
+
+**Node**:
+One piece of work on a project's roadmap graph: one line in ROADMAP.md's `nodes:` block with an id, a title, its feature, a type, a size, an optional kind and the nodes that must be done first. An issue is made from a node, never the other way round.
+_Avoid_: star, issue, ticket
+
+**Unit**:
+The GitHub issue made from one node, carrying the label `node:<id>`. It is what the runner takes, claims, builds and proves. On the sky the same issue is a Star. The step engine also uses the word for whatever one run is about: in the bug loop that is a report or a bug.
+_Avoid_: node, job, ticket
+
+**Spec**:
+A workflow spec: a JSON file under `specs/` that names the records, states, steps, scorers and invariants of one kind of run (`specs/roadmap-run.json`, `specs/bug-loop.json`). Loading a spec never runs its commands. It is not `SPEC.md`, a project's written Spec.
+_Avoid_: recipe, pipeline, config
+
+**Run**:
+One unit taken through one spec by the step runner, from the state it starts in until a terminal state or a halt (escalate, park, ask the owner, fail). Its state is saved after every step, in one file per spec and unit, so a run can stop and go on later.
+_Avoid_: session, job, attempt
