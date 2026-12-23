@@ -1,7 +1,15 @@
-//! AUTO-3: the autopilot's passes after each poll. `after_poll` loads the snapshots and the
-//! autopilot's state file, runs each pass, saves the state and answers the job ids started.
-//! A pass reaches the fleet only through a `JobStarter`: the app's is `FleetStarter`, the
-//! tests' a fake.
+//! AUTO-3: the autopilot's passes after each poll. `after_poll_with` loads the snapshots and the
+//! autopilot's state file, runs the review and roadmap passes, saves the state (not on a dry run)
+//! and answers the job ids started; `after_poll` runs both and only tests call it. The window's
+//! poll thread and the headless faces call them through `run::run_poll_passes`, which also runs
+//! `merge_pass` and the weekly check (`weekly_run_with`; `weekly_run` is only for tests). The
+//! review and Project Manager passes start jobs only through a `JobStarter`: `FleetStarter` in
+//! the app and CLI, a fake in the tests.
+//!
+//! AUTO-5: `FleetStarter` removes the worktree and branch of a Project Manager job that ended
+//! `infra` with nothing pushed. A Project Manager launcher that exits 75 with no output is
+//! started once more after `FleetStarter::retry_wait` (`PM_RETRY_WAIT` in the app and CLI); the
+//! `<job id>.retry` file beside the job marks it, and a second 75 is a fleet error that says so.
 
 use super::review::{first_rung, review_job, Rung};
 use super::weekly::{roadmap_changed, weekly_due};
@@ -1073,7 +1081,8 @@ pub fn http_qwen_probe(url: &str) -> bool {
 }
 
 /// Does the local model server of `machine` answer? `false` when the fleet config has no
-/// `qwen_server_url` for it.
+/// `qwen_server_url` for it (`FleetModels::read_qwen_server_url`), so `FleetStarter` refuses the
+/// `qwen` lane and a Project Manager job takes the next one.
 pub fn qwen_server_up(fleet: &FleetBridge, machine: Option<&str>, probe: &QwenProbe) -> bool {
     FleetModels::read_qwen_server_url(fleet, machine).is_some_and(|url| probe(&url))
 }

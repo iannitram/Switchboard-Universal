@@ -7,6 +7,9 @@
 //! One run at a time on one machine: the poll passes hold a `FileLock` on `autopilot.json`,
 //! the satellite one on `<data>/satellite`. A dry run takes no lock, starts nothing and writes
 //! nothing.
+//!
+//! By hand, `rules::guard_autopilot` lets the CLI and MCP run a pass, dry or not, only with the
+//! pass's role (`Pass::role`), and never inside a job worktree.
 
 use super::driver::{self, ChildRunner, LaneRunner, SatelliteConfig, SATELLITE_FILE};
 use super::loops;

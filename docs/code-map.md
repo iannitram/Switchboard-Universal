@@ -257,28 +257,15 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude, move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot
-`crates/core/src/autopilot/` · AUTO-1 to AUTO-9 · present. `may_spend` (budget allow), `review` (R25's ladder as a state machine), `driver` (script loops, Qwen plus one), `instructions` (untracked instruction files; drift of copies), `classify` (by the card, through `fleet errors classify`), `weekly` (Sunday 6am, ROADMAP changes).
-
-`crates/core/src/autopilot/run.rs` · AUTO-2 to AUTO-9, #385 · present. The passes behind every face: the window's threads (`app/src-tauri/src/main.rs`), `switchboard autopilot` and the MCP's autopilot tools call the same code. `run_poll_passes(env, which, starter)` runs the poll passes named (`Pass`: review, roadmap, merge, weekly) and answers one `PassReport` each (what started, merged, was refused, is to back up, notes, errors; `lines()` is what the window prints, `text()` the headless output); with `dry_run` it starts no job (`passes::DryStarter`), merges nothing (`passes::merge_would`), writes no state and takes no lock. A real run holds `FileLock` on `<data>/autopilot.json` (`passes_lock_target`), so the window and a headless run never run the passes at once: the one that finds it held runs nothing. `SatelliteSession` is one process's satellite: `tick` records the loops that ended, adopts the loops of a run that ended (`ChildRunner::adopt`) and starts lanes (`driver::tick`), holding the lock on `<data>/satellite` for that tick only (#432); `set_fleet` gives it the fleet settings read again at each tick; `finish` waits for the loops it watches. `SatelliteLog` prints a tick's lines with "another run holds the satellite" only when that changes. `satellite_dry` is the tick as a dry run. `status` reads `autopilot.json`, the running jobs, both locks and `<data>/satellite/loops.json`; it writes nothing. The weekly backup (`RunEnv::backup`) runs inside the passes lock (#432). A merge pass skips draft PRs, keeps a refused merge's first `since` and clears the item of a PR that merged or closed (`passes::clear_settled_merges`, #432), and looks up one by one the PR of an item that fell off the poll's 50 (`passes::clear_vanished_merges`, #433). `rules::guard_autopilot` says who may run a pass by hand: the Project Manager role for the poll passes, the satellite role for the tick, nothing inside a job worktree.
-`crates/core/src/autopilot/loops.rs` · AUTO-6, #432 · present. `<data>/satellite/loops.json`: the loops started (`LoopRecord`: lane, process, the process that watches it) and the lanes held after an error (`Hold`), shared by every process on the machine. `update` changes it under `FileLock` and writes a temp file renamed over it; `read` takes no lock. `alive`/`process_token` tell a live process from a dead one or a reused id (`/proc` on Linux, `ps` on another Unix, `tasklist` on Windows).
-- AUTO-1 may_spend: present.
-- AUTO-9 classify (`classify`, `from_json`): present.
-- AUTO-6 loop driver (`may_start`, `next_command`): present.
-- AUTO-6 satellite loop (`tick`, `ChildRunner`, `classify_failed`; the app's satellite thread, switched on by `satellite.json`): present.
-- AUTO-5 weekly due check (`weekly_due`): present.
-- AUTO-5 weekly run (`weekly_run`, `drift_pass` in `passes.rs`; the drift clear and the backup after Sunday 6am, from the app's poll thread): present.
-- AUTO-5 local lane health (`FleetStarter::may_spend` asks `qwen_server_up` for the lane `qwen`: an HTTP GET with `http_qwen_probe` on `machines.<machine>.qwen_server_url`, read by `FleetModels::read_qwen_server_url`; no URL or no answer means the next lane): present.
-- AUTO-5 failed-job clean-up (`pm_cleanup_target`, `remove_pm_worktree` in `passes.rs`; `FleetStarter::finished` removes the worktree and branch of a Project Manager job that ended `infra` with nothing pushed): present.
-- AUTO-5 not-now retry (#432: a Project Manager launcher that exits 75 with no output is started once more after `FleetStarter::retry_wait`, `PM_RETRY_WAIT` in the app; the `<job id>.retry` file beside the job marks it, and a second 75 is a fleet error that says so): present.
-- AUTO-7 place: present.
-- AUTO-3 review (`step`, `first_rung`): present.
-- AUTO-3 review job (`review_job`): present.
-- AUTO-3 review start (`after_poll`, `review_pass` in `passes.rs`; the app's poll thread starts it): present.
-- AUTO-4 merge pass (`merge_pass` in `passes.rs`; the app's poll thread runs it after `after_poll`): present.
-- AUTO-4 refused merges (`MergePass`, `RefusedMerge`, `refused_merge_item`, `record_refused_merges`: every passed PR is tried, and each refusal is a Waiting item): present.
-- AUTO-8 drifted copies (`drifted`): present.
-- AUTO-2 roadmap_changed: present.
-- AUTO-2 roadmap pass (`roadmap_pass`, `pm_job` in `passes.rs`; run by `after_poll`): present.
+`crates/core/src/autopilot/run.rs` · present · The autopilot's passes as one set of calls for the window, CLI and MCP, with their locks, dry runs and status (AUTO-2 to AUTO-6, AUTO-9): `run_poll_passes`, `Pass`, `PassReport`, `SatelliteSession`, `satellite_dry`, `status`.
+`crates/core/src/autopilot/loops.rs` · present · The satellite's loops and lane holds on disk, shared by every process on the machine (AUTO-6): `read`, `update`, `LoopsFile`, `LoopRecord`, `Hold`, `alive`, `process_token`.
+`crates/core/src/autopilot/mod.rs` · present · The autopilot's module list and the budget question, `fleet budget allow <lane>` (AUTO-1): `may_spend`.
+`crates/core/src/autopilot/classify.rs` · present · Classes a failed job by its done card, through `fleet errors classify` (AUTO-9): `classify`, `from_json`, `FailureClass`.
+`crates/core/src/autopilot/driver.rs` · present · The satellite's script loops, at most Qwen plus one service job (AUTO-6, AUTO-9): `tick`, `may_start`, `load_config`, `LaneRunner`, `ChildRunner`, `classify_failed`.
+`crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
+`crates/core/src/autopilot/passes.rs` · present · The review, roadmap, merge and weekly passes, and the job starter behind them (AUTO-2 to AUTO-5): `after_poll_with`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
+`crates/core/src/autopilot/instructions.rs` · present · Writes a worktree's untracked instruction file and names drifted copies (AUTO-7, AUTO-8): `place`, `drifted`; only tests call them.
+`crates/core/src/autopilot/review.rs` · present · R25's review ladder (AUTO-3): `step`, `first_rung`, `review_job`; a review pass starts only the first try, and only tests call `step`.
 
 ### runner
 `crates/core/src/runner/mod.rs` · runner-spec (#395) · present. Exposes the runner's spec, engine, state, waiting, roadmap_run, bug_loop and score modules.
