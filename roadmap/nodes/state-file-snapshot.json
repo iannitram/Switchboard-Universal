@@ -1,0 +1,53 @@
+{
+  "id": "state-file-snapshot",
+  "issue": 543,
+  "what": "Move `SnapshotStore` (the cached GitHub read, one JSON file per repo, crates/core/src/github/snapshot.rs) onto `crate::state_file`; it takes no lock today and takes none after. A snapshot file holding only the JSON word `null` must stay a parse error, so the store reads a private `Saved` type, not `Option<RepoSnapshot>`. Find functions by name (line numbers have moved); if the `github/snapshot.rs` line of docs/code-map.md names `lock::write_whole`, make it name `state_file` (under 400 bytes, no #<number>); do not edit files under crates/core/tests.",
+  "expectations": [
+    "`SnapshotStore::save(snap)` keeps its signature; its body is `crate::state_file::save(&self.path_for(&snap.repo), snap)`, and its doc comment names `state_file::save` instead of `lock::write_whole`.",
+    "`crates/core/src/github/snapshot.rs` has one new private type `struct Saved(Option<RepoSnapshot>)` with `#[derive(Default)]` (no file is `Saved(None)`) and a hand-written `Deserialize` that is `RepoSnapshot::deserialize(from).map(|x| Saved(Some(x)))`, so a file holding only `null` is a `CoreError::Parse` naming the file; `Option<RepoSnapshot>` is never the type `state_file::load` reads.",
+    "`read_one(path)` keeps its signature; its body is `crate::state_file::load::<Saved>(path).map(|saved| saved.0)`.",
+    "`load`, `load_all`, `load_each`, `path_for`, `Unreadable`, `repo_of`, `age_minutes` are untouched; `load_each` still names each file that does not read, a `null` one among them.",
+    "Unchanged: no lock; no file is `None`; unparsable is `CoreError::Parse` naming the file; two saves of one repo at once each land whole and leave no temp file.",
+    "The PR body lists exactly these changes: the file ends in one newline; a folder that cannot be made gives `CoreError::Io` starting with the snapshot file's path; a serialize failure is `CoreError::Parse(\"<path>: <e>\")`.",
+    "A new `#[cfg(test)] mod tests` in snapshot.rs (fresh folders under `std::env::temp_dir()` named with `crate::lock::run_tag()`) has two tests: saving `RepoSnapshot { repo: \"owner/demo\".into(), ..Default::default() }` gives a file ending `}\\n` that `load` reads back; with `null` in `path_for(\"owner/demo\")` (after making `dir.join(\"snapshot\")`), `load` is `CoreError::Parse` naming `owner__demo.json` and `load_each` gives no snapshot and one `Unreadable` with repo `owner/demo`.",
+    "If the github/snapshot.rs code map line named `lock::write_whole` it now names `state_file`; otherwise it is left alone.",
+    "No file under crates/core/tests changes, and these stay green: gh_snapshot_store.rs (among them `save_creates_the_snapshot_folder_and_load_reads_it_back`, `load_is_none_when_nothing_was_saved`, `save_replaces_the_old_snapshot_and_leaves_no_temp_file`, `load_of_a_file_that_is_not_json_is_a_parse_error`), gh_snapshot_store_review.rs, gh_snapshot_unreadable.rs, state_files_431.rs `saves_of_one_repo_s_snapshot_at_once_each_land_whole`.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; their output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/snapshot.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/src/github/snapshot.rs",
+    "crates/core/tests/gh_snapshot_store.rs",
+    "crates/core/tests/gh_snapshot_store_review.rs",
+    "crates/core/tests/gh_snapshot_unreadable.rs",
+    "crates/core/tests/state_files_431.rs"
+  ],
+  "verify": [
+    {
+      "name": "new snapshot tests",
+      "cmd": "grep -q '#\\[cfg(test)\\]' crates/core/src/github/snapshot.rs && cargo test -p switchboard-core --lib github::snapshot",
+      "expect": "fail-before"
+    },
+    {
+      "name": "snapshot tests",
+      "cmd": "cargo test -p switchboard-core --test gh_snapshot_store --test gh_snapshot_store_review --test gh_snapshot_unreadable --test state_files_431",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/snapshot.rs"
+  ]
+}

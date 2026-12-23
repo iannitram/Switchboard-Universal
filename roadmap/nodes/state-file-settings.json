@@ -1,0 +1,48 @@
+{
+  "id": "state-file-settings",
+  "issue": 541,
+  "what": "Make `settings::load` and `settings::save` in crates/core/src/settings.rs call `crate::state_file` and keep no read or write code of their own; settings take no lock today and take none after. Edit only settings.rs: keep `temp_path`, `SAVE_SEQ` and their imports (crates/core/tests/settings_probe.rs pins `temp_path`), and reword the doc comments on `save` and `temp_path` to name `state_file::save` instead of `lock::write_whole`. Do not edit files under crates/core/tests.",
+  "expectations": [
+    "`load(path)` keeps its signature; its body is `crate::state_file::load(path)`.",
+    "`save(path, settings)` keeps its signature; its body is `crate::state_file::save(path, settings)`.",
+    "`settings::temp_path` and `SAVE_SEQ` stay as they are.",
+    "Unchanged: no lock; a missing file is `Settings::default()`; unparsable is `CoreError::Parse` naming the full path; unknown keys ignored; `save` makes the folder; a failed save leaves the old file and no temp file.",
+    "Intended changes: the file now ends in one newline; a folder that cannot be made gives `CoreError::Io` starting with the settings file's path; a serialize failure is `CoreError::Parse(\"<path>: <e>\")`.",
+    "The test `save_round_trips_and_leaves_no_temp_file` inside settings.rs also reads the file's text and asserts it ends in `}\\n`.",
+    "No file under crates/core/tests changes, and crates/core/tests/settings_file.rs and settings_probe.rs stay green (among them `a_missing_file_loads_as_the_default`, `a_file_that_does_not_parse_is_a_parse_error_naming_the_file`, `save_under_a_file_is_an_io_error`, `a_failed_rename_removes_the_temp_file_on_every_system`, `saves_at_once_from_many_threads_all_succeed`).",
+    "`tools/ci.sh rust` and `tools/ci.sh app` pass (the Tauri face calls both functions); their output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/settings.rs"
+  ],
+  "test_files": [
+    "crates/core/src/settings.rs",
+    "crates/core/tests/settings_file.rs",
+    "crates/core/tests/settings_probe.rs"
+  ],
+  "verify": [
+    {
+      "name": "newline assertion",
+      "cmd": "grep -q 'ends_with(\"}\\\\n\")' crates/core/src/settings.rs && cargo test -p switchboard-core --lib settings",
+      "expect": "fail-before"
+    },
+    {
+      "name": "settings tests",
+      "cmd": "cargo test -p switchboard-core --test settings_file --test settings_probe",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/settings.rs"
+  ]
+}

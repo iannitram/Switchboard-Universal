@@ -1,0 +1,43 @@
+{
+  "id": "state-file-backup",
+  "issue": 540,
+  "what": "Read the Repo backup's manifest.json with `state_file::load` and write its final copy in `build` with `state_file::save` (both in crates/core/src/state_file.rs); it takes no lock today and takes none after. Two edits in crates/core/src/backup.rs, in `read_manifest` and in the last statements of `build` before `Ok(manifest)` (find them by name; line numbers have moved). This also fixes a possible bug: the final manifest is written with a plain `std::fs::write`, which is not a whole write; the PR body says so in one line under a heading \"Behaviour change\". Do not edit the `mod tests` in backup.rs or files under crates/core/tests.",
+  "expectations": [
+    "`read_manifest` keeps its signature (`Result<Option<Manifest>, CoreError>`); its body is `crate::state_file::load::<Option<Manifest>>(&folder.join(\"manifest.json\"))`.",
+    "In `build`, the `let path = staging.join(\"manifest.json\"); std::fs::write(&path, pretty(&manifest)?)...` statements become `crate::state_file::save(&staging.join(\"manifest.json\"), &manifest)?;`; no `std::fs::write(&path, pretty(&manifest)` is left.",
+    "Untouched: `write_json` (its manifest.json is renamed with five other files, no trailing newline), `write_release_list`, `pretty`, `io_error`, `manifest_in`, `last_backup_now`.",
+    "Unchanged: no lock; no manifest.json gives `None`; a damaged one is `CoreError::Parse(\"<path>: <e>\")`, an unreadable one `CoreError::Io(\"<path>: <e>\")`.",
+    "Intended changes: the final manifest.json ends in one newline (`}\\n`) and is written through a temp file leaving none behind; a manifest.json holding only `null` reads as no manifest, so `manifest_in` refuses it with `CoreError::Io(\"<folder>: no manifest.json, not a backup\")`; a serialize failure is `CoreError::Parse(\"<path>: <e>\")`.",
+    "No test changes, and these stay green: crates/core/tests/backup_repo.rs (`a_backup_writes_one_folder_with_a_verified_bundle_the_json_the_wiki_and_the_manifest`, `a_second_backup_replaces_the_last`), backup_safety.rs (`a_damaged_manifest_in_the_last_backup_refuses_the_new_one`, `the_manifest_holds_the_bundles_hash`), backup_json.rs, restore_history.rs.",
+    "`tools/ci.sh rust` passes; its output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/backup.rs"
+  ],
+  "test_files": [
+    "crates/core/tests/backup_repo.rs",
+    "crates/core/tests/backup_safety.rs",
+    "crates/core/tests/backup_json.rs",
+    "crates/core/tests/restore_history.rs"
+  ],
+  "verify": [
+    {
+      "name": "backup tests",
+      "cmd": "cargo test -p switchboard-core --test backup_repo --test backup_safety --test backup_json --test restore_history",
+      "expect": "pass"
+    },
+    {
+      "name": "plain write gone",
+      "cmd": "! grep -n 'std::fs::write(&path, pretty(&manifest)' crates/core/src/backup.rs",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/backup.rs"
+  ]
+}

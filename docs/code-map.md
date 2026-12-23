@@ -1,10 +1,10 @@
 # Code map
 
-Updated: 2026-11-21
+Updated: 2026-12-23
 
 What each module owns, the Musts it carries (`SPEC.md`), what it talks to, and its status. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
-Status today: all 1.0 core modules, CLI/MCP faces, and React views are **present** with no `todo!` stubs remaining in `crates/core/src`, `crates/cli/src`, or `app/src-tauri/src` (checked 2026-11-21). The core command registry (`faces.rs`), face parity check (`parity.rs`), stable error codes (`error.rs`), and CI architecture lints (`tools/ci.sh`, `tools/arch_lint.py`) are present. On the `runner` feature, the spec loader, step engine, owner waiting items, roadmap graph/units/drift, unit proof/frontier/claim/job/land, bug intake/fix/sweep, and the Roadmap lens (`sky-roadmap-graph`) are present; `roadmap-run-live` (#407), `bug-loop-live` (#411), and `run-scoring` (#412) remain planned. Only `workloop/` (`local-only`, after 1.0) and those three runner nodes are planned.
+Status today: all 1.0 core modules, CLI/MCP faces, and React views are **present** with no `todo!` stubs remaining in `crates/core/src`, `crates/cli/src`, or `app/src-tauri/src` (checked 2026-12-23). The core command registry (`faces.rs`), face parity check (`parity.rs`), stable error codes (`error.rs`), and CI architecture lints (`tools/ci.sh`, `tools/arch_lint.py`) are present. On the `runner` feature, the spec loader, step engine, owner waiting items, roadmap graph/units/drift, unit proof/frontier/claim/job/land, bug intake/fix/sweep, and the Roadmap lens (`sky-roadmap-graph`) are present, as are the live runs `roadmap-run-live` (`runner/roadmap_run.rs`), `bug-loop-live` (`runner/bug_loop.rs`) and `run-scoring` (`runner/score.rs`). Only `workloop/` (`local-only`, after 1.0) is planned. Not every source file has its own line yet (the face's `sky3d/` and `brocrew/` files and several `frontdoor/` and `autopilot/` files are named only inside a section's prose): the code map revision, wave 2 of ROADMAP.md's "Build waves", gives each file one line and turns on the check that keeps it so.
 
 reuses:
 - brocrew: the chat parts, the Waiting on you item, the work report entry and the fixed-report shape (Apache-2.0; our fork is archived, read and copied from only)

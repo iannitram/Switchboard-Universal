@@ -1,0 +1,97 @@
+{
+  "id": "map-core",
+  "issue": 519,
+  "what": "Rewrite the top of docs/code-map.md (header, Layout) and its eleven `core-*` sections (`core-settings` to `core-lock`, plus a new `### core-lib`) so every source file has one short entry line, moving cut detail into header comments, and fix one quoted form in specs/roadmap-run.json. Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Behaviour detail cut from the map goes into the header comment (`//!` Rust, `//` TypeScript) of the file holding the code unless already said there or on the named item; fix history is dropped (CHANGELOG.md has it). Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. Leave the `## Platforms (R04)` section as it is (keep any edits another issue made there) and leave the long header line about the repo (line 7) alone. In source files only comments change.",
+  "expectations": [
+    "Each of these starts exactly one line in entry format: crates/core/src/{settings,fleet,fleet_errors,abilities,joblog,rules,confirm,platform,clock,error,faces,parity,lock,lib}.rs and app/src/views/Settings.tsx (15 lines; confirm.rs, lib.rs and Settings.tsx are new; `lib.rs` goes under a new `### core-lib` after `core-lock`; `clock.rs` and `error.rs` get separate lines).",
+    "No entry in the core sections is over 400 bytes or holds an issue number, and no bullets remain (the confirm.rs bullet becomes its line; the `guard_front_door` bullet folds into rules.rs).",
+    "Every function, type or constant an entry line names exists in that file (`FleetErrorLog` is in fleet.rs; `FleetStarter` is in crates/core/src/autopilot/passes.rs).",
+    "Layout: header entry-format rule reworded in one sentence (keep planned -> present); drop `(#405)`; add `lib` to the file list; replace the prose for bug (`intake, fix, sweep`), runner (`spec, engine, state, waiting, roadmap_run, bug_loop, score`), roadmap (`graph, units, drift`), unit (`proof, frontier, claim, job, land`) with file names; diagram paths become app/src-tauri/src/commands.rs, crates/cli/src/cli.rs, crates/cli/src/mcp.rs with the `+` signs in one column; line 7 and the reuses/modules blocks unchanged.",
+    "specs/roadmap-run.json's `code_map_entry` `lives_in` text quotes the modules line as `- <node>: <path> (<status>)` (nothing else in the record changes), `grep -n 'path glob' specs/roadmap-run.json` prints nothing, and the file parses as JSON.",
+    "Cut confirm.rs detail about other files goes, comment only, into github/archive.rs (`archive_repo`), backup.rs (`Marks`, `Made`, `restore_to_new`), waiting.rs (`shown`), crates/cli/src/cli.rs (`confirm_command`), crates/cli/src/mcp.rs (`guarded_request`), app/src/views/Waiting.tsx (`shownItem`); do not write those files' map lines.",
+    "crates/core/src/parity.rs starts with a `//!` header; crates/core/src/lib.rs's comment lines 4-6 no longer call the crate a skeleton of `todo!` stubs (leave the `#![allow(...)]` and its comment).",
+    "The PR body lists each fact cut with where it is now (file, \"already there\"/\"added\") or \"dropped as history\".",
+    "git diff --stat shows only docs/code-map.md, specs/roadmap-run.json and source files, every source hunk a comment; the first `Updated:` line has the PR date.",
+    "`tools/ci.sh rust` and `tools/ci.sh face` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "specs/roadmap-run.json",
+    "crates/core/src/settings.rs",
+    "crates/core/src/fleet.rs",
+    "crates/core/src/fleet_errors.rs",
+    "crates/core/src/abilities.rs",
+    "crates/core/src/joblog.rs",
+    "crates/core/src/rules.rs",
+    "crates/core/src/confirm.rs",
+    "crates/core/src/platform.rs",
+    "crates/core/src/clock.rs",
+    "crates/core/src/error.rs",
+    "crates/core/src/faces.rs",
+    "crates/core/src/parity.rs",
+    "crates/core/src/lock.rs",
+    "crates/core/src/lib.rs",
+    "app/src/views/Settings.tsx",
+    "crates/core/src/github/archive.rs",
+    "crates/core/src/backup.rs",
+    "crates/core/src/waiting.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/mcp.rs",
+    "app/src/views/Waiting.tsx"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(sed -n '/^### core-settings/,/^### github/p' docs/code-map.md | LC_ALL=C awk '/^`/ && length($0) > 400')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(sed -n '/^### core-settings/,/^### github/p' docs/code-map.md | grep -E '^`.*#[0-9]')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no bullets",
+      "cmd": "test -z \"$(sed -n '/^### core-settings/,/^### github/p' docs/code-map.md | grep '^- ')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "old wording gone",
+      "cmd": "test -z \"$(grep -n 'path glob' specs/roadmap-run.json)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "roadmap-run parses",
+      "cmd": "python3 -I -m json.tool specs/roadmap-run.json > /dev/null",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/settings.rs",
+    "crates/core/src/fleet.rs",
+    "crates/core/src/fleet_errors.rs",
+    "crates/core/src/abilities.rs",
+    "crates/core/src/joblog.rs",
+    "crates/core/src/rules.rs",
+    "crates/core/src/confirm.rs",
+    "crates/core/src/platform.rs",
+    "crates/core/src/clock.rs",
+    "crates/core/src/error.rs",
+    "crates/core/src/faces.rs",
+    "crates/core/src/parity.rs",
+    "crates/core/src/lock.rs",
+    "crates/core/src/lib.rs",
+    "app/src/views/Settings.tsx"
+  ]
+}

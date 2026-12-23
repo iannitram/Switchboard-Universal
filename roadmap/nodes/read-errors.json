@@ -1,0 +1,85 @@
+{
+  "id": "read-errors",
+  "issue": 554,
+  "what": "Move the errors read (Fleet errors and open IT tickets) into core as one read model returning the answer plus warnings, used by the Tauri `fleet_errors` command, the CLI and MCP. This is the last of the seven read models. No Tauri command is added (`crates/core/src/faces.rs` and the handler list in `app/src-tauri/src/main.rs` do not change), and the window gains no IT ticket view. Find items by name; line numbers move.",
+  "expectations": [
+    "`crates/core/src/read/errors.rs` (declared in `read/mod.rs`): `pub struct ErrorsAnswer { pub fleet_errors: Vec<FleetErrorRecord>, pub skipped_lines: usize, pub it_tickets: Vec<ItTicket>, pub warnings: Vec<Warning> }` with `to_json` giving exactly `fleet_errors`, `skipped_lines`, `it_tickets`; `pub fn load(data: &Path) -> Result<ErrorsAnswer, CoreError>` doing what `errors_answer` does, without printing. Skipped lines become one warning (`file` = `fleet_errors::path(data)`, `reason` = `<n> line(s) did not read`); unreadable snapshot files become warnings via `read::snapshots`; no snapshot means no tickets, no failure.",
+    "`cli.rs` has no `struct ErrorsAnswer`, `errors_answer`, `fn snapshots` or `fn warn_unreadable`; the CLI, `Core::call` and commands.rs use `switchboard_core::read::errors::load`. The CLI keeps `errors_command`, `errors_text`, `data_or_fail`, the skipped-lines stderr line as today (pinned by `errors_cli.rs`), and `switchboard errors: <reason>; skipped, run switchboard refresh` for each warning not from the errors file.",
+    "MCP: first content item is what `errors --json` prints (`the_satellite_mcp_errors_tool_answers_what_errors_json_prints`); warnings in the second.",
+    "Window: one new function in commands.rs reads through `read::errors::load` and gives rows and warnings, keeping the fallback to the session's list (then no warnings); `FleetErrorRow` is built from `FleetErrorRecord` (`command`, `exit_code`, `stderr`); `fleet_error_rows` keeps its signature (the seven tests in `fleet_errors_disk_tests.rs` call it); its stderr print of skipped lines goes. The `fleet_errors` command returns `{\"errors\": [...rows], \"warnings\": [...]}`.",
+    "`app/src/core.ts` `fleetErrors` reads the answer through one function accepting that object or a bare list (pattern of `answerOf` in `Reports.tsx`); `app/src/App.tsx` shows `WarningLine` directly above `ErrorBanner`, rendering nothing with no warnings.",
+    "`crates/core/tests/read_errors.rs`: a damaged line in `fleet-errors.jsonl` gives the good records, `skipped_lines` 1 and one warning whose `file` ends in `fleet-errors.jsonl`; a corrupt snapshot gives other repos' open IT tickets plus a warning with that path; no snapshot gives no tickets and no error; `to_json` has exactly the three keys.",
+    "New test in `mcp_warnings.rs`: MCP `errors` with a corrupt snapshot names it in a second item, first item equals `errors --json`. New test in `fleet_errors_disk_tests.rs`: a damaged line reaches the warnings of the `fleet_errors` answer. New `app/src/AppWarning.test.tsx`: the line above the banner names the file when there is a warning, no `status` role otherwise.",
+    "These pass unedited: all seven in `errors_cli.rs`; `fleet_errors_store.rs`; the seven existing tests of `fleet_errors_disk_tests.rs`; `ErrorBanner.test.tsx`, `App.wired.test.tsx`, `App.test.tsx`, `App.held.test.tsx`.",
+    "`docs/code-map.md` has a line for `crates/core/src/read/errors.rs` under `### core-fleet-errors` (`` `<path>` · present · <one sentence> ``, under 400 bytes, no `#<number>`); untrue lines of `### core-fleet-errors`, `### it`, `### cli`, `### shell` are corrected; `code_map_structure.rs` passes. Each read-model source file starts with a `//!` header saying what it is for.",
+    "`tools/ci.sh rust`, `tools/ci.sh app`, `tools/ci.sh face` pass, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/errors.rs",
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src-tauri/src/fleet_errors_disk_tests.rs",
+    "app/src/core.ts",
+    "app/src/App.tsx",
+    "crates/core/tests/read_errors.rs",
+    "app/src/AppWarning.test.tsx",
+    "crates/cli/tests/mcp_warnings.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_errors.rs",
+    "app/src/AppWarning.test.tsx",
+    "crates/cli/tests/mcp_warnings.rs",
+    "app/src-tauri/src/fleet_errors_disk_tests.rs",
+    "crates/cli/tests/errors_cli.rs",
+    "crates/core/tests/fleet_errors_store.rs",
+    "app/src/App.wired.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "read_errors",
+      "cmd": "cargo test -p switchboard-core --test read_errors",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_warnings",
+      "cmd": "cargo test -p switchboard-cli --test mcp_warnings",
+      "expect": "fail-before"
+    },
+    {
+      "name": "AppWarning",
+      "cmd": "cd app && npm test -- AppWarning",
+      "expect": "fail-before"
+    },
+    {
+      "name": "errors_cli",
+      "cmd": "cargo test -p switchboard-cli --test errors_cli",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/errors.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/core.ts",
+    "app/src/App.tsx"
+  ]
+}

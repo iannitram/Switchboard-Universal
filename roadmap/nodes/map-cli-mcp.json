@@ -1,0 +1,70 @@
+{
+  "id": "map-cli-mcp",
+  "issue": 530,
+  "what": "Rewrite the `### cli` and `### mcp` sections of docs/code-map.md (find each by its heading; the line numbers have moved) to one line per file of crates/cli/src/: main.rs, cli.rs and cli_frontdoor.rs under `### cli`; mcp.rs, mcp_frontdoor.rs and autopilot.rs under `### mcp`; the command paragraphs, the joint main.rs/cli.rs line and all bullets go. Each file gets one line that starts with its backticked repo-relative path, in the form `path` · status · one sentence (separator: space, U+00B7 MIDDLE DOT, space), at most 400 bytes, with no #<number>, status `present`, naming what the file owns, its Must ids (CLI-1 to CLI-3, MCP-1 to MCP-3) and its commands or tools by name only. For each sentence cut from the map: drop it if the file's header comment or an item's doc comment already says it, else add it to the header comment of the file it describes; drop fix history (CHANGELOG has it). Source files change in comments only, and the headings, `reuses:`, `modules:` and Layout blocks stay; set the first `Updated:` line of docs/code-map.md to the day of the PR (leave it if it is already that day or later). Exit codes, environment variables (`SWITCHBOARD_DATA`, `SWITCHBOARD_CONFIG`, `SWITCHBOARD_PIPELINE`), output shapes and flags count as cut detail; say no more about `trait Writes` or `trait WriteCore` than the file's purpose. In the locked test crates/cli/tests/code_map_structure.rs (the owner ruling permits this one change) replace the test `every_cli_entry_has_a_status` with `every_cli_entry_has_a_valid_status`, and remove a helper only the old test used.",
+  "expectations": [
+    "`grep -c '^`crates/cli/src/' docs/code-map.md` prints 6, one line for each file.",
+    "No such line is over 400 bytes.",
+    "No such line holds an issue number and no command paragraph is left (`grep -n '^`switchboard ' docs/code-map.md` prints nothing).",
+    "Between the `### cli` heading and the `### shell` heading the map holds only the `### mcp` heading, those 6 lines and blank lines.",
+    "`git diff main -- docs/code-map.md` shows no change inside the `reuses:` and `modules:` blocks.",
+    "The PR body lists, for each of the 7 oversize lines, where its detail went (header comment of which file, already there, or dropped as history).",
+    "`git diff main --stat` shows only docs/code-map.md, files under crates/cli/src/ and crates/cli/tests/code_map_structure.rs, and no non-comment line changed in a file under crates/cli/src/.",
+    "crates/cli/tests/code_map_structure.rs has the test `every_cli_entry_has_a_valid_status` and none named `every_cli_entry_has_a_status`; its header and `every_cli_path_in_the_code_map_is_on_disk` are unchanged. An entry line is a line outside a fenced block that starts with a backtick and whose first backticked span starts with `crates/cli/`; split it on ` · `; it passes when a field after the first begins with `present` or `planned` and the next character, if any, is not an ASCII letter, digit or underscore. The test fails if the map has no CLI entry line, and its message lists every failing line with its line number. It passes on the rewritten map.",
+    "The PR body shows two reverted, uncommitted one-line changes to the main.rs line each making the test fail, with output: `· done ·` in place of `· present ·`; and the status field removed with `CLI-1 present.` put at the end of the sentence.",
+    "`tools/ci.sh rust` passes (rustfmt over the edited headers, the structural code map tests, and the CLI and MCP tests); its output is in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/cli_frontdoor.rs",
+    "crates/cli/src/mcp.rs",
+    "crates/cli/src/mcp_frontdoor.rs",
+    "crates/cli/src/autopilot.rs",
+    "crates/cli/tests/code_map_structure.rs"
+  ],
+  "test_files": [
+    "crates/cli/tests/code_map_structure.rs"
+  ],
+  "verify": [
+    {
+      "name": "file lines",
+      "cmd": "test \"$(grep -c '^`crates/cli/src/' docs/code-map.md)\" -eq 6",
+      "expect": "pass"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`crates\\/cli\\/src\\// && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`crates/cli/src/.*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "no command paragraphs",
+      "cmd": "! grep -n '^`switchboard ' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "new status test",
+      "cmd": "grep -q 'fn every_cli_entry_has_a_valid_status' crates/cli/tests/code_map_structure.rs",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/cli_frontdoor.rs",
+    "crates/cli/src/mcp.rs",
+    "crates/cli/src/mcp_frontdoor.rs",
+    "crates/cli/src/autopilot.rs"
+  ]
+}

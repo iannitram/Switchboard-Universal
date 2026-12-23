@@ -1,0 +1,45 @@
+{
+  "id": "shell-scenes",
+  "issue": 492,
+  "what": "Add named fixture states of the face (\"scenes\", each a view plus the core answers it needs), seeded through Tauri's `mockIPC` from `@tauri-apps/api/mocks`, used by vitest and by a Playwright runner that writes one PNG per scene per size against the Vite dev server. There is already one unnamed fixture mode (`VITE_FIXTURE=1` in .env.development.local makes app/vite.config.ts alias @tauri-apps/api/core to app/src/dev-core.ts, which answers from app/src/dev-fixtures.ts via `fixtureAnswer`; `VITE_VIEW=<view>` opens a view, read in app/src/App.tsx): build on it or replace it, but do not keep two fixture systems; its data becomes the `populated` scene. Add a `scenes` script and a pinned `playwright` devDependency. The idea is from storytold/craft-anything at 2e7f276 (MIT OR Apache-2.0; attribute any reused code in the file and PR). No reference-image diff.",
+  "expectations": [
+    "app/src/scenes.ts exports at least `budget-braked`, `sky-with-drift`, `waiting-empty` and `populated` (the current dev fixtures), each `{ view, answers: { <command>: <answer> } }`, plus `seedScene(name)`, which calls `mockIPC` to answer from `answers`; a command a scene does not answer rejects with an error naming the scene and the command.",
+    "A vitest test renders each scene's view under `seedScene` and finds one scene-specific text (for example `budget-braked` shows the brake notice).",
+    "`npm run scenes -- --only budget-braked` (app/scripts/scenes.mjs) starts the Vite dev server in scene mode, opens the scene in Playwright's Chromium at each size (at least 1280x800 and 800x1280) and writes app/scenes-out/budget-braked-1280x800.png and app/scenes-out/budget-braked-800x1280.png; without `--only` it writes every scene. app/scenes-out/ is git-ignored.",
+    "Scene mode is dev-only: `npm run build` output contains no scene data (as for VITE_FIXTURE today).",
+    "reference/design-pass.md in the pipeline is not edited; the PR body shows one scene's PNGs and says how a satellite attaches before and after images, and which machine ran the Playwright step.",
+    "`npm ci && npm run build && npm test` pass in app/; the tails go in the PR's `Tests and lint:`.",
+    "docs/code-map.md gets the entry lines for the new files."
+  ],
+  "files_allowed": [
+    "app/src/scenes.ts",
+    "app/src/scenes.test.tsx",
+    "app/scripts/scenes.mjs",
+    "app/package.json",
+    "app/package-lock.json",
+    "app/src/dev-fixtures.ts",
+    "app/src/dev-core.ts",
+    "app/vite.config.ts",
+    ".gitignore",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "app/src/scenes.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "scene tests",
+      "cmd": "cd app && npm test -- scenes",
+      "expect": "fail-before"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src/scenes.ts",
+    "app/scripts/scenes.mjs"
+  ]
+}

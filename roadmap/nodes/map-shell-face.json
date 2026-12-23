@@ -1,0 +1,95 @@
+{
+  "id": "map-shell-face",
+  "issue": 531,
+  "what": "Give every non-test source file (.rs, .ts, .tsx, .css) under app/src-tauri/src and app/src its own line in docs/code-map.md, each one line that starts with its backticked repo-relative path, in the form `path` · status · one sentence (separator: space, U+00B7 MIDDLE DOT, space), at most 400 bytes, with no #<number>, status `present`, taken from the file's header comment where it has one (read App.tsx, main.tsx, views/Loadout.tsx and views/index.ts). Write only the files that have no line yet (expected 23): all go under `### shell` except app/src/views/Loadout.tsx, which goes under `### it` after the it.rs line; a further unlisted file goes at the end of its view's section (sky/ under `### sky-face`, sky3d/ under `### sky-3d`, Waiting.tsx under `### waiting`, Reports.tsx and WorkTree.tsx under `### reports`, Budget.tsx under `### budget`, Settings.tsx under `### core-settings`, Chat.tsx under `### frontdoor`, or `### shell` if that heading is missing) and the PR body says so. Remove the old `app/src-tauri/` line under `### shell`, adding to the header comment of main.rs, commands.rs or App.tsx only what is truly missing from the source. No code changes, do not edit the app/src/brocrew/ files, leave headings and the `reuses:`, `modules:` and Layout blocks, and set the first `Updated:` line to the day of the PR.",
+  "expectations": [
+    "Every non-test source file under app/src and app/src-tauri/src has a line that starts with its backticked path, and no path has two lines.",
+    "`grep -c '^`app/src-tauri/src/' docs/code-map.md` prints 2 and `grep -c '^`app/src/' docs/code-map.md` prints 59 (if a source file was added or removed, the number follows the tree and the PR body says so).",
+    "No `app/` line is over 400 bytes.",
+    "No `app/` line holds an issue number.",
+    "`grep -n '^`app/src-tauri/`' docs/code-map.md` prints nothing.",
+    "`grep -c '^`app/src/sky/RoadmapView.tsx`' docs/code-map.md` prints 1 (write it under `### sky-face` if it is not there).",
+    "`git diff main -- docs/code-map.md` shows no change inside the `reuses:` and `modules:` blocks.",
+    "`git diff main --stat` shows docs/code-map.md and at most app/src-tauri/src/main.rs, app/src-tauri/src/commands.rs and app/src/App.tsx, with no non-comment line changed in them.",
+    "`tools/ci.sh rust`, `tools/ci.sh app`, `tools/ci.sh face` and `tools/ci.sh lint` pass; the PR body carries all four outputs."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "app/src-tauri/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/App.tsx"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "every file listed",
+      "cmd": "test -z \"$(for f in $(find app/src app/src-tauri/src -type f \\( -name '*.rs' -o -name '*.ts' -o -name '*.tsx' -o -name '*.css' \\) ! -name '*_tests.rs' ! -name '*.test.ts' ! -name '*.test.tsx'); do grep -q \"^\\`$f\\`\" docs/code-map.md || echo \"$f\"; done)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`app\\// && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`app/.*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "old line gone",
+      "cmd": "! grep -n '^`app/src-tauri/`' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "roadmap view line",
+      "cmd": "test \"$(grep -c '^`app/src/sky/RoadmapView.tsx`' docs/code-map.md)\" -eq 1",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src-tauri/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/App.tsx",
+    "app/src/core.ts",
+    "app/src/ErrorBanner.tsx",
+    "app/src/main.tsx",
+    "app/src/dev-core.ts",
+    "app/src/dev-fixtures.ts",
+    "app/src/external-links.ts",
+    "app/src/report-bug.ts",
+    "app/src/theme.css",
+    "app/src/views/Empty.tsx",
+    "app/src/views/index.ts",
+    "app/src/brocrew/AssistantMessage.tsx",
+    "app/src/brocrew/PromptComposer.tsx",
+    "app/src/brocrew/ReportEntry.tsx",
+    "app/src/brocrew/UserMessage.tsx",
+    "app/src/brocrew/WaitingItem.tsx",
+    "app/src/brocrew/composer-notice.ts",
+    "app/src/brocrew/ipc-types.ts",
+    "app/src/brocrew/message-links.ts",
+    "app/src/brocrew/message-paths.ts",
+    "app/src/views/Loadout.tsx"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "id": "state-file",
+  "issue": 537,
+  "what": "Add one module, crates/core/src/state_file.rs, beside lock.rs, that owns how a State file (a JSON file Switchboard owns and rewrites whole under a lock) is read, written whole and changed under its lock, declare `pub mod state_file;` in lib.rs after `pub mod sky;`, and move `LocalItems` (crates/core/src/waiting.rs) and `RunnerItems` (crates/core/src/runner/waiting.rs) onto it. The interface is exactly three public functions, errors are `crate::CoreError`, it uses `lock::write_whole` and `FileLock`, and each store keeps its own type, signatures and locking (same lock file, `LOCAL_LOCK_WAIT` of 10 s and holder text). `load` parses the text as `T` and nothing more: no flag, fourth function or special case for `null`. Add the \"State file\" entry at the end of `## Machines` in GLOSSARY.md (after \"Repo backup\") and the module's code map line right after the `crates/core/src/lock.rs` line (find it by path). Do not move other stores here; find functions by name if line numbers moved.",
+  "expectations": [
+    "crates/core/src/state_file.rs exists with a `//!` header saying what a State file is and stating the rules, lib.rs declares it, and its only public items are: `pub fn load<T: DeserializeOwned + Default>(path: &Path) -> Result<T, CoreError>` (no file: `T::default()`, nothing created; unreadable: `CoreError::Io(\"<path>: <e>\")`; does not parse: `CoreError::Parse(\"<path>: <e>\")`; no lock); `pub fn save<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), CoreError>` (make parent folder, `serde_json::to_string_pretty` plus one `\\n`, `lock::write_whole`; folder failure is Io, serialize failure Parse, both naming the file's path; no lock); `pub fn change<T, R>(path: &Path, wait: Duration, holder: Option<&str>, change: impl FnOnce(&mut T) -> Result<(R, bool), CoreError>) -> Result<R, CoreError> where T: DeserializeOwned + Default + Serialize` (make parent folder; `FileLock::take_for(path, wait, text)` for `Some(text)`, else `FileLock::take(path, wait)`; `load`; run the closure; `save` only if its bool is true; hold the lock until return; an `Err` writes nothing and is returned as is).",
+    "Tests in `#[cfg(test)] mod tests` in the module prove: (a) `load` of a missing file gives the default and creates nothing; (b) unparsable text is `CoreError::Parse` naming the path (one case: `null` read as `Vec<u32>`), and a path that is a folder is `CoreError::Io` naming it; (c) `save` makes the parent folder, writes pretty JSON ending in exactly one `\\n`, leaves no other file, and `load` reads it back; (d) `change` returning `false` leaves existing bytes and creates no file when missing; (e) with `true` it writes and returns `R`; (f) a closure `Err` writes nothing and comes back; (g) with another `FileLock` held, a short wait gives `CoreError::Io`; (h) afterwards `lock::held(path)` is false.",
+    "crates/core/src/waiting.rs and crates/core/src/runner/waiting.rs contain none of `to_string_pretty`, `write_whole`, `FileLock`: `LocalItems::load` and `RunnerItems::load` call `state_file::load(&self.path)`; `LocalItems::change` keeps its signature and calls `state_file::change(&self.path, self.wait, Some(LOCAL_HOLDER), ..)` with the caller's bool as `Ok((changed, changed))`; its private `write` is removed; `add`, `add_new`, `remove` (read before lock) are unchanged; `RunnerItems::change` calls `state_file::change(&self.path, LOCAL_LOCK_WAIT, Some(HOLDER), change)`, the `use crate::lock::FileLock;` import goes, and `answer` still saves the run state inside the closure.",
+    "No file under crates/core/tests or crates/cli/tests changes, and these stay green: crates/core/tests/waiting_local.rs (among them `a_missing_store_loads_empty_and_is_not_created`, `the_file_is_a_pretty_json_array_ending_in_a_newline`, `a_store_that_does_not_parse_is_a_parse_error_naming_the_file`), crates/core/tests/state_files_431.rs `a_waiting_change_waits_for_the_lock_another_writer_holds`, `waiting_items_written_at_once_lose_nothing_and_bring_nothing_back` in waiting.rs, and crates/core/tests/runner_waiting.rs.",
+    "GLOSSARY.md has the entry `**State file**:` / `A JSON file Switchboard owns and rewrites whole under a lock.` / `_Avoid_: data file, database`, and docs/code-map.md has a line under 400 bytes with no #<number>, `` `crates/core/src/state_file.rs` · present · `` followed by one sentence on load (no file gives the default), save (whole write through a temp file, trailing newline) and change (lock, read, change, write only if it changed); the core structural code map test passes.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; their output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/state_file.rs",
+    "crates/core/src/lib.rs",
+    "crates/core/src/waiting.rs",
+    "crates/core/src/runner/waiting.rs",
+    "GLOSSARY.md",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/src/state_file.rs",
+    "crates/core/tests/waiting_local.rs",
+    "crates/core/tests/state_files_431.rs",
+    "crates/core/tests/runner_waiting.rs"
+  ],
+  "verify": [
+    {
+      "name": "module tests",
+      "cmd": "test -f crates/core/src/state_file.rs && cargo test -p switchboard-core --lib state_file",
+      "expect": "fail-before"
+    },
+    {
+      "name": "stores hold no file code",
+      "cmd": "! grep -nE 'to_string_pretty|write_whole|FileLock' crates/core/src/waiting.rs crates/core/src/runner/waiting.rs",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/state_file.rs",
+    "crates/core/src/waiting.rs",
+    "crates/core/src/runner/waiting.rs"
+  ]
+}

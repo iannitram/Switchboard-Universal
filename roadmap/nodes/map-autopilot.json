@@ -1,0 +1,61 @@
+{
+  "id": "map-autopilot",
+  "issue": 527,
+  "what": "Rewrite the `### autopilot` section of docs/code-map.md (find it by its heading; the line numbers have moved) so it holds only one short line for each of the 9 files of crates/core/src/autopilot/; the directory line and all 18 bullets go. Each file gets one line that starts with its backticked repo-relative path, in the form `path` · status · one sentence (separator: space, U+00B7 MIDDLE DOT, space), at most 400 bytes, with no #<number>; all 9 are `present`, and the sentence names what the file owns, its Must ids (AUTO-1 to AUTO-9) and the few public names a caller uses. For each sentence cut from the map: drop it if the file's header comment or an item's doc comment already says it, else add it to the header comment of the file it describes; drop fix history (CHANGELOG has it). Source files change in comments only, and the headings, `reuses:`, `modules:` and Layout blocks stay; set the first `Updated:` line of docs/code-map.md to the day of the PR (leave it if it is already that day or later). `rules::guard_autopilot` and `FleetModels::read_qwen_server_url` are defined outside the directory, so their detail stays a short mention in the autopilot file that uses them (do not edit rules.rs or abilities.rs); the detail about `PM_RETRY_WAIT` goes to the header of passes.rs, and a sentence a header already has is not repeated.",
+  "expectations": [
+    "`grep -c '^`crates/core/src/autopilot/' docs/code-map.md` prints 9 (one line per file; the directory line is gone).",
+    "No such line is over 400 bytes.",
+    "No such line holds an issue number.",
+    "Between the `### autopilot` heading and the `### runner` heading the map holds only those 9 lines and blank lines.",
+    "`git diff main -- docs/code-map.md` shows no change inside the `reuses:` and `modules:` blocks.",
+    "The PR body lists, for the old `run.rs` and `loops.rs` lines and each bullet that held more than names, where its detail went (header comment of which file, already there, or dropped as history).",
+    "`git diff main --stat` shows only docs/code-map.md and files under crates/core/src/autopilot/, and no non-comment line changed in a `.rs` file.",
+    "`tools/ci.sh rust` passes (rustfmt over the edited headers, and the structural code map tests)."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/autopilot/run.rs",
+    "crates/core/src/autopilot/loops.rs",
+    "crates/core/src/autopilot/mod.rs",
+    "crates/core/src/autopilot/classify.rs",
+    "crates/core/src/autopilot/driver.rs",
+    "crates/core/src/autopilot/weekly.rs",
+    "crates/core/src/autopilot/passes.rs",
+    "crates/core/src/autopilot/instructions.rs",
+    "crates/core/src/autopilot/review.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "file lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/autopilot/' docs/code-map.md)\" -eq 9",
+      "expect": "pass"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`crates\\/core\\/src\\/autopilot\\// && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`crates/core/src/autopilot/.*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/autopilot/run.rs",
+    "crates/core/src/autopilot/loops.rs",
+    "crates/core/src/autopilot/mod.rs",
+    "crates/core/src/autopilot/classify.rs",
+    "crates/core/src/autopilot/driver.rs",
+    "crates/core/src/autopilot/weekly.rs",
+    "crates/core/src/autopilot/passes.rs",
+    "crates/core/src/autopilot/instructions.rs",
+    "crates/core/src/autopilot/review.rs"
+  ]
+}

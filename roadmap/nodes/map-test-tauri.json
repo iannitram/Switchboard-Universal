@@ -1,0 +1,50 @@
+{
+  "id": "map-test-tauri",
+  "issue": 517,
+  "what": "Add the Tauri tree's structural test of docs/code-map.md and remove the two tests under app/src-tauri/src that assert literal map lines. Owner ruling (2026-11-26) permits editing the two locked test files for these removals only; the builder writes the new locked file and adds, drops or loosens no rule. Change commands.rs only by three new mod lines, after the loadout_tests lines (find them by name): `#[cfg(test)]`, `#[path = \"code_map_tests.rs\"]`, `mod code_map_tests;`. Do not change docs/code-map.md. R1 read `docs/code-map.md` from disk under `Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../..\")` and replace `\\r\\n` with `\\n`. Reading rules (same in every tree's test): R2 lines starting with three backticks open or close a fenced block, and fence lines and fenced lines are skipped; R3 a span is the text between the 1st and 2nd backtick of a line, the 3rd and 4th, and so on; R4 a tree span starts with the tree prefix; R5 an entry line starts with a backtick and its first span is a tree span; R6 the line status is the first whole word `present` or `planned` on the line (case-sensitive, no ASCII letter, digit or underscore directly before or after).",
+  "expectations": [
+    "The functions `the_code_map_marks_it_present` in app/src-tauri/src/it_tickets_tests.rs and in app/src-tauri/src/loadout_tests.rs (each at end of file) are gone, with their #[test] line and the blank line before; git diff of those two files shows only those deletions.",
+    "`grep -rn \"code-map.md\" app/src-tauri/src` names only code_map_tests.rs.",
+    "app/src-tauri/src/code_map_tests.rs (std only, no `use super::*`) starts with `// Locked tests (R28): the structure of docs/code-map.md for the Tauri tree. Written under the owner ruling of 2026-11-26; a builder edits this file only where an issue names the edit under an owner ruling.`, then a line saying commands.rs takes it in; tree prefix `app/src-tauri/`.",
+    "Test `every_tauri_path_in_the_code_map_is_on_disk`: every tree span names a path that exists under the repo root (a span ending in `/` must be a directory); spans on a line whose line status is `planned` are not checked; fails if there is no tree span; the failure message lists every missing path with its line number.",
+    "Test `every_tauri_entry_has_a_valid_status`: split each entry line on the separator ` · ` (space, U+00B7, space); at least one field after the first begins with `present` or `planned`, not followed by an ASCII letter, digit or underscore; fails if there is no entry line.",
+    "Both tests pass against the map as it is, and the PR body lists R1-R6 and the two tests with line ranges.",
+    "The tests bite: the PR body shows failing output after a one-line working-tree change to docs/code-map.md (an `app/src-tauri/` path not on disk; `· done (` for `· present (` on the shell entry line), and shows test 1 still passes with an added line `` `app/src-tauri/src/not_yet.rs` · planned · x ``. All changes reverted.",
+    "git diff --stat shows no change to docs/code-map.md, crates/ or app/src/.",
+    "`tools/ci.sh app` passes and `cargo fmt --all -- --check` passes; both outputs in the PR body."
+  ],
+  "files_allowed": [
+    "app/src-tauri/src/it_tickets_tests.rs",
+    "app/src-tauri/src/loadout_tests.rs",
+    "app/src-tauri/src/code_map_tests.rs",
+    "app/src-tauri/src/commands.rs"
+  ],
+  "test_files": [
+    "app/src-tauri/src/code_map_tests.rs"
+  ],
+  "verify": [
+    {
+      "name": "tauri structure",
+      "cmd": "cargo test -p switchboard-app code_map 2>&1 | grep -q 'test result: ok. 2 passed'",
+      "expect": "fail-before"
+    },
+    {
+      "name": "only one reader of the map",
+      "cmd": "test \"$(grep -rl 'code-map.md' app/src-tauri/src)\" = app/src-tauri/src/code_map_tests.rs",
+      "expect": "fail-before"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "fmt",
+      "cmd": "cargo fmt --all -- --check",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src-tauri/"
+  ]
+}

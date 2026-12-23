@@ -1,0 +1,87 @@
+{
+  "id": "read-waiting",
+  "issue": 548,
+  "what": "Move the Waiting on you read into core as one read model returning the answer plus warnings, and make the Tauri `waiting` command, the CLI and MCP all call it; today only the CLI mentions an unreadable snapshot file, and only on stderr. This is the first of seven read models, so it also adds the shared warning type and `snapshots` helper in `crates/core/src/read/`, the way an MCP reply carries warnings, and the window's `app/src/WarningLine.tsx`. Find items by name (line numbers move). One assertion of the locked `crates/core/tests/waiting_load.rs` is edited under the owner ruling (2026-11-26), exactly as below.",
+  "expectations": [
+    "`crates/core/src/read/mod.rs` (with `pub mod read;` in `lib.rs`) has `pub struct Warning { pub file: String, pub reason: String }` (Serialize, Deserialize, Clone, Debug, PartialEq, Eq); `impl From<&github::snapshot::Unreadable> for Warning` (`file` = `path` as text, `reason` = `error` whole); `pub fn snapshots(data: &Path) -> Result<(Vec<RepoSnapshot>, Vec<Warning>), CoreError>` over `SnapshotStore::load_each`.",
+    "`crates/core/src/read/waiting.rs` has `pub struct WaitingAnswer { pub items: Vec<Item>, pub warnings: Vec<Warning>, #[serde(skip)] pub nothing_read: bool }` (Serialize, `{\"items\": [...], \"warnings\": [...]}`; `nothing_read` = no snapshot read and no local items) and `pub fn load(data: &Path, now: UnixSeconds) -> Result<WaitingAnswer, CoreError>` doing what `waiting_items` does today without printing or refusing. `waiting::load` and `waiting::load_at` stay.",
+    "CLI: `waiting_items` calls `read::waiting::load` and no longer calls `load_each`, `LocalItems::new`, `waiting::merge` or `waiting::priority_items`. It keeps `data_or_fail`, one stderr line per warning `switchboard waiting: <reason>; skipped, run switchboard refresh` (`terminal_safe`, before any refusal), the `NO_SNAPSHOT` refusal (exit 1) from `nothing_read`, `waiting_text`, and `--json` as the bare list. `snapshots` and `warn_unreadable` stay.",
+    "MCP: `trait ReadCore` (`mcp.rs`) gains provided `fn call_with_warnings(&self, tool: &str, args: &Value) -> Result<(Value, Vec<Warning>), ErrorBody>` defaulting to `call` with none; `read_call` uses it and adds a second text content item `{\"warnings\": [{\"file\": ..., \"reason\": ...}]}` only when there are warnings. `Core` (`main.rs`) overrides it for `waiting`; `McpCore` (`autopilot.rs`) overrides it so its `other => self.reads.call(other, args)` arm passes warnings through. The first content item stays what `waiting --json` prints, truncated to `limit`; `NO_SNAPSHOT` still refuses.",
+    "Window: the `waiting` command returns `WaitingAnswer`, and `commands.rs` contains the call written in full as `switchboard_core::read::waiting::load(`. `Waiting.tsx` reads the answer through one function accepting the object or a bare list (like `answerOf` in `Reports.tsx`), still calls `waiting` once per load, and shows `WarningLine` at the top.",
+    "New `app/src/WarningLine.tsx` (top comment): given `{file, reason}` items it renders no element when empty; else one line with `role=\"status\"`, `Left out: <file>`, several files joined with `, `, each `reason` in its `title`, no dialog.",
+    "In `waiting_load.rs`, test `the_shell_registers_the_waiting_command`, only the text `switchboard_core::waiting::load(` becomes `switchboard_core::read::waiting::load(` in the `contains` argument and in the message (`git diff` shows exactly two changed lines). The PR body quotes the four lines before and after and names the ruling; the reviewer checks line by line.",
+    "`crates/core/tests/read_waiting.rs`: one good and one corrupt snapshot file give the good repo's items plus one warning whose `file` is the corrupt path and whose `reason` contains it; no snapshot and no local items gives `nothing_read` true; a stale priority copy alone gives its item and `nothing_read` true; the answer serializes with exactly `items` and `warnings`.",
+    "New `crates/cli/tests/mcp_warnings.rs`: with a corrupt snapshot file the first content item of MCP `waiting` equals `waiting --json`, the second parses as `{\"warnings\": [...]}` naming the file; with none there is exactly one content item.",
+    "New `app/src/views/WaitingWarning.test.tsx`: the line at the top of the Waiting view names the file when there is a warning, no `status` role when none. `Waiting.test.tsx`, `WaitingConfirm.test.tsx`, `App.wired.test.tsx` pass unedited.",
+    "These pass unedited: `waiting_reports_cli.rs`, `sky_github_cli.rs` (`waiting_lists_a_stale_priority_copy`, `the_views_show_the_good_repo_and_name_the_bad_file`), `cli_edges.rs` (`star_and_waiting_print_no_raw_control_characters`), `mcp_read.rs`, and the nine test files under `crates/cli/tests/` that implement `ReadCore`.",
+    "`docs/code-map.md` has one line each for `crates/core/src/read/mod.rs` and `read/waiting.rs` under `### waiting` and `app/src/WarningLine.tsx` under `### shell`, form `` `<path>` · present · <one sentence> `` under 400 bytes with no `#<number>`; untrue lines of `### waiting`, `### cli`, `### mcp`, `### shell` are corrected; the structural code map tests (`crates/core/tests/code_map_structure.rs`, added by the map revision, and the React tree's) pass. New source files start with a header comment.",
+    "`tools/ci.sh rust`, `tools/ci.sh app` and `tools/ci.sh face` pass, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/mod.rs",
+    "crates/core/src/read/waiting.rs",
+    "crates/core/src/lib.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/mcp.rs",
+    "crates/cli/src/autopilot.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Waiting.tsx",
+    "app/src/WarningLine.tsx",
+    "crates/core/tests/waiting_load.rs",
+    "crates/core/tests/read_waiting.rs",
+    "crates/cli/tests/mcp_warnings.rs",
+    "app/src/views/WaitingWarning.test.tsx",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_waiting.rs",
+    "crates/cli/tests/mcp_warnings.rs",
+    "app/src/views/WaitingWarning.test.tsx",
+    "crates/core/tests/waiting_load.rs",
+    "crates/cli/tests/waiting_reports_cli.rs",
+    "crates/cli/tests/mcp_read.rs",
+    "app/src/views/Waiting.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "read_waiting",
+      "cmd": "cargo test -p switchboard-core --test read_waiting",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_warnings",
+      "cmd": "cargo test -p switchboard-cli --test mcp_warnings",
+      "expect": "fail-before"
+    },
+    {
+      "name": "WaitingWarning",
+      "cmd": "cd app && npm test -- WaitingWarning",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/mod.rs",
+    "crates/core/src/read/waiting.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/mcp.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/WarningLine.tsx"
+  ]
+}

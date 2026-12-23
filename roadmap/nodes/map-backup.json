@@ -1,0 +1,69 @@
+{
+  "id": "map-backup",
+  "issue": 525,
+  "what": "Rewrite the `### backup` section of docs/code-map.md as three entry lines (backup.rs, backup_run.rs, renumber.rs), removing the bullets and moving cut detail into those files' `//!` headers. Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Behaviour detail cut from the map goes into the header comment (`//!` Rust, `//` TypeScript) of the file holding the code unless already said there or on the named item; fix history is dropped (CHANGELOG.md has it). Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. The section ends at the blank line before `### frontdoor`. backup.rs is large (about 3,000 lines): check each cut fact against it before adding it. Keep any comment already there about `Marks`, `Made`, `restore_to_new` and do not say it twice; order added text as the file runs (backup BAK-1, overwrite guard and swap BAK-2, restore BAK-3). Move or split no code.",
+  "expectations": [
+    "crates/core/src/backup.rs, backup_run.rs and renumber.rs each start exactly one line in entry format; the section is the heading and those three lines.",
+    "No entry is over 400 bytes or holds an issue number, and no bullets remain.",
+    "backup.rs header gets: the swap, `settle` and write order; the overwrite guard (`refuse_reason`) and the two refusals before any read; `write_json`, `bundle`, `write_release_list`, `fetch_release_files`, `copy_wiki` and when each fails the backup; `backup_repo`/`backup_all` (one backup of a repo at a time, staging folder, manifest `bundle_hash` and `resolved_repo`); BAK-3 restore detail (`restore_history`, `restore_issues`, `restore_over_live`, `restore_held_over_live`, `restore_to_new`, manifest check before any write, what is not created again, closing and renumbering only what the restore made, `left_out`).",
+    "backup_run.rs header gets BAK-W (`folder`, `repos`, `record`, `failed_row`, `run_one`, `run_all`; a failed repo is a row with outcome `failed`); renumber.rs has its line (`renumber`, `renumber_for`, `Refs`).",
+    "Every function, type or constant an entry line names exists in that file.",
+    "The PR body lists each fact cut with where it is now (\"already there\"/\"added\") or \"dropped as history\".",
+    "git diff --stat shows only docs/code-map.md and the three Rust files, every Rust hunk a `//!` or `///` comment; reuses/modules blocks unchanged; first `Updated:` line has the PR date.",
+    "`tools/ci.sh rust` and `tools/ci.sh face` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/backup.rs",
+    "crates/core/src/backup_run.rs",
+    "crates/core/src/renumber.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "one line for backup.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/backup.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for backup_run.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/backup_run.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for renumber.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/renumber.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(sed -n '/^### backup$/,/^### frontdoor$/p' docs/code-map.md | LC_ALL=C awk '/^`/ && length($0) > 400')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(sed -n '/^### backup$/,/^### frontdoor$/p' docs/code-map.md | grep -E '^`.*#[0-9]')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no bullets",
+      "cmd": "test -z \"$(sed -n '/^### backup$/,/^### frontdoor$/p' docs/code-map.md | grep -E '^ *- ')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/backup.rs",
+    "crates/core/src/backup_run.rs",
+    "crates/core/src/renumber.rs"
+  ]
+}

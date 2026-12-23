@@ -1,0 +1,103 @@
+{
+  "id": "map-runner",
+  "issue": 528,
+  "what": "Rewrite the `### runner`, `### roadmap`, `### unit` and `### workloop` sections of docs/code-map.md (find each by its heading; the line numbers have moved) to one line per file for the 18 files of crates/core/src/{runner,roadmap,unit}/, each one line that starts with its backticked repo-relative path, in the form `path` · status · one sentence (separator: space, U+00B7 MIDDLE DOT, space), at most 400 bytes, with no #<number>, status `present`, naming what the file owns, its node or Must ids and its few public names; each file's line must stay the first line in the map that starts with that backticked path. For each sentence cut from the map: drop it if the file's header comment or an item's doc comment already says it, else add it to the header comment of the file it describes; drop fix history (CHANGELOG has it). Source files change in comments only, and the headings, `reuses:`, `modules:` and Layout blocks stay; set the first `Updated:` line of docs/code-map.md to the day of the PR (leave it if it is already that day or later). Lists of test cases are dropped too. `### workloop` becomes one line starting `` `crates/core/src/workloop/` · planned · `` within 400 bytes whose sentence does not hold the word `present`; its six bullets and \"Talks to\" paragraph leave the map, and whatever docs/work-loop.md does not already say goes in a short \"Proposed modules\" list at the end of its section 6 (do not create the directory). Replace the paragraph that starts `Status today:` with exactly: Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; every other module below is **present**. Each file's line carries its status. Do not edit specs/roadmap-run.json.",
+  "expectations": [
+    "`grep -c '^`crates/core/src/runner/' docs/code-map.md` prints 8, the same count for `roadmap/` prints 4, for `unit/` prints 6 and for `workloop/` prints 1.",
+    "No such line is over 400 bytes.",
+    "No such line holds an issue number.",
+    "Between the `### runner` heading and the `### it` heading the map holds only the `### roadmap`, `### unit` and `### workloop` headings, those 19 lines and blank lines.",
+    "`grep -n 'remain planned' docs/code-map.md` prints nothing, and the status paragraph is, word for word: Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; every other module below is **present**. Each file's line carries its status.",
+    "`git diff main -- docs/code-map.md` shows no change inside the `reuses:` and `modules:` blocks.",
+    "`git diff main --stat` does not show specs/roadmap-run.json.",
+    "The PR body lists, for each of the 13 oversize entry lines (12 file lines and the old workloop line) and the workloop bullets, where its detail went (header comment of which file, docs/work-loop.md, already there, or dropped as history).",
+    "`git diff main --stat` shows only docs/code-map.md, docs/work-loop.md and files among the 18 listed, and no non-comment line changed in a `.rs` file.",
+    "`tools/ci.sh rust` passes (cargo fmt --check over the edited headers and the tests, among them the structural code map tests, `unit_job`, `unit_proof`, `unit_land` and `runner_spec`)."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "docs/work-loop.md",
+    "crates/core/src/runner/mod.rs",
+    "crates/core/src/runner/spec.rs",
+    "crates/core/src/runner/engine.rs",
+    "crates/core/src/runner/state.rs",
+    "crates/core/src/runner/waiting.rs",
+    "crates/core/src/runner/roadmap_run.rs",
+    "crates/core/src/runner/bug_loop.rs",
+    "crates/core/src/runner/score.rs",
+    "crates/core/src/roadmap/mod.rs",
+    "crates/core/src/roadmap/graph.rs",
+    "crates/core/src/roadmap/units.rs",
+    "crates/core/src/roadmap/drift.rs",
+    "crates/core/src/unit/mod.rs",
+    "crates/core/src/unit/frontier.rs",
+    "crates/core/src/unit/claim.rs",
+    "crates/core/src/unit/job.rs",
+    "crates/core/src/unit/land.rs",
+    "crates/core/src/unit/proof.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "runner lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/runner/' docs/code-map.md)\" -eq 8",
+      "expect": "pass"
+    },
+    {
+      "name": "roadmap lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/roadmap/' docs/code-map.md)\" -eq 4",
+      "expect": "pass"
+    },
+    {
+      "name": "unit lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/unit/' docs/code-map.md)\" -eq 6",
+      "expect": "pass"
+    },
+    {
+      "name": "workloop line",
+      "cmd": "test \"$(grep -c '^`crates/core/src/workloop/' docs/code-map.md)\" -eq 1",
+      "expect": "pass"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`crates\\/core\\/src\\/(runner|roadmap|unit|workloop)\\// && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`crates/core/src/(runner|roadmap|unit|workloop)/.*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "no remain planned",
+      "cmd": "! grep -n 'remain planned' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/runner/mod.rs",
+    "crates/core/src/runner/spec.rs",
+    "crates/core/src/runner/engine.rs",
+    "crates/core/src/runner/state.rs",
+    "crates/core/src/runner/waiting.rs",
+    "crates/core/src/runner/roadmap_run.rs",
+    "crates/core/src/runner/bug_loop.rs",
+    "crates/core/src/runner/score.rs",
+    "crates/core/src/roadmap/mod.rs",
+    "crates/core/src/roadmap/graph.rs",
+    "crates/core/src/roadmap/units.rs",
+    "crates/core/src/roadmap/drift.rs",
+    "crates/core/src/unit/mod.rs",
+    "crates/core/src/unit/frontier.rs",
+    "crates/core/src/unit/claim.rs",
+    "crates/core/src/unit/job.rs",
+    "crates/core/src/unit/land.rs",
+    "crates/core/src/unit/proof.rs",
+    "crates/core/src/workloop/"
+  ]
+}

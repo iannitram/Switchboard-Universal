@@ -1,0 +1,57 @@
+{
+  "id": "map-budget",
+  "issue": 524,
+  "what": "Rewrite the `### budget` section of docs/code-map.md as two entry lines (budget.rs and Budget.tsx), removing the ten bullets, and add two header lines to budget.rs. Entry format (owner ruling 2026-11-26): one line per source file starting with the backticked repo-relative path, `` `path` · status · one sentence `` (status `present` or `planned`), saying what the file owns, its Must ids and the few public names a caller uses; at most 400 bytes (UTF-8, `·` is 2 bytes); no `#` followed by digits; one path per line; no bullets; no \"Tested by\" tails. Comments and docs only. Never change the `reuses:` or `modules:` blocks or an existing `###` heading; set the first `Updated:` line to the PR day. Find sections by their `###` heading because earlier map issues move the line numbers. The block runs from the `### budget` heading to the blank line before `### backup`. The bullets' detail is already in budget.rs; the stale claim about `lock::temp_path` is dropped. There is no PoolEditor.tsx: `PoolEditor` and `BudgetPanel` are in Budget.tsx.",
+  "expectations": [
+    "The section is exactly the heading `### budget`, then: `crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`). then: `app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`). with the blank line before `### backup` kept; nothing else in the map changes except the `Updated:` date.",
+    "`grep -c` for a line starting `` `crates/core/src/budget.rs` `` and `` `app/src/views/Budget.tsx` `` each print 1; no bullets, no entry over 400 bytes, no issue number in the section.",
+    "At the end of budget.rs's `//!` header add: `//! The faces that call this module are the `budget_rows`, `budget_refresh` and `pool_edit` rows` / `//! of `faces::REGISTRY` (crates/core/src/faces.rs).` No other change in budget.rs and none in Budget.tsx.",
+    "`tools/ci.sh rust` and `tools/ci.sh face` pass; output in the PR body."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/budget.rs"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "one line for budget.rs",
+      "cmd": "test \"$(grep -c '^`crates/core/src/budget.rs`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "one line for Budget.tsx",
+      "cmd": "test \"$(grep -c '^`app/src/views/Budget.tsx`' docs/code-map.md)\" = 1",
+      "expect": "pass"
+    },
+    {
+      "name": "no long entries",
+      "cmd": "test -z \"$(sed -n '/^### budget$/,/^### backup$/p' docs/code-map.md | LC_ALL=C awk '/^`/ && length($0) > 400')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "test -z \"$(sed -n '/^### budget$/,/^### backup$/p' docs/code-map.md | grep -E '^`.*#[0-9]')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no bullets",
+      "cmd": "test -z \"$(sed -n '/^### budget$/,/^### backup$/p' docs/code-map.md | grep '^- ')\"",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/budget.rs",
+    "app/src/views/Budget.tsx"
+  ]
+}

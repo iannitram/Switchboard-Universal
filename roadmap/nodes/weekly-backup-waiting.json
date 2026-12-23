@@ -1,0 +1,45 @@
+{
+  "id": "weekly-backup-waiting",
+  "what": "BAK-2, AUTO-5. The weekly backup calls `backup::backup_all` directly (the `backup:` closure in app/src-tauri/src/main.rs `autopilot_after_poll`, and `real_backup` in crates/cli/src/autopilot.rs), so it never reaches `backup_run::record`: a refused weekly backup raises no Waiting on you item and a good one never clears an old one. In crates/core/src/backup_run.rs add `pub fn record_outcomes(data_dir, backups, outcomes: Vec<RepoBackup>, now) -> Vec<RepoBackup>`, which calls `record` for every `Ok` outcome and passes the list back (a repo whose `record` fails gets that error as its `Err`), and `pub fn backup_all_recorded(settings, data_dir, repos, now) -> Result<Vec<RepoBackup>, CoreError>`, which is `backup::backup_all` then `record_outcomes`. Call `backup_all_recorded` from both places; `real_backup` takes the data folder from `cli::data_dir()` and fails with `CoreError::MissingPath` when there is none. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "`record_outcomes` with a `Refused` outcome puts the `Source::RefusedBackup { repo }` item in `<data>/waiting/local.json`.",
+    "`record_outcomes` with a `Written` outcome removes that repo's refused item.",
+    "An `Err` outcome is passed back unchanged and touches no item; the other repos are still recorded.",
+    "Neither main.rs nor crates/cli/src/autopilot.rs calls `backup::backup_all` any more; both call `backup_run::backup_all_recorded`.",
+    "`backup_run.rs`, `auto_weekly_run.rs` and `crates/cli/tests/autopilot_cli.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/backup_run.rs",
+    "app/src-tauri/src/main.rs",
+    "crates/cli/src/autopilot.rs",
+    "crates/core/tests/backup_run_weekly.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/backup_run_weekly.rs",
+    "crates/core/tests/backup_run.rs",
+    "crates/cli/tests/autopilot_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "backup_run_weekly",
+      "cmd": "cargo test -p switchboard-core --test backup_run_weekly",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/backup_run.rs",
+    "app/src-tauri/src/main.rs",
+    "crates/cli/src/autopilot.rs"
+  ]
+}

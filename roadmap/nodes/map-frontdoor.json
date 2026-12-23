@@ -1,0 +1,81 @@
+{
+  "id": "map-frontdoor",
+  "issue": 526,
+  "what": "Rewrite the `### frontdoor` section of docs/code-map.md (find it by its heading; the line numbers have moved) so it holds only one short line for each of the 12 Rust files of crates/core/src/frontdoor/ and then app/src/views/Chat.tsx; the directory line and all 37 bullets go. Each file gets one line that starts with its backticked repo-relative path, in the form `path` · status · one sentence (separator: space, U+00B7 MIDDLE DOT, space), at most 400 bytes, with no #<number>; all 13 are `present`, and the sentence names what the file owns, its Must ids (FD-1 to FD-13) and the few public names a caller uses. The `router.rs` sentence ends with the words ``the FD-4 learned pick (`sample_size`, `learned_pick`) is planned: only tests call it``, and the `//!` header of router.rs says the same unless it already does; do not wire the pick and do not edit SPEC.md. For each sentence cut from the map: drop it if the file's header comment or an item's doc comment already says it, else add it to the header comment of the file it describes; drop fix history (CHANGELOG has it). Source files change in comments only, and the headings, `reuses:`, `modules:` and Layout blocks stay; set the first `Updated:` line of docs/code-map.md to the day of the PR (leave it if it is already that day or later). The header comment of Chat.tsx is the comment block under its imports; names defined outside these 13 files stay a short mention in the file that uses them, and lines for the app/src/brocrew/ files are not written here.",
+  "expectations": [
+    "`grep -c '^`crates/core/src/frontdoor/' docs/code-map.md` prints 12 (the directory line is gone) and `grep -c '^`app/src/views/Chat.tsx`' docs/code-map.md` prints 1.",
+    "No such line is over 400 bytes.",
+    "No such line holds an issue number.",
+    "Between the `### frontdoor` heading and the `### autopilot` heading the map holds only those 13 lines and blank lines.",
+    "The `router.rs` line has the status `present`, its sentence says the FD-4 learned pick is planned and only tests call it, and the `//!` header of router.rs says the same. No other line of the section calls the learned pick present.",
+    "`git diff main -- docs/code-map.md` shows no change inside the `reuses:` and `modules:` blocks.",
+    "The PR body lists, for each of the 8 map lines that were over 400 bytes, where its detail went (header comment of which file, already there, or dropped as history).",
+    "`git diff main --stat` shows only docs/code-map.md and files among the 13 listed, and no non-comment line changed in a source file.",
+    "`tools/ci.sh rust` passes (rustfmt over the edited headers, and the structural code map tests).",
+    "`tools/ci.sh face` passes (Chat.tsx still builds and its tests pass)."
+  ],
+  "files_allowed": [
+    "docs/code-map.md",
+    "crates/core/src/frontdoor/mod.rs",
+    "crates/core/src/frontdoor/router.rs",
+    "crates/core/src/frontdoor/labeller.rs",
+    "crates/core/src/frontdoor/adapters.rs",
+    "crates/core/src/frontdoor/packet.rs",
+    "crates/core/src/frontdoor/sticky.rs",
+    "crates/core/src/frontdoor/thread.rs",
+    "crates/core/src/frontdoor/rating_log.rs",
+    "crates/core/src/frontdoor/implicit_log.rs",
+    "crates/core/src/frontdoor/chat.rs",
+    "crates/core/src/frontdoor/answer.rs",
+    "crates/core/src/frontdoor/ask.rs",
+    "app/src/views/Chat.tsx"
+  ],
+  "test_files": [],
+  "verify": [
+    {
+      "name": "rust file lines",
+      "cmd": "test \"$(grep -c '^`crates/core/src/frontdoor/' docs/code-map.md)\" -eq 12",
+      "expect": "pass"
+    },
+    {
+      "name": "chat line",
+      "cmd": "test \"$(grep -c '^`app/src/views/Chat.tsx`' docs/code-map.md)\" -eq 1",
+      "expect": "pass"
+    },
+    {
+      "name": "size",
+      "cmd": "test -z \"$(LC_ALL=C awk '/^`(crates\\/core\\/src\\/frontdoor\\/|app\\/src\\/views\\/Chat\\.tsx)/ && length($0) > 400' docs/code-map.md)\"",
+      "expect": "pass"
+    },
+    {
+      "name": "no issue numbers",
+      "cmd": "! grep -nE '^`(crates/core/src/frontdoor/|app/src/views/Chat\\.tsx).*#[0-9]' docs/code-map.md",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/mod.rs",
+    "crates/core/src/frontdoor/router.rs",
+    "crates/core/src/frontdoor/labeller.rs",
+    "crates/core/src/frontdoor/adapters.rs",
+    "crates/core/src/frontdoor/packet.rs",
+    "crates/core/src/frontdoor/sticky.rs",
+    "crates/core/src/frontdoor/thread.rs",
+    "crates/core/src/frontdoor/rating_log.rs",
+    "crates/core/src/frontdoor/implicit_log.rs",
+    "crates/core/src/frontdoor/chat.rs",
+    "crates/core/src/frontdoor/answer.rs",
+    "crates/core/src/frontdoor/ask.rs",
+    "app/src/views/Chat.tsx"
+  ]
+}

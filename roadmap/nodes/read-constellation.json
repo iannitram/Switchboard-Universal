@@ -1,0 +1,54 @@
+{
+  "id": "read-constellation",
+  "issue": 550,
+  "what": "Move the Constellation read into core as a read model returning the answer plus warnings. Only MCP asks for one Constellation (`Core::call` in `crates/cli/src/main.rs` calls `cli::constellation_answer`); there is no CLI or Tauri command and none is added, and nothing under `app/` changes. It builds on `read::sky::load`, so a ledger that does not read is a warning here too. Find items by name; line numbers move.",
+  "expectations": [
+    "`crates/core/src/read/constellation.rs` (declared in `read/mod.rs`) has `pub struct ConstellationAnswer { pub constellation: Option<Constellation>, pub no_snapshot: bool, pub warnings: Vec<Warning> }` and `pub fn load(data: &Path, ledger: Option<&[PathBuf]>, now: UnixSeconds, repo: &str) -> Result<ConstellationAnswer, CoreError>`. It calls `read::sky::load`, passes its warnings through, returns `None`/`no_snapshot: true` when `model` is `None`, else resolves `repo` with `switchboard_core::guarded::resolve_repo` over the model's repo names (`Ok(None)` gives `None`/`no_snapshot: false`; a two-owner bare name is that function's `CoreError::Refused` returned as the error). No new `CoreError` variant.",
+    "`cli.rs` has no `constellation_answer` (`grep -n constellation_answer crates/cli/src/cli.rs crates/cli/src/main.rs` prints nothing). `Core::call` finds the ledger files as the sky command does and calls `read::constellation::load`, keeping `constellation: repo is required`, the `NO_SNAPSHOT` refusal, `switchboard: no such repo: <repo>` with Error code `NotFound`, and the two-owners refusal rendered as `Core::call` renders it after the guarded-CLI move.",
+    "MCP reply: first content item is the serialized `Constellation` as today; warnings ride in the second content item.",
+    "`crates/core/tests/read_constellation.rs` has four tests: bare name and `owner/name` both find the Constellation; unknown repo gives `constellation` `None` with `no_snapshot` false; no snapshot gives `no_snapshot` true; a corrupt snapshot of another repo gives the Constellation plus a warning whose `file` is that path.",
+    "These pass unedited: `sky_github_cli.rs` (`star_and_the_mcp_constellation_agree_on_the_job_in_flight`, `the_job_in_flight_is_found_through_pipeline_repo_in_the_settings`), all of `mcp_read.rs`, and `unknown_tool_repo_and_star_are_errors` in `crates/cli/src/main.rs`.",
+    "`docs/code-map.md` has one new line under `### sky-model` starting `` `crates/core/src/read/constellation.rs` · present · ``, under 400 bytes with no `#<number>`; `code_map_structure.rs` passes. Each read-model source file starts with a `//!` header saying what it is for.",
+    "`tools/ci.sh rust` exits 0, output in the PR body. No file under `app/` is touched, and `crates/core/src/error.rs` is not touched."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/constellation.rs",
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "crates/core/tests/read_constellation.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_constellation.rs",
+    "crates/cli/tests/sky_github_cli.rs",
+    "crates/cli/tests/mcp_read.rs"
+  ],
+  "verify": [
+    {
+      "name": "read_constellation",
+      "cmd": "cargo test -p switchboard-core --test read_constellation",
+      "expect": "fail-before"
+    },
+    {
+      "name": "mcp_read",
+      "cmd": "cargo test -p switchboard-cli --test mcp_read",
+      "expect": "pass"
+    },
+    {
+      "name": "sky_github_cli",
+      "cmd": "cargo test -p switchboard-cli --test sky_github_cli",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/constellation.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs"
+  ]
+}

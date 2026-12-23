@@ -1,0 +1,79 @@
+{
+  "id": "read-budget",
+  "issue": 553,
+  "what": "Put the Budget read behind the same core read-model interface as the others, returning the answer plus warnings, used by the Tauri `budget_rows` and `budget_refresh` commands, the CLI and MCP. Nothing is left out today, so the warning list is empty; a Claude session log that cannot be read stays an error (locked `budget_claude.rs`, `a_log_that_cannot_be_read_is_an_io_error`). The MCP write tool `budget_refresh` (`WriteCore::budget_refresh` in `mcp.rs`), `budget_save_edit` and the `budget-rows` event do not change. Find items by name; line numbers move.",
+  "expectations": [
+    "`crates/core/src/read/budget.rs` (declared in `read/mod.rs`): `pub struct BudgetAnswer { #[serde(flatten)] pub snapshot: BudgetSnapshot, pub warnings: Vec<Warning> }` (Serialize; `{\"rows\": [...], \"claude\": ..., \"warnings\": []}`); `pub fn load(fleet: &FleetBridge, clock: &dyn Clock) -> Result<BudgetAnswer, CoreError>` over `budget::read_with_claude`; `pub fn refresh(...)` likewise over `budget::refresh_with_claude`.",
+    "`cli.rs` and `commands.rs` no longer call `budget::read_with_claude` or `refresh_with_claude`; they call `switchboard_core::read::budget::load` and `refresh`. CLI `budget_rows` and `budget_refreshed_rows` return `BudgetAnswer`; it keeps `pipeline_or_fail`, `budget_text` and `--json` printing only the `snapshot` (no `warnings` key); warnings go to stderr as `switchboard budget: <file>: <reason>`.",
+    "MCP `Core::call` uses the read model through the cli.rs function; first content item is the `snapshot`, warnings (if any) in the second.",
+    "Window: both commands keep their names, `FaceError::new(..)` texts and `record_fleet_error` on failure and return `BudgetAnswer`. Keep `pub fn budget_rows(` after `pub fn chat_rate(` in commands.rs (`fd_rating_log.rs`); `app/src-tauri/src/main.rs` is not edited.",
+    "`app/src/views/Budget.tsx`: `BudgetData` gains optional `warnings`, `unwrapBudget` returns `warnings` (missing or a bare list means none), the view shows `WarningLine` at the top; a `budget-rows` event keeps the last `budget_rows` warnings.",
+    "`crates/core/tests/read_budget.rs`: the answer serializes with exactly `rows`, `claude`, `warnings`, warnings empty; an unreadable session log is still an error from `load`.",
+    "New `app/src/views/BudgetWarning.test.tsx`: the line names the file when the answer has a warning, no `status` role when `warnings` is empty or missing.",
+    "These pass unedited: `budget_cli.rs`; `budget_refresh_` tests in `headless_cli.rs`; `cli_edges.rs` (`budget_and_reports_read_pipeline_repo_from_settings`); `mcp_read.rs`; `budget_claude.rs`; `fd_rating_log.rs`; `reports_load.rs`; `Budget.test.tsx`; `BudgetClaude.test.tsx`.",
+    "`docs/code-map.md` has a line for `crates/core/src/read/budget.rs` under `### budget` (`` `<path>` · present · <one sentence> ``, under 400 bytes, no `#<number>`); untrue lines of `### budget`, `### cli`, `### shell` are corrected; `code_map_structure.rs` passes. Each read-model source file starts with a `//!` header saying what it is for.",
+    "`tools/ci.sh rust`, `tools/ci.sh app`, `tools/ci.sh face` pass, output in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/budget.rs",
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Budget.tsx",
+    "crates/core/tests/read_budget.rs",
+    "app/src/views/BudgetWarning.test.tsx",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_budget.rs",
+    "app/src/views/BudgetWarning.test.tsx",
+    "crates/cli/tests/budget_cli.rs",
+    "crates/core/tests/budget_claude.rs",
+    "app/src/views/Budget.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "read_budget",
+      "cmd": "cargo test -p switchboard-core --test read_budget",
+      "expect": "fail-before"
+    },
+    {
+      "name": "BudgetWarning",
+      "cmd": "cd app && npm test -- BudgetWarning",
+      "expect": "fail-before"
+    },
+    {
+      "name": "budget_cli",
+      "cmd": "cargo test -p switchboard-cli --test budget_cli",
+      "expect": "pass"
+    },
+    {
+      "name": "budget_claude",
+      "cmd": "cargo test -p switchboard-core --test budget_claude",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/budget.rs",
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/main.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Budget.tsx"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "id": "state-file-autopilot",
+  "issue": 544,
+  "what": "Move `AutopilotState` (<data>/autopilot.json, in crates/core/src/autopilot/passes.rs) onto `crate::state_file`; its `load` and `save` take no lock today and take none after. Find them by name (line numbers have moved) and reword the doc comment on `save` to name `state_file::save` instead of `lock::write_whole`. Edit docs/code-map.md only if the passes.rs line names `lock::write_whole` (then name `state_file`, under 400 bytes, no #<number>); do not edit files under crates/core/tests or crates/cli/tests.",
+  "expectations": [
+    "`AutopilotState::load(data_dir)` keeps its signature; its body is `crate::state_file::load(&data_dir.join(STATE_FILE))`.",
+    "`AutopilotState::save(&self, data_dir)` keeps its signature; its body is `crate::state_file::save(&data_dir.join(STATE_FILE), self)`.",
+    "`STATE_FILE`, the struct with its `#[serde(default)]`, every caller, and the other `serde_json::to_string_pretty` in passes.rs are untouched.",
+    "Unchanged: no lock; a missing file is `AutopilotState::default()`; unparsable is `CoreError::Parse` naming the file; `save` makes the data folder and writes whole.",
+    "Intended changes: autopilot.json ends in one newline; a folder that cannot be made gives `CoreError::Io` starting with the file's path; a serialize failure is `CoreError::Parse(\"<path>: <e>\")`.",
+    "A new `#[cfg(test)] mod tests` in passes.rs (fresh folder under `std::env::temp_dir()` named with `crate::lock::run_tag()`): `load` is the default; save `AutopilotState { reviews_started: vec![\"owner/demo#1\".into()], ..Default::default() }`; the file ends in `}\\n`; `load` gives it back; the folder holds only autopilot.json.",
+    "If the passes.rs code map line named `lock::write_whole` it now names `state_file`; otherwise it is left alone.",
+    "No file under crates/core/tests or crates/cli/tests changes, and these stay green: state_files_431.rs `autopilot_state_is_never_read_half_written`, auto_after_poll_review.rs (`the_state_file_round_trips_and_a_missing_one_is_the_default`), auto_roadmap_pass.rs, auto_weekly_run.rs, auto_headless_run.rs.",
+    "`tools/ci.sh rust` and `tools/ci.sh lint` pass; their output is in the PR body."
+  ],
+  "files_allowed": [
+    "crates/core/src/autopilot/passes.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/src/autopilot/passes.rs",
+    "crates/core/tests/state_files_431.rs",
+    "crates/core/tests/auto_after_poll_review.rs",
+    "crates/core/tests/auto_roadmap_pass.rs",
+    "crates/core/tests/auto_weekly_run.rs",
+    "crates/core/tests/auto_headless_run.rs"
+  ],
+  "verify": [
+    {
+      "name": "new state test",
+      "cmd": "grep -q '#\\[cfg(test)\\]' crates/core/src/autopilot/passes.rs && cargo test -p switchboard-core --lib autopilot::passes",
+      "expect": "fail-before"
+    },
+    {
+      "name": "autopilot tests",
+      "cmd": "cargo test -p switchboard-core --test state_files_431 --test auto_after_poll_review --test auto_roadmap_pass --test auto_weekly_run --test auto_headless_run",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/autopilot/passes.rs"
+  ]
+}

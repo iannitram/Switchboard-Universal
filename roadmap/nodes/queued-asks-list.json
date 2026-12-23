@@ -1,0 +1,42 @@
+{
+  "id": "queued-asks-list",
+  "what": "FD-3: a queued ask waits for me to send it, but `frontdoor::answer::queued_asks` has no caller, so no face lists the held asks. Add the CLI command `switchboard queued`: a `queued` arm in the command match of crates/cli/src/cli.rs (also in the list that takes `no_more_words`) that calls `queued_asks` on the data folder and prints one line per ask, `<handoff id> | <kind, or -> | <text>` through `terminal_safe`, or `No asks are held.`; with `--json` a list of `{\"handoff_id\", \"kind\", \"text\"}`. Add `queued | ` to `USAGE` after the `rate ...` entry and a row `queued` to `REGISTRY` in crates/core/src/faces.rs (`READ`, no tauri, cli `queued`, no mcp, `ALL_ROLES`). It only lists; nothing is sent. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "With a thread whose last turn is a queued user turn, `switchboard queued` prints its id, kind and text; `--json` gives the same as a list of one object.",
+    "A thread whose queued ask has since been answered is not listed; with none held the output is `No asks are held.` and exit 0.",
+    "`switchboard queued extra` is a usage error.",
+    "`faces_registry.rs`, `face_parity.rs`, `fd_queued_ask.rs` and the other CLI tests pass unedited; `tools/ci.sh lint` passes (the MCP tool list is unchanged)."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "crates/cli/tests/queued_cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/queued_cli.rs",
+    "crates/core/tests/faces_registry.rs",
+    "crates/core/tests/fd_queued_ask.rs"
+  ],
+  "verify": [
+    {
+      "name": "queued_cli",
+      "cmd": "cargo test -p switchboard-cli --test queued_cli",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs"
+  ]
+}

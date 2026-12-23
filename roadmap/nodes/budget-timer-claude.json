@@ -1,0 +1,42 @@
+{
+  "id": "budget-timer-claude",
+  "what": "BUD-4. The 30-minute refresh thread in app/src-tauri/src/main.rs emits the bare rows of `RefreshTimer::tick` as the `budget-rows` event, and `unwrapBudget` in app/src/views/Budget.tsx turns a bare list into `claude: null`, so an open Budget view loses Claude's reading and estimate at each push. Add `pub fn with_claude(rows: Vec<PoolRow>, now: UnixSeconds, projects_dirs: &[PathBuf]) -> Result<BudgetSnapshot, CoreError>` to crates/core/src/budget.rs, using `claude_for_rows`; make `refresh_with_claude` and `read_with_claude` use it. In main.rs, after `Some(Ok(rows))`, call it with `SystemClock.now()` and `budget::claude_projects_dirs_env()` and emit the `BudgetSnapshot`; if it errors, record it as the other errors in that loop are recorded and emit `BudgetSnapshot { rows, claude: None }`. `RefreshTimer::tick` and the face stay as they are. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
+  "expectations": [
+    "`with_claude` over rows with a `claude` pool and a fixture session-log folder returns those rows and `claude: Some(..)` with the reading percentage and the estimate counted since the reading.",
+    "`with_claude` over rows with no `claude` pool returns `claude: None`.",
+    "The timer thread in main.rs emits a `BudgetSnapshot` (object with `rows` and `claude`) on `budget-rows`, never a bare list.",
+    "`budget_refresh.rs`, `budget_claude.rs`, `Budget.test.tsx` and `BudgetClaude.test.tsx` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/budget.rs",
+    "app/src-tauri/src/main.rs",
+    "crates/core/tests/budget_push.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/budget_push.rs",
+    "crates/core/tests/budget_refresh.rs",
+    "crates/core/tests/budget_claude.rs"
+  ],
+  "verify": [
+    {
+      "name": "budget_push",
+      "cmd": "cargo test -p switchboard-core --test budget_push",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/budget.rs",
+    "app/src-tauri/src/main.rs"
+  ]
+}
