@@ -24,6 +24,8 @@ modules:
 - roadmap-run-live: crates/core/src/runner/roadmap_run.rs (present)
 - bug-loop-live: crates/core/src/runner/bug_loop.rs (present)
 - run-scoring: crates/core/src/runner/score.rs (present)
+- shell-scenes: app/src/scenes.ts (present)
+- shell-scenes: app/scripts/scenes.mjs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof (#405). Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -382,3 +384,5 @@ Talks to: the router (`frontdoor::router`, a pool and model per turn), `fleet::F
 
 ### shell
 `app/src-tauri/`, `app/src/App.tsx`, `app/src/core.ts`, `app/src/ErrorBanner.tsx` · SHELL-1, SHELL-2, SHELL-3 · present (empty window, wired to the core: `views`, `settings_missing`, `fleet_errors` (newest first, read from the errors kept in the app data folder, #375: `keep_errors_in`, `fleet_error_rows`); the error banner present); the AppImage present: `tools/build-appimage.sh` builds it inside the craft-build container). `tools/check-notices.py` (present) lists every file under `app/src/brocrew/` and fails on one without its Apache-2.0 notice. `app/src/brocrew/` holds BroCrew's lifted chat helpers (present): `composer-notice.ts`, `message-links.ts`, `message-paths.ts` and `ipc-types.ts`, all listed in `NOTICE`.
+
+`app/src/scenes.ts`, `app/scripts/scenes.mjs` · shell-scenes (#492) · present. Named states of the face (`budget-braked`, `sky-with-drift`, `waiting-empty`, `populated`), each a view and the core answers it needs; `seedScene(name)` answers through Tauri's `mockIPC`, and a command the scene does not answer rejects. Dev only: `VITE_FIXTURE=1` makes `vite.config.ts` seed the dev server's page (`?scene=<name>`, else `VITE_SCENE`, else `populated`), in a plain browser only; the `populated` answers are in `app/src/dev-fixtures.ts`. `npm run scenes [-- --only <name>]` writes `app/scenes-out/<name>-<width>x<height>.png` at 1280x800 and 800x1280 with Playwright's Chromium. Tests: `app/src/scenes.test.tsx`.
