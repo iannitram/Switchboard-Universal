@@ -5,18 +5,22 @@
 //! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
 //! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
 //! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
-//! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
-//! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
-//! handoff or IT ticket items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
+//! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot
+//! holds are kept in `<data>/waiting/local.json` (`LocalItems`), and every change to it is one
+//! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, with
+//! its prompt kept in `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). No
+//! face builds CalDAV items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
 //! `since` is the read that first showed it: `record_seen` keeps those times in
 //! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::clock::{Clock, SystemClock, UnixSeconds};
 use crate::github::snapshot::{age_minutes, SnapshotStore};
 use crate::github::RepoSnapshot;
+use crate::it::IT_LABEL;
 use crate::lock::FileLock;
 use crate::rules::GuardedAction;
 use crate::runner::waiting::{RunnerItems, WaitingItem};
@@ -95,7 +99,8 @@ fn has_label(labels: &[String], label: &str) -> bool {
 
 /// WAIT-1: the items GitHub's snapshot gives (needing-me labels, review FAILs without a fix,
 /// ladders at Fable), for every repo. A FAIL counts only while it names the PR's head: a
-/// commit after it answered it (#342).
+/// commit after it answered it (#342). An issue that needs me and is an IT ticket (`IT_LABEL`)
+/// is the ticket's item only.
 pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
     let mut items = Vec::new();
     for snap in snaps.iter().filter(|s| !s.archived) {
@@ -105,7 +110,7 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
             .iter()
             .filter(|i| i.state == "open" && has_label(&i.labels, NEEDS_ME_LABEL))
         {
-            items.push(Item {
+            let mut item = Item {
                 what: format!("{repo}#{}: {}", issue.number, issue.title),
                 why: format!("Labelled {NEEDS_ME_LABEL}."),
                 source: Source::NeedsMe {
@@ -115,7 +120,15 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
                 link: format!("https://github.com/{repo}/issues/{}", issue.number),
                 action: "Open issue".to_string(),
                 since: snap.read_at,
-            });
+            };
+            if has_label(&issue.labels, IT_LABEL) {
+                item.why = format!("An IT ticket labelled {NEEDS_ME_LABEL}.");
+                item.source = Source::ItTicket {
+                    number: issue.number,
+                };
+                item.action = "Open ticket".to_string();
+            }
+            items.push(item);
         }
         for pr in snap.pulls.iter().filter(|p| p.state == "open") {
             let what = format!("{repo}#{}: {}", pr.number, pr.title);
@@ -181,6 +194,81 @@ pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
         action: "Open in Claude".to_string(),
         since: at,
     }
+}
+
+/// The handoff id of the handoff whose prompt is `prompt`: `ask-` and the prompt's 64-bit
+/// FNV-1a hash as 16 hex digits, so the same ask is the same handoff.
+pub fn handoff_key(prompt: &str) -> String {
+    let hash = prompt
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    format!("ask-{hash:016x}")
+}
+
+/// What the lock on `handoffs.json` says holds it.
+const HANDOFF_HOLDER: &str = "a change to the Claude handoffs";
+
+/// The prompts of the handoffs not yet opened, by handoff id.
+fn handoffs_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("waiting").join("handoffs.json")
+}
+
+/// The one line a handoff's item shows: the first line of the ask with text, at most 100
+/// characters. A moved chat's prompt is the packet and then the ask under `Ask`.
+fn ask_line(prompt: &str) -> String {
+    let ask = match prompt.rsplit_once("\n\nAsk\n") {
+        Some((packet, ask)) if packet.starts_with("Summary\n") => ask,
+        _ => prompt,
+    };
+    let line = ask.lines().map(str::trim).find(|line| !line.is_empty());
+    line.unwrap_or_default().chars().take(100).collect()
+}
+
+/// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt. A
+/// handoff that waits already keeps its item, and so the time it first showed.
+pub fn add_handoff(data_dir: &Path, prompt: &str, now: UnixSeconds) -> Result<(), CoreError> {
+    let key = handoff_key(prompt);
+    let item = handoff_item(&key, &ask_line(prompt), now);
+    crate::state_file::change(
+        &handoffs_file(data_dir),
+        LOCAL_LOCK_WAIT,
+        Some(HANDOFF_HOLDER),
+        |prompts: &mut BTreeMap<String, String>| {
+            LocalItems::new(data_dir).add_new(item)?;
+            let old = prompts.insert(key, prompt.to_string());
+            Ok(((), old.as_deref() != Some(prompt)))
+        },
+    )
+}
+
+/// WAIT-3, FD-8: the handoff `key` is opened: take its item and its prompt out and return the
+/// prompt; `None` when none is kept.
+pub fn open_handoff(data_dir: &Path, key: &str) -> Result<Option<String>, CoreError> {
+    let path = handoffs_file(data_dir);
+    let source = Source::Handoff {
+        handoff_id: key.to_string(),
+    };
+    let local = LocalItems::new(data_dir);
+    // No prompt kept under this key: at most the item is left to take, and `handoffs.json` is
+    // not written.
+    let kept: BTreeMap<String, String> = crate::state_file::load(&path)?;
+    if !kept.contains_key(key) {
+        local.remove(&source)?;
+        return Ok(None);
+    }
+    crate::state_file::change(
+        &path,
+        LOCAL_LOCK_WAIT,
+        Some(HANDOFF_HOLDER),
+        |prompts: &mut BTreeMap<String, String>| {
+            local.remove(&source)?;
+            let prompt = prompts.remove(key);
+            let changed = prompt.is_some();
+            Ok((prompt, changed))
+        },
+    )
 }
 
 /// True when two requests ask for the same thing: both an archive or both a restore, of one

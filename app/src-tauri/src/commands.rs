@@ -19,6 +19,7 @@ use switchboard_core::sky::model::SkyModel;
 // The test modules (`confirm_guarded_tests.rs`, `pool_edit_tests.rs`) take it in through `super::*`.
 #[cfg(test)]
 use switchboard_core::waiting::LocalItems;
+use switchboard_core::waiting::{handoff_key, open_handoff};
 use switchboard_core::CoreError;
 use tauri::Manager;
 
@@ -583,6 +584,25 @@ pub fn chat_implicit(
         })
         .map(|_| ())
         .map_err(|e| FaceError::new("chat_implicit", &e))
+}
+
+/// FD-8, WAIT-1: a press of Open in Claude: the handoff leaves Waiting on you and its stored
+/// prompt comes back, `null` when none is kept. The Chat view names it by the `prompt` it
+/// copied, the Waiting view by its handoff `id`.
+#[tauri::command]
+pub fn handoff_opened(
+    app: tauri::AppHandle,
+    prompt: Option<String>,
+    id: Option<String>,
+) -> Result<Option<String>, FaceError> {
+    let Some(key) = id.or_else(|| prompt.as_deref().map(handoff_key)) else {
+        return Ok(None);
+    };
+    app.path()
+        .app_data_dir()
+        .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
+        .and_then(|data| open_handoff(&data, &key))
+        .map_err(|e| FaceError::new("handoff_opened", &e))
 }
 
 /// GH-1: the GitHub transport, with the token `gh auth token` prints.

@@ -243,6 +243,7 @@ fn main() {
             commands::chat_rate,
             commands::loadout,
             commands::chat_implicit,
+            commands::handoff_opened,
             commands::refresh_all,
             commands::backup_repo,
             commands::backup_all,

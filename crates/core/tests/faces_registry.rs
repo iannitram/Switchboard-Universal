@@ -114,7 +114,7 @@ fn default_mcp_filter_is_read_only_and_role_free() {
 #[test]
 fn the_parsers_read_the_real_lists() {
     let names = handler_names();
-    assert_eq!(names.len(), 21, "generate_handler! names: {names:?}");
+    assert_eq!(names.len(), 22, "generate_handler! names: {names:?}");
     assert!(names.contains(&"views".to_string()) && names.contains(&"drop_guarded".to_string()));
     let words = usage_words();
     assert_eq!(words.len(), 25, "USAGE words: {words:?}");

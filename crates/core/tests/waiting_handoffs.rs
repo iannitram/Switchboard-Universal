@@ -1,0 +1,272 @@
+//! WAIT-1 (#570): Claude handoffs not yet opened and IT tickets that need me are Waiting on you
+//! items.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use switchboard_core::fleet::FleetBridge;
+use switchboard_core::frontdoor::adapters::ChatTransport;
+use switchboard_core::frontdoor::answer::{answer_route, AnswerContext, ChatReply};
+use switchboard_core::frontdoor::ask::{ask_on, Seams};
+use switchboard_core::frontdoor::chat::{ChatPick, ChatRoute};
+use switchboard_core::github::{Issue, RepoSnapshot};
+use switchboard_core::read::waiting::load;
+use switchboard_core::waiting::{
+    add_handoff, from_snapshots, handoff_key, open_handoff, Item, LocalItems, Source,
+};
+use switchboard_core::CoreError;
+
+const NOW: i64 = 1_794_121_200;
+
+fn data_dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("sb-570-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn handoffs(data: &Path) -> Vec<Item> {
+    LocalItems::new(data)
+        .load()
+        .unwrap()
+        .into_iter()
+        .filter(|i| matches!(i.source, Source::Handoff { .. }))
+        .collect()
+}
+
+// --- IT tickets ---
+
+fn issue(number: u64, labels: &[&str]) -> Issue {
+    Issue {
+        number,
+        title: format!("Ticket {number}"),
+        state: "open".to_string(),
+        labels: labels.iter().map(|l| l.to_string()).collect(),
+        ..Issue::default()
+    }
+}
+
+#[test]
+fn an_it_ticket_that_needs_me_is_one_it_item() {
+    let snap = RepoSnapshot {
+        repo: "owner/pipeline".to_string(),
+        read_at: NOW,
+        issues: vec![
+            issue(1, &["it", "needs-ian"]),
+            issue(2, &["it"]),
+            issue(3, &["needs-ian"]),
+        ],
+        ..RepoSnapshot::default()
+    };
+    let items = from_snapshots(&[snap]);
+    let sources: Vec<&Source> = items.iter().map(|i| &i.source).collect();
+    assert_eq!(
+        sources,
+        [
+            &Source::ItTicket { number: 1 },
+            &Source::NeedsMe {
+                repo: "owner/pipeline".to_string(),
+                number: 3
+            }
+        ]
+    );
+    assert_eq!(items[0].what, "owner/pipeline#1: Ticket 1");
+    assert_eq!(items[0].action, "Open ticket");
+    assert_eq!(items[0].link, "https://github.com/owner/pipeline/issues/1");
+    assert_eq!(items[0].since, NOW);
+    assert_eq!(items[1].action, "Open issue");
+}
+
+// --- the handoff store ---
+
+#[test]
+fn a_key_is_the_prompts_stable_hash() {
+    // FNV-1a 64 of "a".
+    assert_eq!(handoff_key("a"), "ask-af63dc4c8601ec8c");
+    assert_ne!(handoff_key("a"), handoff_key("b"));
+}
+
+#[test]
+fn an_added_handoff_is_one_item_and_opens_once() {
+    let data = data_dir("open");
+    let long = format!("\n  {}\nsecond line", "x".repeat(150));
+    add_handoff(&data, &long, NOW).unwrap();
+    add_handoff(&data, &long, NOW + 60).unwrap();
+
+    let items = load(&data, NOW + 60).unwrap().items;
+    assert_eq!(items.len(), 1);
+    let key = handoff_key(&long);
+    assert_eq!(
+        items[0].source,
+        Source::Handoff {
+            handoff_id: key.clone()
+        }
+    );
+    assert_eq!(
+        items[0].what,
+        format!("Open the Claude handoff: {}", "x".repeat(100))
+    );
+    assert_eq!(items[0].action, "Open in Claude");
+    // The item keeps the time it first showed.
+    assert_eq!(items[0].since, NOW);
+
+    assert_eq!(open_handoff(&data, &key).unwrap(), Some(long));
+    assert!(handoffs(&data).is_empty());
+    assert_eq!(open_handoff(&data, &key).unwrap(), None);
+}
+
+#[test]
+fn a_packet_prompts_item_names_the_ask() {
+    let data = data_dir("packet");
+    let prompt = "Summary\nMonads.\n\nLast turns\nuser: why\n\nLinks\n\n\nAsk\nrefactor it\nnow";
+    add_handoff(&data, prompt, NOW).unwrap();
+    assert_eq!(
+        handoffs(&data)[0].what,
+        "Open the Claude handoff: refactor it"
+    );
+    assert_eq!(
+        open_handoff(&data, &handoff_key(prompt))
+            .unwrap()
+            .as_deref(),
+        Some(prompt)
+    );
+}
+
+#[test]
+fn opening_an_unknown_key_writes_nothing() {
+    let data = data_dir("unknown");
+    assert_eq!(open_handoff(&data, "ask-nope").unwrap(), None);
+    assert!(!data.join("waiting/local.json").exists());
+    assert!(!data.join("waiting/handoffs.json").exists());
+}
+
+// --- answer ---
+
+struct Fake;
+
+impl ChatTransport for Fake {
+    fn post_json(&self, _url: &str, _body: &Value) -> Result<Value, CoreError> {
+        Ok(json!({
+            "choices": [{"message": {"content": "A monad is a monoid."}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 4}
+        }))
+    }
+
+    fn post_json_headers(
+        &self,
+        url: &str,
+        _headers: &[(String, String)],
+        body: &Value,
+    ) -> Result<Value, CoreError> {
+        self.post_json(url, body)
+    }
+}
+
+fn answer(data: &Path, pick: ChatPick, message: &str, thread: Option<&str>) -> ChatReply {
+    let env = |_: &str| None;
+    let transport = || -> Box<dyn ChatTransport> { Box::new(Fake) };
+    let ctx = AnswerContext {
+        data_dir: data,
+        qwen_base_url: Some("http://127.0.0.1:8080"),
+        env: &env,
+        transport: &transport,
+    };
+    let route = ChatRoute {
+        step: "rules".to_string(),
+        kind: None,
+        pick,
+    };
+    answer_route(route, message, thread, &ctx).unwrap()
+}
+
+fn claude() -> ChatPick {
+    ChatPick::ClaudeHandoff {
+        reason: "needs tools".to_string(),
+        model: None,
+    }
+}
+
+#[test]
+fn a_new_thread_handoff_adds_one_item_for_the_message() {
+    let data = data_dir("new");
+    let reply = answer(&data, claude(), "plan the rewrite", None);
+    assert_eq!(reply.handoff_id, None);
+    answer(&data, claude(), "plan the rewrite", None);
+    let items = handoffs(&data);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].what, "Open the Claude handoff: plan the rewrite");
+    assert_eq!(
+        open_handoff(&data, &handoff_key("plan the rewrite"))
+            .unwrap()
+            .as_deref(),
+        Some("plan the rewrite")
+    );
+}
+
+#[test]
+fn a_moved_chats_handoff_adds_one_item_for_the_packet() {
+    let data = data_dir("moved");
+    let qwen = ChatPick::Service {
+        service: "qwen".to_string(),
+        model: "qwen-small".to_string(),
+    };
+    answer(&data, qwen, "what is a monad", Some("t-1"));
+    assert!(handoffs(&data).is_empty());
+
+    let packet = answer(&data, claude(), "refactor it", Some("t-1"))
+        .packet
+        .unwrap();
+    answer(&data, claude(), "refactor it", Some("t-1"));
+
+    let items = handoffs(&data);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].what, "Open the Claude handoff: refactor it");
+    assert_eq!(
+        open_handoff(&data, &handoff_key(&packet)).unwrap(),
+        Some(packet)
+    );
+}
+
+// --- dry run ---
+
+#[test]
+fn a_dry_run_adds_no_item() {
+    let dir = data_dir("dry");
+    let stub = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fleet-stub");
+    let root = dir.join("pipeline");
+    for sub in ["tools/fleet", "answers"] {
+        std::fs::create_dir_all(root.join(sub)).unwrap();
+    }
+    for file in [
+        "tools/fleet/fleet.py",
+        "answers/actions.json",
+        "answers/budget.json",
+    ] {
+        std::fs::copy(stub.join(file), root.join(file)).unwrap();
+    }
+    let env = |_: &str| None;
+    let transport = || -> Box<dyn ChatTransport> { Box::new(Fake) };
+    let seams = Seams {
+        machine: None,
+        small: None,
+        env: &env,
+        transport: &transport,
+        qwen_up: &|_| false,
+    };
+    let data = dir.join("data");
+    let asked = ask_on(
+        &FleetBridge::with_root(&root),
+        &data,
+        "ask Claude to refactor it",
+        None,
+        true,
+        &seams,
+    )
+    .unwrap();
+    assert!(
+        matches!(asked.reply.route.pick, ChatPick::ClaudeHandoff { .. }),
+        "{:?}",
+        asked.reply.route.pick
+    );
+    assert!(!data.exists());
+}

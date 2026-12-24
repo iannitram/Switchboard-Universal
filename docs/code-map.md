@@ -236,10 +236,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`, `runner_items`); the times items first showed (`record_seen`, `carry_seen`); the oldest snapshot's age (`oldest_age_minutes`); `tick_caldav` and `handoff_item` have no caller yet, and only tests call `load`, `load_at` and `snapshot_age_minutes`.
+`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
-`app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
+`app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff`, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
 `crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
@@ -268,9 +268,9 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
-`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait and moves a chat with its packet (FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
+`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
 `crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`.
-`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude, move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
+`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot
 `crates/core/src/autopilot/run.rs` · present · The autopilot's passes as one set of calls for the window, CLI and MCP, with their locks, dry runs and status (AUTO-2 to AUTO-6, AUTO-9): `run_poll_passes`, `Pass`, `PassReport`, `SatelliteSession`, `satellite_dry`, `status`.
@@ -341,7 +341,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
-`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`; `views` and `budget_refresh` have no caller in the face.
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face.
 `app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
 `app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
 `app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.

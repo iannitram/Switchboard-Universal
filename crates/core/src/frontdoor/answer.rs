@@ -1,7 +1,8 @@
 //! FD-11, FD-13: answer one routed chat turn. The route's pick is a service and model: build that
 //! service's adapter, send the turn with the thread's earlier turns, and store the user turn and
 //! the answer turn (with its log row) in the thread. A Claude handoff or a wait is not answered:
-//! nothing is sent (FD-8); a wait's ask is queued in the thread (FD-3, #377).
+//! nothing is sent (FD-8), and the handoff is added to Waiting on you (WAIT-1); a wait's ask is
+//! queued in the thread (FD-3, #377).
 //!
 //! The transport and the key lookup are passed in, so a test sends nothing and reads no
 //! environment. A key is never logged, stored or returned.
@@ -28,8 +29,10 @@ use super::rating_log::rating_id;
 use super::sticky::{handoff_step, open_chat, signals, with_move, OpenChat, Signal};
 use super::thread::{is_turn, ThreadStore};
 use crate::budget::config_path;
+use crate::clock::{Clock, SystemClock};
 use crate::fleet::FleetBridge;
 use crate::joblog::{JobRow, RowSource};
+use crate::waiting::add_handoff;
 use crate::CoreError;
 use serde::Serialize;
 use serde_json::Value;
@@ -688,7 +691,8 @@ fn answer_row(answer: &Answer, kind: Option<&str>, handoff_id: &str) -> JobRow {
 /// chat: the incoming model is sent the packet (in its system prompt) and this message, never
 /// the full transcript; the summary and the move are stored with the turn, and a thumbs down
 /// on the open answer gets `moved` (FD-10). A Claude handoff that moves an open chat stores the
-/// summary and the move and replies with the packet for "Open in Claude" (FD-8). The reply
+/// summary and the move and replies with the packet for "Open in Claude" (FD-8). Either Claude
+/// handoff is a Waiting on you item until it is opened (`add_handoff`, WAIT-1). The reply
 /// carries the move's work-tree line: `moved_from`, where the turn went, `moved_why`.
 pub fn answer_route(
     route: ChatRoute,
@@ -787,6 +791,7 @@ fn answer(
     let ChatPick::Service { service, model } = &route.pick else {
         // A Claude handoff: nothing is sent to it. In an open chat it is a move.
         let (Some(id), Some(from)) = (handoff_id, open) else {
+            add_handoff(ctx.data_dir, message, SystemClock.now())?;
             return Ok(route_alone(route));
         };
         // #428, #433: the move stores a Claude model only when one was chosen: the route's
@@ -804,6 +809,7 @@ fn answer(
         let planned = plan_move(&store, id, from, message, why, ctx)?;
         record_move(&store, id, &planned, (CLAUDE_LANE, to.as_deref()))?;
         let prompt = format!("{}\n\nAsk\n{message}", packet::as_prompt(&planned.packet));
+        add_handoff(ctx.data_dir, &prompt, SystemClock.now())?;
         return Ok(ChatReply {
             handoff_id: Some(id.to_string()),
             moved_from: Some(moved_from(&planned.from)),

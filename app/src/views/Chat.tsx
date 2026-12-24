@@ -62,6 +62,8 @@ export function ChatHandoff({ pick, prompt, openInClaude, logImplicit, label }: 
       const clipboard = navigator.clipboard;
       if (clipboard) void clipboard.writeText(prompt).catch(() => undefined);
     }
+    // WAIT-1 (#570): an opened handoff leaves Waiting on you.
+    void call("handoff_opened", { prompt });
     logImplicit?.("opened-in-claude");
   };
   return (

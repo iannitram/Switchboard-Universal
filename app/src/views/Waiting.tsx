@@ -60,6 +60,13 @@ export function guardedText(item: WaitingItemData): string | null {
   return typeof text === "string" ? text : null;
 }
 
+// The id of a Claude handoff item (core's `Source::Handoff`), null for any other item.
+export function handoffId(item: WaitingItemData): string | null {
+  const source = item.source as { Handoff?: { handoff_id?: unknown } } | null;
+  const id = source && typeof source === "object" ? source.Handoff?.handoff_id : undefined;
+  return typeof id === "string" ? id : null;
+}
+
 // The action the core gives a restore request whose first confirm held something back
 // (confirm.rs `HELD_ACTION`): its confirm only does what was held back.
 export const HELD_ACTION = "Queue what the restore held back";
@@ -189,12 +196,17 @@ export function Waiting() {
   // WAIT-1 (#568): the one action of an item. An archive or restore request opens its confirm step
   // (`ask`). Any other item's web link opens once in the system browser, as report-bug.ts does; so
   // does a merge the autopilot was refused, whose source is a guarded action too but whose action is
-  // to open the PR. Any other link (a backup folder, the priority file, `handoff:`) is copied, and a
-  // status line says what was copied.
+  // to open the PR. A Claude handoff copies its stored prompt (`openHandoff`). Any other link (a
+  // backup folder, the priority file) is copied, and a status line says what was copied.
   const act = (item: WaitingItemData) => {
     setCopied(null);
     if (guardedRequest(item) !== null) {
       ask(item);
+      return;
+    }
+    const handoff = handoffId(item);
+    if (handoff !== null) {
+      void openHandoff(handoff);
       return;
     }
     if (/^https?:\/\//.test(item.link)) {
@@ -202,6 +214,19 @@ export function Waiting() {
     } else {
       void copyLink(item.link);
     }
+  };
+
+  // WAIT-1, FD-8 (#570): the handoff leaves the list, its prompt is copied and the view reads again.
+  const openHandoff = async (id: string) => {
+    setRefused(null);
+    const res = await call<string | null>("handoff_opened", { id });
+    if (!live.current) return;
+    if ("error" in res) {
+      setRefused(res.error);
+      return;
+    }
+    if (typeof res.ok === "string") await copyLink(res.ok);
+    await read();
   };
 
   const copyLink = async (link: string) => {
