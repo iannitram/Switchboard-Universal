@@ -433,7 +433,9 @@ fn a_chat_sent_as_a_job_asks_the_fleet_before_the_summary() {
         .unwrap();
         assert_eq!(*hits.lock().unwrap(), asked, "{name}");
         assert_eq!(
-            std::fs::read_to_string(&calls).unwrap(),
+            std::fs::read_to_string(&calls)
+                .unwrap()
+                .replace("\r\n", "\n"),
             "budget allow qwen --json\nattach --request - --json\n",
             "{name}: the gate once, then the job"
         );
