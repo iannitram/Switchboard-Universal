@@ -113,7 +113,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/guarded.rs` · present · CORE-3: the guarded-write sequence for the CLI and MCP (resolve the repo, ask the guard, merge or file in Waiting on you), behind the `GuardedWrites` trait.
 
-`crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; `guarded_request`, `confirm`, `confirm_into`, `drop_request`, `drop_requests_for`, `HeldRecords`.
+`crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; re-reads the live repo after a write (GH-3); `guarded_request`, `confirm`, `confirm_into`, `confirm_into_reading`, `drop_request`, `drop_requests_for`, `HeldRecords`.
 
 ### core-platform
 `crates/core/src/platform.rs` · present · The R04 seams (see Platforms above): `current_os`, `python_launcher`, `default_dev_root`, `default_nextcloud_dir`, `loadout_probes`, `TokenStore`.
