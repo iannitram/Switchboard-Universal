@@ -134,6 +134,11 @@ fn autopilot_after_poll(
         Ok(reports) => reports,
         Err(e) => return eprintln!("autopilot: {e}"),
     };
+    // GH-3: a merge wrote to its repo, so the views read again now.
+    let merged = commands::repos_merged(&reports);
+    if !merged.is_empty() {
+        let _ = handle.emit(live::SNAPSHOT_EVENT, merged);
+    }
     for report in reports {
         print_report(&state, &report);
     }

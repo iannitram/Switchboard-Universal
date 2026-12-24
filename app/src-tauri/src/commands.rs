@@ -21,7 +21,7 @@ use switchboard_core::sky::model::SkyModel;
 use switchboard_core::waiting::LocalItems;
 use switchboard_core::waiting::{handoff_key, open_handoff};
 use switchboard_core::CoreError;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// What the shell holds between commands: the settings file's path, this session's fleet
 /// error log, and the newest loadout read.
@@ -782,8 +782,32 @@ pub fn confirm_guarded_into_at(
     switchboard_core::confirm::confirm_into(&settings, data, text, typed, into, &caller)
 }
 
+/// GH-3: the repo a confirmed request wrote to: the last word of its `text` when that is one
+/// `owner/name`, else none.
+pub fn repos_written(text: &str) -> Vec<String> {
+    let repo = text.split_whitespace().next_back().filter(|word| {
+        word.split_once('/').is_some_and(|(owner, name)| {
+            !owner.is_empty() && !name.is_empty() && !name.contains('/')
+        })
+    });
+    repo.map(str::to_string).into_iter().collect()
+}
+
+/// GH-3: the repos the autopilot's passes merged into, each once, in the order met.
+pub fn repos_merged(reports: &[switchboard_core::autopilot::run::PassReport]) -> Vec<String> {
+    let mut repos: Vec<String> = Vec::new();
+    for row in reports.iter().flat_map(|report| &report.merged) {
+        if !repos.contains(&row.repo) {
+            repos.push(row.repo.clone());
+        }
+    }
+    repos
+}
+
 /// CORE-3, BAK-3 (#347): the Waiting on you view's confirm on a guarded request. It runs off
-/// the main thread: a restore pushes to GitHub.
+/// the main thread: a restore pushes to GitHub. It holds the GitHub lock while the confirm
+/// runs, so no poll read that began before the write is stored over the re-read, then sends
+/// `snapshot` (GH-3), also after a failure: a restore may have written before it failed.
 #[tauri::command(async)]
 pub fn confirm_guarded(
     app: tauri::AppHandle,
@@ -793,13 +817,15 @@ pub fn confirm_guarded(
     typed: String,
     into: Option<String>,
 ) -> Result<switchboard_core::confirm::Done, FaceError> {
-    app.path()
+    let done = app
+        .path()
         .app_data_dir()
         .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
         .and_then(|data| {
             let cwd = std::env::current_dir()
                 .map_err(|e| CoreError::Io(format!("working folder: {e}")))?;
             let said = (confirmed, typed.as_str());
+            let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());
             confirm_guarded_into_at(
                 &state.settings_path,
                 &data,
@@ -809,7 +835,12 @@ pub fn confirm_guarded(
                 &cwd,
             )
         })
-        .map_err(|e| FaceError::new("confirm_guarded", &e))
+        .map_err(|e| FaceError::new("confirm_guarded", &e));
+    let _ = app.emit(
+        switchboard_core::github::live::SNAPSHOT_EVENT,
+        repos_written(&text),
+    );
+    done
 }
 
 /// #347, turn a request down: the archive or restore request `text` leaves Waiting on you,
@@ -927,3 +958,7 @@ pub fn chat_route(
             FaceError::new("chat_route", &e)
         })
 }
+
+#[cfg(test)]
+#[path = "snapshot_event_tests.rs"]
+mod snapshot_event_tests;
