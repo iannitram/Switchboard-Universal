@@ -121,7 +121,10 @@ fn autopilot_after_poll(
         lock_wait: Duration::ZERO,
         // AUTO-5, #432 (ruling 8): the weekly backup runs inside the passes lock, so no other
         // run's passes start while it works. It holds this poll thread while it runs.
-        backup: &|repos: &[String]| switchboard_core::backup::backup_all(&settings, repos),
+        backup: &|repos: &[String]| {
+            let now = SystemClock.now();
+            switchboard_core::backup_run::backup_all_recorded(&settings, data, repos, now)
+        },
     };
     let reports = {
         let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());

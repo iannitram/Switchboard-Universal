@@ -254,7 +254,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### backup
 `crates/core/src/backup.rs` · present · One latest backup of each repo (BAK-1), its overwrite guard (BAK-2) and restore to a new private repo or over a live one (BAK-3): `backup_repo`, `backup_all`, `restore_over_live`, `restore_held_over_live`, `restore_to_new`, `Marks`, `Made`.
-`crates/core/src/backup_run.rs` · present · Back up one repo or all as rows for the app and CLI, a refusal adding its Waiting on you item (BAK-W, BAK-2): `run_one`, `run_all`, `record`, `repos`, `folder`, `BackupRow`.
+`crates/core/src/backup_run.rs` · present · Back up one repo or all as rows for the app and CLI, and the recorded weekly backup, a refusal adding its Waiting on you item (BAK-W, BAK-2, AUTO-5): `run_one`, `run_all`, `record`, `record_outcomes`, `backup_all_recorded`, `repos`, `folder`, `BackupRow`.
 `crates/core/src/renumber.rs` · present · Rewrites `#N`, `owner/name#N` and full issue links in restored text to the numbers the issues have now (BAK-3): `renumber`, `renumber_for`, `Refs`, `Now`.
 
 ### frontdoor
