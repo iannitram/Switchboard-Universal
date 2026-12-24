@@ -103,16 +103,26 @@ fn a_refused_backup_that_cannot_be_recorded_says_it_was_refused_and_why() {
 fn each_repo_gets_its_own_error_and_an_error_that_came_in_is_unchanged() {
     let data = unrecordable("each");
     let backups = data.join("backups");
-    let out = record_outcomes(&data, &backups, vec![written(BETA), failed(GAMMA)], NOW);
-    let beta = io_text(&out[0].1);
+    let came_in = vec![written(ALPHA), refused(BETA), failed(GAMMA)];
+    let out = record_outcomes(&data, &backups, came_in, NOW);
+    let repos: Vec<&str> = out.iter().map(|(repo, _)| repo.as_str()).collect();
+    assert_eq!(repos, [ALPHA, BETA, GAMMA]);
+    // Two records fail in the one call: each repo's error names that repo and its own outcome.
+    let alpha = io_text(&out[0].1);
     assert!(
-        beta.starts_with("owner/beta: the backup was written, but it could not be recorded"),
+        alpha.starts_with("owner/alpha: the backup was written, but it could not be recorded"),
+        "{alpha}"
+    );
+    let beta = io_text(&out[1].1);
+    assert!(
+        beta.starts_with("owner/beta: the backup was refused (fewer issues), and that could not"),
         "{beta}"
     );
-    assert_eq!(
-        out[1].1.as_ref().err().map(|e| e.to_string()),
-        Some(CoreError::GitHub("boom".to_string()).to_string())
-    );
+    // The error that came in keeps its kind and its text.
+    match &out[2].1 {
+        Err(CoreError::GitHub(text)) => assert_eq!(text, "boom"),
+        other => panic!("expected the GitHub error that came in, got {other:?}"),
+    }
     std::fs::remove_dir_all(&data).ok();
 }
 
