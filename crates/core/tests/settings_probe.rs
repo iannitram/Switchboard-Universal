@@ -2,7 +2,7 @@
 //! do not pin down. Added by the R25 review; the locked file is not edited.
 
 use std::path::{Path, PathBuf};
-use switchboard_core::settings::{load, save, temp_path, Settings};
+use switchboard_core::settings::{load, save, Settings};
 use switchboard_core::CoreError;
 
 /// A fresh, empty folder for one test.
@@ -137,17 +137,4 @@ fn saves_at_once_from_many_threads_all_succeed() {
         .filter(|name| name.ends_with(".tmp"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
-}
-
-#[test]
-fn two_temp_paths_for_one_file_differ_and_sit_beside_it() {
-    let p = Path::new("/cfg/settings.json");
-    let (a, b) = (temp_path(p), temp_path(p));
-    assert_ne!(a, b);
-    assert_eq!(a.parent(), p.parent());
-    let name = a.file_name().unwrap().to_string_lossy().into_owned();
-    assert!(
-        name.starts_with("settings.json.") && name.ends_with(".tmp"),
-        "{name}"
-    );
 }

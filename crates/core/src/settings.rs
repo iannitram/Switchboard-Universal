@@ -3,7 +3,6 @@
 use crate::CoreError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -48,23 +47,6 @@ impl Settings {
 /// not parse is `CoreError::Parse`, naming the file. Keys that are not known are ignored.
 pub fn load(path: &Path) -> Result<Settings, CoreError> {
     crate::state_file::load(path)
-}
-
-/// Each save's own number, so two saves at once never share a temp file (#371).
-static SAVE_SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// The temp file one save writes before its rename: `<name>.<pid>-<n>.tmp` beside the settings
-/// file, where `n` counts this process's saves. No two saves, in one process or two, share it.
-/// `save` no longer uses it (`state_file::save` names its own temp file); it is kept because
-/// `tests/settings_probe.rs` pins it.
-pub fn temp_path(path: &Path) -> PathBuf {
-    let n = SAVE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let mut file_name = path
-        .file_name()
-        .map(|name| name.to_os_string())
-        .unwrap_or_default();
-    file_name.push(format!(".{}-{n}.tmp", std::process::id()));
-    path.with_file_name(file_name)
 }
 
 /// Write the settings file as pretty JSON, creating its folder. Written whole through
