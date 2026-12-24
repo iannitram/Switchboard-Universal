@@ -448,7 +448,9 @@ const SEEN_HOLDER: &str = "a record of when items were first seen";
 /// WAIT-3: record the items the stored snapshots give now, keeping the `since` each already has
 /// in `seen.json` (`carry`); an item no snapshot gives any more is dropped from the file. Under
 /// the file's lock: read the snapshots, carry, write when it changed. A snapshot that does not
-/// read gives no items. A file that does not parse is the error, and is left as it is.
+/// read gives no items. A file that does not parse counts as empty, so it is written anew: it holds
+/// nothing but these times, and left as it is no later read could record one. That is why this
+/// is not `state_file::change`, which refuses such a file.
 pub fn record_seen(data_dir: &Path) -> Result<(), CoreError> {
     let path = seen_file(data_dir);
     if let Some(dir) = path.parent() {
@@ -457,7 +459,10 @@ pub fn record_seen(data_dir: &Path) -> Result<(), CoreError> {
     }
     let _held = FileLock::take_for(&path, SEEN_LOCK_WAIT, SEEN_HOLDER)?;
     let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
-    let previous: Vec<Item> = crate::state_file::load(&path)?;
+    let previous: Vec<Item> = match crate::state_file::load(&path) {
+        Err(CoreError::Parse(_)) => Vec::new(),
+        read => read?,
+    };
     let next = carry(&previous, from_snapshots(&snaps));
     if next != previous {
         crate::state_file::save(&path, &next)?;
