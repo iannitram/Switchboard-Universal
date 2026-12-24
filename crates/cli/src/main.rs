@@ -79,11 +79,22 @@ impl mcp::ReadCore for Core {
         tool: &str,
         args: &serde_json::Value,
     ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
+        self.call_with_notes(tool, args)
+            .map(|(answer, warnings, _)| (answer, warnings))
+    }
+
+    fn call_with_notes(
+        &self,
+        tool: &str,
+        args: &serde_json::Value,
+    ) -> Result<(serde_json::Value, Vec<Warning>, Option<serde_json::Value>), ErrorBody> {
         let text = |key: &str| args.get(key).and_then(|v| v.as_str()).map(str::to_string);
         let limit = args
             .get("limit")
             .and_then(|v| v.as_u64())
             .map_or(usize::MAX, |n| n as usize);
+        // The facts about the read sent after its warnings; only `waiting` has any.
+        let mut note = None;
         let answer = match tool {
             "budget" => cli::budget_rows()
                 .and_then(|answer| Ok((serde_json::to_value(answer.snapshot)?, answer.warnings))),
@@ -118,6 +129,9 @@ impl mcp::ReadCore for Core {
                 cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
             }
             "waiting" => cli::waiting_items(self.data()?).and_then(|mut answer| {
+                note = answer
+                    .age_minutes
+                    .map(|n| serde_json::json!({ "ageMinutes": n }));
                 answer.items.truncate(limit);
                 let items = serde_json::to_value(answer.items)?;
                 Ok((items, answer.warnings))
@@ -133,7 +147,9 @@ impl mcp::ReadCore for Core {
                 ))
             }
         };
-        answer.map_err(|fail: cli::Fail| fail.body)
+        answer
+            .map(|(answer, warnings)| (answer, warnings, note))
+            .map_err(|fail: cli::Fail| fail.body)
     }
 }
 

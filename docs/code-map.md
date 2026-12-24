@@ -330,14 +330,14 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
-`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` with `CoreWrites` as the adapter.
+`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` via `CoreWrites`; a read note ends its reply.
 `crates/cli/src/mcp_frontdoor.rs` · present · MCP-2: the project-manager's front door tools `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
-`crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core.
+`crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core; other reads pass through, notes too.
 
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads; a merge by the passes sends `snapshot`.

@@ -50,6 +50,17 @@ pub trait ReadCore {
     ) -> Result<(Value, Vec<Warning>), ErrorBody> {
         self.call(tool, args).map(|answer| (answer, Vec::new()))
     }
+
+    /// `call_with_warnings` with a note: a JSON object of facts about the read, or `None`; the
+    /// reply carries it as its last content block.
+    fn call_with_notes(
+        &self,
+        tool: &str,
+        args: &Value,
+    ) -> Result<(Value, Vec<Warning>, Option<Value>), ErrorBody> {
+        self.call_with_warnings(tool, args)
+            .map(|(answer, warnings)| (answer, warnings, None))
+    }
 }
 
 /// The core behind the write tools (MCP-2): the guarded writes (`GuardedWrites`) and the rest.
@@ -590,12 +601,15 @@ fn check_args(tool: &str, schema: &Value, args: &Value) -> Result<Value, String>
 /// A read tool: the core's answer as one JSON text content block, then `{"warnings": [...]}` as
 /// a second one when there are any; a core error as text with `isError: true`.
 fn read_call(id: &Value, name: &str, args: &Value, core: &dyn ReadCore) -> Value {
-    match core.call_with_warnings(name, args) {
-        Ok((answer, warnings)) => {
+    match core.call_with_notes(name, args) {
+        Ok((answer, warnings, note)) => {
             let mut content = vec![json!({ "type": "text", "text": answer.to_string() })];
             if !warnings.is_empty() {
                 let text = json!({ "warnings": warnings }).to_string();
                 content.push(json!({ "type": "text", "text": text }));
+            }
+            if let Some(note) = note {
+                content.push(json!({ "type": "text", "text": note.to_string() }));
             }
             ok(id, json!({ "content": content, "isError": false }))
         }
