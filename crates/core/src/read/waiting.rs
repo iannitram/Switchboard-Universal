@@ -1,6 +1,6 @@
 //! WAIT-1, WAIT-3: the Waiting on you read model: the items of the stored snapshots, the local
-//! items, the priority copy and the runner's open steps, with a warning for each snapshot file left out. It prints and
-//! refuses nothing: a face decides what `nothing_read` means to it.
+//! items, the priority copy and the runner's open steps, with a warning for each snapshot file
+//! left out. It prints and refuses nothing: a face decides what `nothing_read` means to it.
 
 use std::path::Path;
 
