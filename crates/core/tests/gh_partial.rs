@@ -127,6 +127,46 @@ fn a_read_that_reaches_the_last_page_is_whole() {
 }
 
 #[test]
+fn a_read_whose_last_allowed_page_names_no_next_page_is_whole() {
+    // Ten pages, the bound: the tenth says it is the last, so nothing was cut.
+    let mut pages: Vec<Value> = (0..9)
+        .map(|i| page(10 - i, more(&format!("c{i}"))))
+        .collect();
+    pages.push(page(1, json!({ "hasNextPage": false, "endCursor": "end" })));
+    let t = answers(pages);
+    let snap = read(&t, "partial-ten");
+    assert!(snap.partial.is_empty(), "{:?}", snap.partial);
+    assert_eq!(snap.issues.len(), 10);
+    assert!(t.answers.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_later_whole_read_clears_the_stored_partial() {
+    let store = SnapshotStore::new(&temp_dir("partial-clear"));
+    let clock = FixedClock::at(T0);
+    let t = answers(vec![
+        json!({ "repository": {
+            "issues": { "nodes": [], "pageInfo": { "hasNextPage": false } },
+            "labels": { "nodes": [], "pageInfo": { "hasNextPage": true } },
+        } }),
+        json!({ "repository": {
+            "issues": { "nodes": [], "pageInfo": { "hasNextPage": false } },
+            "labels": { "nodes": [], "pageInfo": { "hasNextPage": false } },
+        } }),
+    ]);
+    let poller = Poller {
+        transport: &t,
+        store: &store,
+        clock: &clock,
+        repos: vec!["o/a".to_string()],
+    };
+    poller.after_write("o/a").unwrap();
+    assert_eq!(store.load("o/a").unwrap().unwrap().partial, ["labels"]);
+    poller.after_write("o/a").unwrap();
+    assert!(store.load("o/a").unwrap().unwrap().partial.is_empty());
+}
+
+#[test]
 fn a_next_page_named_without_a_cursor_is_partial_in_issues() {
     let t = answers(vec![page(1, json!({ "hasNextPage": true }))]);
     assert_eq!(read(&t, "partial-none").partial, ["issues"]);
