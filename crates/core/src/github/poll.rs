@@ -9,17 +9,10 @@ use serde_json::{json, Value};
 /// GH-1: ten minutes between reads.
 pub const POLL_SECONDS: i64 = 600;
 
-/// GH-1: the GraphQL query for one repo: issues (labels, milestone, body, closing PR), labels,
-/// milestones, PRs (head, labels, closing refs, review verdict comments, check state),
-/// ROADMAP.md and docs/code-map.md.
-pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    isArchived
-    labels(first: 100) { nodes { name } }
-    milestones(first: 50, states: [OPEN, CLOSED]) {
-      nodes { title openIssues: issues(states: [OPEN]) { totalCount } closedIssues: issues(states: [CLOSED]) { totalCount } }
-    }
-    issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+/// The fields read of each issue, the same on every page.
+macro_rules! issue_fields {
+    () => {
+        r#"
       nodes {
         number title state body
         labels(first: 20) { nodes { name } }
@@ -28,7 +21,25 @@ pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
           nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number } } } }
         }
       }
+"#
+    };
+}
+
+/// GH-1: the GraphQL query for one repo: issues (labels, milestone, body, closing PR), labels,
+/// milestones, PRs (head, labels, closing refs, review verdict comments, check state),
+/// ROADMAP.md and docs/code-map.md.
+pub const REPO_QUERY: &str = concat!(
+    r#"query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    isArchived
+    labels(first: 100) { nodes { name } }
+    milestones(first: 50, states: [OPEN, CLOSED]) {
+      nodes { title openIssues: issues(states: [OPEN]) { totalCount } closedIssues: issues(states: [CLOSED]) { totalCount } }
     }
+    issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }"#,
+    issue_fields!(),
+    r#"    }
     pullRequests(first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes {
         number title state isDraft headRefName headRefOid
@@ -41,7 +52,24 @@ pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
     roadmap: object(expression: "HEAD:ROADMAP.md") { ... on Blob { text } }
     codeMap: object(expression: "HEAD:docs/code-map.md") { ... on Blob { text } }
   }
-}"#;
+}"#
+);
+
+/// GH-1: the issues after the cursor `$after`, in `REPO_QUERY`'s order and with its fields.
+pub const ISSUES_PAGE_QUERY: &str = concat!(
+    r#"query($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }"#,
+    issue_fields!(),
+    r#"    }
+  }
+}"#
+);
+
+/// GH-1: the most issue pages one read asks for, the first included: at most 1000 issues are
+/// stored, the newest updates first, and older ones are left out.
+pub const MAX_ISSUE_PAGES: usize = 10;
 
 /// GH-1: turn the GraphQL `data` for one repo into a snapshot.
 pub fn parse_repo(
@@ -213,6 +241,16 @@ fn verdict_line(body: &str) -> Option<(&'static str, Option<String>)> {
 /// A word that is a head sha: 7 to 40 hexadecimal characters.
 fn is_head_sha(word: &str) -> bool {
     (7..=40).contains(&word.len()) && word.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The cursor to read the next page of issues after, `None` when the answer names no next page.
+fn next_cursor(data: &Value) -> Option<String> {
+    let info = data.pointer("/repository/issues/pageInfo")?;
+    if info.get("hasNextPage")?.as_bool()? {
+        info.get("endCursor")?.as_str().map(str::to_string)
+    } else {
+        None
+    }
 }
 
 /// `obj[key].totalCount`, 0 when missing.
@@ -399,12 +437,44 @@ impl Poller<'_> {
         let Some((owner, name)) = repo.split_once('/') else {
             return Err(CoreError::GitHub(format!("not owner/name: {repo}")));
         };
-        let data = self
+        let mut data = self
             .transport
             .graphql(REPO_QUERY, &json!({"owner": owner, "name": name}))?;
+        self.read_more_issues(repo, owner, name, &mut data)?;
         let mut snap = parse_repo(repo, &data, self.clock.now())?;
         snap.etag = etag;
         self.store.save(&snap)
+    }
+
+    /// GH-1: while the answer says there are more issues, read the next page and append its
+    /// issues to the first answer's, up to `MAX_ISSUE_PAGES` pages in all. A page without an
+    /// issue list is an error.
+    fn read_more_issues(
+        &self,
+        repo: &str,
+        owner: &str,
+        name: &str,
+        data: &mut Value,
+    ) -> Result<(), CoreError> {
+        let mut after = next_cursor(data);
+        for _ in 1..MAX_ISSUE_PAGES {
+            let Some(cursor) = after else {
+                break;
+            };
+            let variables = json!({"owner": owner, "name": name, "after": cursor});
+            let mut page = self.transport.graphql(ISSUES_PAGE_QUERY, &variables)?;
+            after = next_cursor(&page);
+            let (Some(Value::Array(all)), Some(Value::Array(more))) = (
+                data.pointer_mut("/repository/issues/nodes"),
+                page.pointer_mut("/repository/issues/nodes"),
+            ) else {
+                return Err(CoreError::GitHub(format!(
+                    "{repo}: no issues in the next page"
+                )));
+            };
+            all.append(more);
+        }
+        Ok(())
     }
 
     /// GH-3: re-read one repo right after a write to it.

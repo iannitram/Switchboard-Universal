@@ -146,7 +146,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`) refresh-on-action (`Poller::after_write`) and each PR comment's review verdict with its sha (`verdict_in`).
+`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, and each PR comment's review verdict with its sha (`verdict_in`).
 `crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`.
 
 ### github-queue
