@@ -1,5 +1,5 @@
 //! WAIT-1, WAIT-3: the Waiting on you read model: the items of the stored snapshots, the local
-//! items and the priority copy, with a warning for each snapshot file left out. It prints and
+//! items, the priority copy and the runner's open steps, with a warning for each snapshot file left out. It prints and
 //! refuses nothing: a face decides what `nothing_read` means to it.
 
 use std::path::Path;
@@ -9,7 +9,8 @@ use serde::Serialize;
 use super::Warning;
 use crate::clock::UnixSeconds;
 use crate::waiting::{
-    carry_seen, from_snapshots, merge, oldest_age_minutes, priority_items, Item, LocalItems,
+    carry_seen, from_snapshots, merge, oldest_age_minutes, priority_items, runner_items_at, Item,
+    LocalItems,
 };
 use crate::CoreError;
 
@@ -22,8 +23,8 @@ pub struct WaitingAnswer {
     /// GH-1: the age in whole minutes of the oldest snapshot read, `null` with none.
     #[serde(rename = "ageMinutes")]
     pub age_minutes: Option<i64>,
-    /// No snapshot was read and there are no local items. The priority copy's item does not
-    /// count: it can be in `items` while this is true.
+    /// No snapshot was read and there are no local or runner items. The priority copy's item does
+    /// not count: it can be in `items` while this is true.
     #[serde(skip)]
     pub nothing_read: bool,
 }
@@ -34,12 +35,14 @@ pub struct WaitingAnswer {
 pub fn load(data: &Path, now: UnixSeconds) -> Result<WaitingAnswer, CoreError> {
     let (snaps, warnings) = super::snapshots(data)?;
     let local = LocalItems::new(data).load()?;
-    let nothing_read = snaps.is_empty() && local.is_empty();
+    let runner = runner_items_at(data, now);
+    let nothing_read = snaps.is_empty() && local.is_empty() && runner.is_empty();
     Ok(WaitingAnswer {
         items: merge(vec![
             carry_seen(data, from_snapshots(&snaps)),
             local,
             priority_items(data, now),
+            runner,
         ]),
         warnings,
         age_minutes: oldest_age_minutes(&snaps, now),

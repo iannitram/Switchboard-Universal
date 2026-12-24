@@ -236,9 +236,9 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); the times items first showed (`record_seen`, `carry_seen`); the oldest snapshot's age (`oldest_age_minutes`, GH-1); `tick_caldav` and `handoff_item` have no caller yet, and only tests call `load`, `load_at` and `snapshot_age_minutes`.
+`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`, `runner_items`); the times items first showed (`record_seen`, `carry_seen`); the oldest snapshot's age (`oldest_age_minutes`); `tick_caldav` and `handoff_item` have no caller yet, and only tests call `load`, `load_at` and `snapshot_age_minutes`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
-`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`).
+`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
@@ -298,7 +298,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/runner/state.rs` · present · runner-engine node: `RunState` (state, failures, pending retry, halt) and `StateStore`, one JSON file per spec and unit, so a restart resumes at the same step.
 
-`crates/core/src/runner/waiting.rs` · present · runner-waiting node: owner steps as `WaitingItem`s kept by `RunnerItems` (`list`, `raise`, `answer`), with `OwnerSteps` as the `StepRunner`; the Waiting on you view does not read them yet.
+`crates/core/src/runner/waiting.rs` · present · runner-waiting node: owner steps as `WaitingItem`s kept by `RunnerItems` (`list`, `raise`, `answer`), with `OwnerSteps` as the `StepRunner`; the Waiting on you view lists the open ones (`waiting::runner_items`).
 
 ### roadmap
 `crates/core/src/roadmap/mod.rs` · present · roadmap-graph node: `lint(clone)` checks ROADMAP.md against `roadmap/nodes/` and returns a `LintReport` of `Finding`s (errors and warnings); its face is `switchboard roadmap lint`.

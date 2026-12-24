@@ -3,9 +3,9 @@
 //! an item whose source clears drops at the next read (WAIT-3).
 //!
 //! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
-//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy and pool edit
-//! (U5). `load` merges, newest first, the snapshot's items, the local ones and the priority
-//! copy's. Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
+//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
+//! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
+//! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
 //! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
 //! handoff or IT ticket items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
 //! `since` is the read that first showed it: `record_seen` keeps those times in
@@ -19,6 +19,7 @@ use crate::github::snapshot::{age_minutes, SnapshotStore};
 use crate::github::RepoSnapshot;
 use crate::lock::FileLock;
 use crate::rules::GuardedAction;
+use crate::runner::waiting::{RunnerItems, WaitingItem};
 use crate::sky::model::PRIORITY_FILE;
 use crate::sky::priority::{self, PriorityCopy, STALE_DAYS};
 use crate::CoreError;
@@ -64,6 +65,10 @@ pub enum Source {
     /// A pool edit to land through review (U5).
     PoolEdit {
         pool: String,
+    },
+    /// A runner's open owner step, by the runner item's id.
+    RunnerStep {
+        id: String,
     },
 }
 
@@ -270,6 +275,48 @@ fn unreadable_priority_item(path: &Path, why: &str, now: UnixSeconds) -> Item {
         link: path.display().to_string(),
         action: "Refresh in Claude".to_string(),
         since: now,
+    }
+}
+
+/// WAIT-1: one item per open owner step of a runner (`RunnerItems::list`). A file that does not
+/// read gives one item saying so, as the priority copy does.
+pub fn runner_items(data_dir: &Path) -> Vec<Item> {
+    runner_items_at(data_dir, SystemClock.now())
+}
+
+/// `runner_items`, with `now` as the time of the item for a file that does not read.
+pub(crate) fn runner_items_at(data_dir: &Path, now: UnixSeconds) -> Vec<Item> {
+    let store = RunnerItems::new(data_dir);
+    let link = store.path().display().to_string();
+    match store.list() {
+        Ok(open) => open
+            .into_iter()
+            .map(|step| runner_item(step, link.clone()))
+            .collect(),
+        Err(e) => vec![Item {
+            what: "Check the runner items".to_string(),
+            why: format!("The runner items do not read ({e}); an owner step may wait in them."),
+            source: Source::RunnerStep { id: String::new() },
+            link,
+            action: "Open the runner item".to_string(),
+            since: now,
+        }],
+    }
+}
+
+fn runner_item(step: WaitingItem, link: String) -> Item {
+    Item {
+        what: format!("{}: {}", step.unit, step.needs),
+        why: format!(
+            "{} Choices: {}; recommended {}.",
+            step.why,
+            step.choices.join(", "),
+            step.recommended
+        ),
+        source: Source::RunnerStep { id: step.id },
+        link,
+        action: "Open the runner item".to_string(),
+        since: step.opened,
     }
 }
 
@@ -510,8 +557,8 @@ pub fn load(data_dir: &Path) -> Result<Vec<Item>, CoreError> {
 }
 
 /// WAIT-W: `assemble` over the snapshot store and the local items in the app data folder, with
-/// the priority copy's item at `now` (`priority_items`, #344). The snapshot's items keep the
-/// `since` `seen.json` gives them (`carry_seen`).
+/// the priority copy's item at `now` (`priority_items`, #344) and the runner's open steps
+/// (`runner_items`). The snapshot's items keep the `since` `seen.json` gives them (`carry_seen`).
 pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
     let local = LocalItems::new(data_dir).load()?;
@@ -519,6 +566,7 @@ pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError
         carry_seen(data_dir, from_snapshots(&snaps)),
         local,
         priority_items(data_dir, now),
+        runner_items_at(data_dir, now),
     ]))
 }
 
