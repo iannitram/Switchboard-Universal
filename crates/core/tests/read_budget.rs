@@ -7,7 +7,6 @@ use std::sync::Mutex;
 use switchboard_core::clock::SystemClock;
 use switchboard_core::fleet::FleetBridge;
 use switchboard_core::read::budget::{load, refresh};
-use switchboard_core::CoreError;
 
 /// The two tests set `CLAUDE_CONFIG_DIR`, one at a time.
 static ENV: Mutex<()> = Mutex::new(());
@@ -55,7 +54,9 @@ fn a_session_log_that_cannot_be_read_is_still_an_error() {
     std::os::unix::fs::symlink(&projects, &log).unwrap();
 
     match load(&stub(), &SystemClock) {
-        Err(CoreError::Io(why)) => assert!(why.contains(&log.display().to_string()), "{why}"),
+        Err(switchboard_core::CoreError::Io(why)) => {
+            assert!(why.contains(&log.display().to_string()), "{why}")
+        }
         other => panic!("expected an io error, got {other:?}"),
     }
 }
