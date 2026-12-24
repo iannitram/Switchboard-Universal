@@ -1,6 +1,6 @@
 //! MCP `waiting` and `sky` with a snapshot file that does not read: the first content item stays
-//! what the command prints with `--json`, the warnings come in a second one. And the CLI names that file before
-//! a local items error. Run against the built binary.
+//! what the command prints with `--json`, the warnings come in a second one. And the CLI names
+//! that file before an error from a file read later. Run against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -148,4 +148,25 @@ fn sky_with_a_corrupt_snapshot_keeps_its_rows_and_names_the_file_second() {
     let warnings = json_of(&content[1])["warnings"].clone();
     assert_eq!(warnings.as_array().unwrap().len(), 1);
     assert_eq!(warnings[0]["file"], bad.display().to_string());
+}
+
+#[test]
+fn sky_names_the_snapshot_file_once_before_a_priority_copy_error() {
+    let data = data_dir("skyerror");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+    std::fs::write(data.join("priority.json"), "{ not json").unwrap();
+
+    let output = command(&data).arg("sky").output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 2, "{stderr}");
+    assert!(lines[0].starts_with("switchboard sky: "), "{stderr}");
+    assert!(lines[0].contains(&bad.display().to_string()), "{stderr}");
+    assert!(lines[0].ends_with("; skipped, run switchboard refresh"));
+    assert!(lines[1].starts_with("switchboard sky: parse: "), "{stderr}");
+    assert!(lines[1].contains("priority copy"), "{stderr}");
 }

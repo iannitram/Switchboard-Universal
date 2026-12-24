@@ -111,3 +111,28 @@ fn a_settings_file_that_does_not_read_still_gives_the_sky_without_jobs_and_says_
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].file.contains("settings.json"), "{warnings:?}");
 }
+
+#[test]
+fn the_sky_command_answers_the_models_own_fields_with_the_warnings_beside_them() {
+    let s = setup("reply", START.as_bytes());
+    std::fs::write(&s.settings, "{trunc").unwrap();
+    let answer = sky_at(&s.settings, Some(s.state.as_os_str()), &s.data, NOW).unwrap();
+    let reply = SkyReply {
+        model: answer.model.expect("a snapshot"),
+        warnings: answer.warnings,
+    };
+    let reply = serde_json::to_value(&reply).unwrap();
+    let keys: Vec<&String> = reply.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "ageMinutes",
+            "priorityAgeDays",
+            "constellations",
+            "warnings"
+        ]
+    );
+    assert_eq!(reply["constellations"][0]["repo"], json!("owner/alpha"));
+    let file = reply["warnings"][0]["file"].as_str().unwrap();
+    assert!(file.contains("settings.json"), "{reply}");
+}

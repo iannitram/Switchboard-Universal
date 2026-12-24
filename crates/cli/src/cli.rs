@@ -1902,20 +1902,35 @@ fn warn_left_out(command: &str, warnings: &[Warning]) {
 /// `warn_left_out`, but a warning that names one of the ledger `files` ends in `unread`, what
 /// the answer goes without.
 fn warn_left_out_or_unread(command: &str, warnings: &[Warning], files: &[PathBuf], unread: &str) {
-    for warning in warnings {
-        let ledger = files
-            .iter()
-            .any(|file| file.display().to_string() == warning.file);
-        let ending = if ledger {
-            unread
-        } else {
-            "skipped, run switchboard refresh"
-        };
-        eprintln!(
-            "switchboard {command}: {}; {ending}",
-            terminal_safe(&warning.reason)
-        );
+    for line in left_out_lines(command, warnings, files, unread) {
+        eprintln!("{line}");
     }
+}
+
+/// The stderr lines of `warn_left_out_or_unread`, one per warning.
+fn left_out_lines(
+    command: &str,
+    warnings: &[Warning],
+    files: &[PathBuf],
+    unread: &str,
+) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            let ledger = files
+                .iter()
+                .any(|file| file.display().to_string() == warning.file);
+            let ending = if ledger {
+                unread
+            } else {
+                "skipped, run switchboard refresh"
+            };
+            format!(
+                "switchboard {command}: {}; {ending}",
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
 }
 
 /// One line per item, in list order: `<what> | <why> | <action> | <link>`; no items gives the
@@ -2437,6 +2452,37 @@ mod load_reports_tests {
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, "card-1");
+    }
+}
+
+#[cfg(test)]
+mod left_out_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_file_says_refresh_and_a_ledger_file_says_what_is_not_shown() {
+        let ledger = PathBuf::from("state").join("ledger").join("m1.jsonl");
+        let warning = |file: &str, reason: &str| Warning {
+            file: file.to_string(),
+            reason: reason.to_string(),
+        };
+        let warnings = [
+            warning("snapshot/a__b.json", "parse: snapshot/a__b.json: bad"),
+            warning(&ledger.display().to_string(), "file: m1.jsonl: denied"),
+        ];
+        let files = [PathBuf::from("jobs.jsonl"), ledger];
+
+        assert_eq!(
+            left_out_lines("sky", &warnings, &files, "jobs in flight not shown"),
+            [
+                "switchboard sky: parse: snapshot/a__b.json: bad; skipped, run switchboard refresh",
+                "switchboard sky: file: m1.jsonl: denied; jobs in flight not shown",
+            ]
+        );
+        assert_eq!(
+            left_out_lines("star", &warnings[1..], &files, "job not shown"),
+            ["switchboard star: file: m1.jsonl: denied; job not shown"]
+        );
     }
 }
 
