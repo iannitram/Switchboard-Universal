@@ -4,9 +4,14 @@
 //! CLI-2: `switchboard refresh | backup <repo> | backup --all`, the GUI buttons.
 //! CLI-3: a repo archive (`archive <repo>`; nothing is ever deleted) or a restore over a live repo is refused and becomes a Waiting on you
 //! item; `--role <role> merge <repo>#<pr>` goes through CORE-3; inside a job worktree no role
-//! gives write actions. `--role budget-manager set_pool_cap <pool> <cap>` and `pool_edit <pool>
-//! [--plan <p>] [--cap <n>] [--reset <day time>] [--cost <n>]` edit a pool through
-//! `rules::guard_pool_edit` and `budget::save_pool_edit`, as MCP's tools do (#357, #374).
+//! gives write actions. These writes, with `drop` and `confirm restore`, go through
+//! `switchboard_core::guarded` with `CliWrites` as the adapter: the rules are there, and here are
+//! only the CLI's wording and exit codes. Under `--json` a guarded write gives the Error code of
+//! the core's error (`setting_missing` for an unset data or config folder); a `merge` failure is
+//! always `refused` or `in_job_worktree`.
+//! `--role budget-manager set_pool_cap <pool> <cap>` and `pool_edit <pool> [--plan <p>]
+//! [--cap <n>] [--reset <day time>] [--cost <n>]` edit a pool through `rules::guard_pool_edit`
+//! and `budget::save_pool_edit`, as MCP's tools do (#357, #374).
 //! `budget --refresh` re-reads the pools first (#374); `settings` prints the settings file (#373).
 //! The front door (#384): `ask`, `ask_as_job` and `rate`, in `cli_frontdoor.rs`.
 //! Workflow documents: `spec validate <file>` checks the core's typed spec without running it;
@@ -42,6 +47,7 @@ use switchboard_core::github::poll::{self, Poller};
 use switchboard_core::github::snapshot::SnapshotStore;
 use switchboard_core::github::transport::{GitHubTransport, HttpTransport};
 use switchboard_core::github::RepoSnapshot;
+use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
@@ -49,7 +55,7 @@ use switchboard_core::reports::{self, Filter, Report};
 use switchboard_core::rules::{self, Caller, Face, GuardedAction, Role, Verdict};
 use switchboard_core::settings::{self, Settings};
 use switchboard_core::sky;
-use switchboard_core::waiting::{self, guarded_item, Item, LocalItems};
+use switchboard_core::waiting::{self, Item, LocalItems};
 
 #[path = "cli_frontdoor.rs"]
 pub mod frontdoor;
@@ -92,89 +98,9 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      autopilot <roadmap | review | merge | weekly | satellite> [--dry-run] | \
                      autopilot status | spec validate <file> | roadmap lint <clone> | mcp>";
 
-/// The writes a CLI command can reach (CLI-3). The real ones are `CliWrites`; the tests pass
-/// fakes.
-pub trait Writes {
-    /// GH-5: merge only with a PASS on the head and CI green, through `merge_pr.py`. An error
-    /// is the refusal text.
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String>;
-    /// WAIT-1: add one Waiting on you item.
-    fn waiting(&self, item: &Item) -> Result<(), String>;
-    /// Whether Switchboard knows `repo` (a stored snapshot of `owner/name`, or a bare name).
-    /// An error is the reason it cannot tell.
-    fn knows_repo(&self, repo: &str) -> Result<bool, String>;
-    /// The `owner/name` that `repo` names among the repos Switchboard knows (#346): `Ok(None)`
-    /// when it knows none, an error when a bare name matches more than one owner or it cannot
-    /// tell. The default asks `knows_repo` and keeps `repo` as given.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        self.knows_repo(repo)
-            .map(|known| known.then(|| repo.to_string()))
-    }
-    /// #347: turn down every waiting request for `action` (`confirm::drop_requests_for`). `Ok`
-    /// is one line for each request dropped, an error the refusal text. The default has no
-    /// Waiting list to drop from.
-    fn drop_requests(
-        &self,
-        action: &GuardedAction,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let _ = (action, caller);
-        Err("drop: no Waiting on you list here".to_string())
-    }
-    /// #426: confirm the waiting request to restore `typed` (an `owner/name`, as typed) into the
-    /// new private repo `into` (`confirm::confirm_into`). `Ok` is the plain lines of what was
-    /// done, an error the refusal text. The default has no Waiting on you list to confirm from.
-    fn confirm_restore_new(
-        &self,
-        typed: &str,
-        into: &str,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let _ = (typed, into, caller);
-        Err("confirm: no Waiting on you list here".to_string())
-    }
-}
-
-/// Whether `repo` names one of `known` (each `owner/name`): the whole `owner/name`, or, when
-/// `repo` has no `/`, the name part.
-pub fn repo_known(repo: &str, known: &[String]) -> bool {
-    known
-        .iter()
-        .any(|full| full == repo || (!repo.contains('/') && full.rsplit('/').next() == Some(repo)))
-}
-
-/// #346: the one `owner/name` of `known` that `repo` names: the whole `owner/name`, or, when
-/// `repo` has no `/`, the only one whose name part it is. `Ok(None)` when none does; an error
-/// naming the matches when a bare name matches more than one owner.
-pub fn resolve_repo<'a>(
-    repo: &str,
-    known: impl IntoIterator<Item = &'a str>,
-) -> Result<Option<&'a str>, String> {
-    let known: Vec<&'a str> = known.into_iter().collect();
-    if let Some(full) = known.iter().find(|full| **full == repo) {
-        return Ok(Some(full));
-    }
-    if repo.contains('/') {
-        return Ok(None);
-    }
-    let mut matches: Vec<&'a str> = known
-        .into_iter()
-        .filter(|full| full.contains('/') && full.rsplit('/').next() == Some(repo))
-        .collect();
-    matches.sort_unstable();
-    matches.dedup();
-    match matches.as_slice() {
-        [] => Ok(None),
-        [one] => Ok(Some(one)),
-        many => Err(format!(
-            "{repo} matches {}; name it as <owner>/{repo}",
-            many.join(" and ")
-        )),
-    }
-}
-
-/// The real writes (CLI-3): a merge through GH-5 from the stored snapshot, and the Waiting on
-/// you item into the local items. `None` folders are named in the refusal.
+/// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored
+/// snapshot, and the Waiting on you item into the local items. `None` folders are named in the
+/// refusal.
 pub struct CliWrites {
     /// The app data folder: the snapshot store and `waiting/local.json`.
     pub data: Option<PathBuf>,
@@ -210,8 +136,13 @@ impl CliWrites {
             .as_deref()
             .ok_or("set SWITCHBOARD_DATA to the app data folder")?;
         let store = SnapshotStore::new(data);
-        let snaps = readable_snapshots(&store, repo)?;
-        let full = resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))?;
+        // An unreadable snapshot's error names a file: made safe for the terminal.
+        let snaps = guarded::snapshots_for(&store, repo).map_err(|e| match e {
+            CoreError::Refused(why) => terminal_safe(&why),
+            other => other.to_string(),
+        })?;
+        let full = guarded::resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))
+            .map_err(|e| error_text(&e))?;
         let snap = full
             .and_then(|full| snaps.iter().find(|snap| snap.repo == full))
             .ok_or_else(|| format!("no snapshot of {repo}; run switchboard refresh"))?;
@@ -233,8 +164,9 @@ impl CliWrites {
         if !clone.is_dir() {
             return Err(format!("no clone at {}", clone.display()));
         }
-        // Only `--role project-manager` outside a job worktree reaches `Writes::merge` (the
-        // guard in `write_command`), so this is the caller that was allowed.
+        // Only `--role project-manager` outside a job worktree reaches `GuardedWrites::merge`
+        // (`guarded::ask` here, MCP's guard before `real_merge`), so this is the caller that was
+        // allowed.
         let caller = Caller {
             face: Face::Cli,
             role: Some(Role::ProjectManager),
@@ -270,127 +202,81 @@ impl CliWrites {
     }
 }
 
-impl Writes for CliWrites {
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String> {
+impl GuardedWrites for CliWrites {
+    /// Every failure is `Refused` with the `merge <repo>#<pr>:` prefix, so both faces that run
+    /// this merge answer alike.
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
         self.try_merge(repo, pr)
-            .map_err(|why| format!("merge {repo}#{pr}: {why}"))
+            .map_err(|why| CoreError::Refused(format!("merge {repo}#{pr}: {why}")))
     }
 
     /// WAIT-1: the item goes into the local items; asking twice, from any face, keeps one.
-    fn waiting(&self, item: &Item) -> Result<(), String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("waiting: set SWITCHBOARD_DATA to the app data folder")?;
-        LocalItems::new(data)
-            .add_new(item.clone())
-            .map(|_| ())
-            .map_err(|e| format!("waiting: {e}"))
-    }
-
-    /// The repos of the stored snapshots, from the app data folder.
-    fn knows_repo(&self, repo: &str) -> Result<bool, String> {
-        self.full_repo(repo).map(|full| full.is_some())
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        guarded::file(self.data_folder()?, item)
     }
 
     /// #346: `repo` resolved against the stored snapshots' `owner/name`s.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("set SWITCHBOARD_DATA to the app data folder")?;
-        let snaps = readable_snapshots(&SnapshotStore::new(data), repo)?;
-        resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))
-            .map(|full| full.map(str::to_string))
-    }
-
-    fn confirm_restore_new(
-        &self,
-        typed: &str,
-        into: &str,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        self.try_confirm_restore_new(typed, into, caller)
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+        guarded::full_repo(self.data_folder()?, repo)
     }
 
     fn drop_requests(
         &self,
         action: &GuardedAction,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("drop: set SWITCHBOARD_DATA to the app data folder")?;
-        confirm::drop_requests_for(data, action, caller)
-            .map(|dropped| dropped.lines)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => why,
-                other => format!("drop: {other}"),
-            })
+    ) -> Result<Vec<String>, CoreError> {
+        confirm::drop_requests_for(self.data_folder()?, action, caller).map(|dropped| dropped.lines)
     }
-}
 
-impl CliWrites {
-    /// #426: the restore of `typed`'s backup into `into`, through `confirm::confirm_into` as the
-    /// app confirms it, the settings read from the app config folder.
-    fn try_confirm_restore_new(
+    /// #426: the restore of `typed`'s backup into `into`, the settings read from the app config
+    /// folder. They are read only when a request waits: with none, the core says so, whatever
+    /// the config folder holds.
+    fn confirm_restore_new(
         &self,
         typed: &str,
         into: &str,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("confirm: set SWITCHBOARD_DATA to the app data folder")?;
+    ) -> Result<Vec<String>, CoreError> {
+        let data = self.data_folder()?;
         let action = GuardedAction::RestoreOverLive {
             repo: typed.to_string(),
         };
-        let text = match confirm::request_text_for(data, &action) {
-            Ok(Some(text)) => text,
-            Ok(None) => {
-                return Err(format!(
-                    "restore over {typed}: no such request is waiting on you; nothing was changed"
-                ))
-            }
-            Err(e) => return Err(format!("confirm: {e}")),
+        let settings = if confirm::request_text_for(data, &action)?.is_some() {
+            let config = config_dir().ok_or(CoreError::MissingPath(guarded::CONFIG_FOLDER))?;
+            settings::load(&config.join("settings.json"))?
+        } else {
+            Settings::default()
         };
-        let config = config_dir()
-            .ok_or_else(|| format!("confirm: set {CONFIG_ENV} to the app config folder"))?;
-        let settings =
-            settings::load(&config.join("settings.json")).map_err(|e| format!("confirm: {e}"))?;
-        confirm::confirm_into(&settings, data, &text, typed, Some(into), caller)
-            .map(|done| {
-                let mut lines = vec![format!("{}: done", done.what)];
-                lines.extend(done.lines);
-                if !done.cleared {
-                    lines.push("The request stays in Waiting on you.".to_string());
-                }
-                lines
-            })
-            .map_err(|e| match e {
-                CoreError::Refused(why) => why,
-                other => format!("confirm: {other}"),
-            })
+        let done = guarded::confirm_restore_new(&settings, data, typed, into, caller)?;
+        let mut lines = vec![format!("{}: done", done.what)];
+        lines.extend(done.lines);
+        if !done.cleared {
+            lines.push("The request stays in Waiting on you.".to_string());
+        }
+        Ok(lines)
     }
 }
 
-/// The stored snapshots for a write on `repo`. A snapshot file that does not read and could be
-/// `repo` (its `owner/name`, or the name part for a bare name) is the error, so `merge` and
-/// `delete` never work from a view missing the repo they name, nor pick another owner's repo of
-/// the same name (#350).
-fn readable_snapshots(store: &SnapshotStore, repo: &str) -> Result<Vec<RepoSnapshot>, String> {
-    let (snaps, bad) = store.load_each().map_err(|e| e.to_string())?;
-    match bad
-        .iter()
-        .find(|file| repo_known(repo, std::slice::from_ref(&file.repo)))
-    {
-        Some(file) => Err(format!(
-            "{}; run switchboard refresh",
-            terminal_safe(&file.error)
-        )),
-        None => Ok(snaps),
+impl CliWrites {
+    /// The app data folder, or the error that names it.
+    fn data_folder(&self) -> Result<&Path, CoreError> {
+        self.data
+            .as_deref()
+            .ok_or(CoreError::MissingPath(guarded::DATA_FOLDER))
+    }
+}
+
+/// A core error as the CLI words it. The command's prefix is the caller's to add.
+fn error_text(error: &CoreError) -> String {
+    match error {
+        CoreError::Refused(why) => why.clone(),
+        CoreError::MissingPath(guarded::DATA_FOLDER) => {
+            format!("set {DATA_ENV} to the app data folder")
+        }
+        CoreError::MissingPath(guarded::CONFIG_FOLDER) => {
+            format!("set {CONFIG_ENV} to the app config folder")
+        }
+        other => other.to_string(),
     }
 }
 
@@ -402,7 +288,9 @@ pub(crate) fn real_merge(repo: &str, pr: u64) -> Result<(), String> {
         // Cannot tell where we are: fail closed, no writes.
         Err(_) => true,
     };
-    CliWrites::from_env(in_job_worktree).merge(repo, pr)
+    CliWrites::from_env(in_job_worktree)
+        .merge(repo, pr)
+        .map_err(|e| error_text(&e))
 }
 
 /// A transport that only answers with why there is no GitHub token.
@@ -524,7 +412,7 @@ pub fn run_with(
     argv: &[String],
     cwd: &Path,
     now: UnixSeconds,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let json_requested = argv.iter().any(|word| word == "--json");
@@ -955,7 +843,7 @@ fn write_command(
     args: &super::Args,
     cwd: &Path,
     now: UnixSeconds,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let command = match args.command.first().map(String::as_str).unwrap_or_default() {
@@ -1009,55 +897,53 @@ fn write_command(
     };
     // `archive` and `restore` of a repo Switchboard does not know write nothing (fail closed
     // when it cannot tell); a bare name is stored as the one `owner/name` it names (#346), so
-    // the item links to the repo and asking with either spelling keeps one item.
-    let mut action = action;
-    match &mut action {
-        GuardedAction::DeleteRepo { repo } | GuardedAction::RestoreOverLive { repo } => {
-            match writes.full_repo(repo) {
-                Ok(Some(full)) => *repo = full,
-                Ok(None) => {
-                    return die(
-                        ErrorCode::NotFound,
-                        1,
-                        format!("switchboard: no such repo: {repo}"),
-                        None,
-                        args.json,
-                        err,
-                    );
-                }
-                Err(e) => {
-                    return die(
-                        ErrorCode::Refused,
-                        1,
-                        format!("switchboard: {command}: {e}"),
-                        None,
-                        args.json,
-                        err,
-                    );
-                }
+    // the item links to the repo and asking with either spelling keeps one item. A merge is left
+    // as typed: `GuardedWrites::merge` resolves it.
+    let action = match resolve_action(command, action, false, args.json, writes, err) {
+        Ok(action) => action,
+        Err(code) => return code,
+    };
+    match guarded::ask(&guard_for(args, cwd), &action, "the CLI", now, writes) {
+        Ok(Asked::Merged) => emit(&format!("{}: done\n", guarded::request_text(&action))),
+        Ok(Asked::Waiting { refusal, filed }) => {
+            if let Err(e) = filed {
+                let _ = writeln!(err, "waiting: {}", error_text(&e));
             }
+            refuse(err, &refusal, args.json)
         }
-        // A merge never asks here: `Writes::merge` resolves the repo itself and refuses a bare
-        // name that matches more than one owner.
-        GuardedAction::Merge { .. } => {}
+        Err(e) => refuse_error(err, &error_text(&e), &e, args.json),
     }
-    match rules::guard(&guard_for(args, cwd), &action) {
-        Verdict::Allow => match &action {
-            GuardedAction::Merge { repo, pr } => match writes.merge(repo, *pr) {
-                Ok(()) => emit(&format!("merge {repo}#{pr}: done\n")),
-                Err(text) => refuse(err, &text, args.json),
-            },
-            // The guard allows only a merge from the CLI (CORE-3).
-            _ => refuse(err, &request_text(&action), args.json),
-        },
-        Verdict::ToWaiting(text) => {
-            let asked = format!("I was asked from the CLI to {}", request_text(&action));
-            if let Err(e) = writes.waiting(&guarded_item(&action, &asked, now)) {
-                let _ = writeln!(err, "{e}");
-            }
-            refuse(err, &text, args.json)
+}
+
+/// `guarded::resolve` for `command`: the action with its repo named in full, or the exit code of
+/// the refusal it has already printed.
+fn resolve_action(
+    command: &str,
+    action: GuardedAction,
+    as_written: bool,
+    json: bool,
+    writes: &dyn GuardedWrites,
+    err: &mut dyn Write,
+) -> Result<GuardedAction, ExitCode> {
+    let typed = match &action {
+        GuardedAction::Merge { repo, .. }
+        | GuardedAction::DeleteRepo { repo }
+        | GuardedAction::RestoreOverLive { repo } => repo.clone(),
+    };
+    match guarded::resolve(action, as_written, writes) {
+        Ok(Some(action)) => Ok(action),
+        Ok(None) => Err(die(
+            ErrorCode::NotFound,
+            1,
+            format!("switchboard: no such repo: {typed}"),
+            None,
+            json,
+            err,
+        )),
+        Err(e) => {
+            let text = format!("switchboard: {command}: {}", terminal_safe(&error_text(&e)));
+            Err(refuse_error(err, &text, &e, json))
         }
-        Verdict::Refuse(text) => refuse(err, &text, args.json),
     }
 }
 
@@ -1071,7 +957,7 @@ fn write_command(
 fn drop_command(
     args: &super::Args,
     cwd: &Path,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let words: Vec<&str> = args.command[1..].iter().map(String::as_str).collect();
@@ -1088,38 +974,19 @@ fn drop_command(
             );
         }
     };
-    let repo = match writes.full_repo(repo) {
-        Ok(Some(full)) => full,
-        Ok(None) if repo.contains('/') => repo.to_string(),
-        Ok(None) => {
-            return die(
-                ErrorCode::NotFound,
-                1,
-                format!("switchboard: no such repo: {repo}"),
-                None,
-                args.json,
-                err,
-            );
-        }
-        Err(e) => {
-            return die(
-                ErrorCode::Refused,
-                1,
-                format!("switchboard: drop: {e}"),
-                None,
-                args.json,
-                err,
-            );
-        }
-    };
+    let repo = repo.to_string();
     let action = if kind != "restore" {
         GuardedAction::DeleteRepo { repo }
     } else {
         GuardedAction::RestoreOverLive { repo }
     };
+    let action = match resolve_action("drop", action, true, args.json, writes, err) {
+        Ok(action) => action,
+        Err(code) => return code,
+    };
     match writes.drop_requests(&action, &guard_for(args, cwd)) {
         Ok(lines) => emit(&format!("{}\n", lines.join("\n"))),
-        Err(text) => refuse(err, &text, args.json),
+        Err(e) => refuse_prefixed(err, "drop", &e, args.json),
     }
 }
 
@@ -1130,13 +997,13 @@ fn drop_command(
 /// core checks it again. No role is allowed, as the confirm is mine; nothing inside a job
 /// worktree. Only a restore into a new repo is confirmed here: an archive, and a restore over
 /// a live repo, are confirmed in the app (CORE-3).
-/// It goes through `Writes::confirm_restore_new`, `confirm::request_text_for` and
+/// It goes through `GuardedWrites::confirm_restore_new` to `guarded::confirm_restore_new` and
 /// `confirm::confirm_into`, under `rules::guard_restore_new`.
 fn confirm_command(
     args: &super::Args,
     into: Option<&str>,
     cwd: &Path,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let words: Vec<&str> = args.command[1..].iter().map(String::as_str).collect();
@@ -1173,7 +1040,7 @@ fn confirm_command(
     };
     match writes.confirm_restore_new(typed, into, &caller) {
         Ok(lines) => emit(&format!("{}\n", lines.join("\n"))),
-        Err(text) => refuse(err, &text, args.json),
+        Err(e) => refuse_prefixed(err, "confirm", &e, args.json),
     }
 }
 
@@ -1206,15 +1073,6 @@ fn guard_for(args: &super::Args, cwd: &Path) -> Caller {
     }
 }
 
-/// The action as the guard words it, e.g. `archive owner/switchboard`: `delete` archives.
-fn request_text(action: &GuardedAction) -> String {
-    match action {
-        GuardedAction::Merge { repo, pr } => format!("merge {repo}#{pr}"),
-        GuardedAction::DeleteRepo { repo } => format!("archive {repo}"),
-        GuardedAction::RestoreOverLive { repo } => format!("restore over {repo}"),
-    }
-}
-
 /// A refusal: its text on stderr, exit 1.
 pub(crate) fn refuse(err: &mut dyn Write, text: &str, json: bool) -> ExitCode {
     let code = if rules::is_job_worktree_refusal(text) {
@@ -1223,6 +1081,27 @@ pub(crate) fn refuse(err: &mut dyn Write, text: &str, json: bool) -> ExitCode {
         ErrorCode::Refused
     };
     die(code, 1, text.to_string(), None, json, err)
+}
+
+/// A core error from a guarded write: `text` on stderr, exit 1, with the error's own code under
+/// `--json` unless the text is the job worktree refusal.
+fn refuse_error(err: &mut dyn Write, text: &str, error: &CoreError, json: bool) -> ExitCode {
+    let code = if rules::is_job_worktree_refusal(text) {
+        ErrorCode::InJobWorktree
+    } else {
+        ErrorBody::from(error).code
+    };
+    die(code, 1, text.to_string(), None, json, err)
+}
+
+/// `refuse_error` for `drop` and `confirm`: a refusal is printed as it is, any other error after
+/// the command's name.
+fn refuse_prefixed(err: &mut dyn Write, command: &str, error: &CoreError, json: bool) -> ExitCode {
+    let text = match error {
+        CoreError::Refused(why) => why.clone(),
+        other => format!("{command}: {}", error_text(other)),
+    };
+    refuse_error(err, &text, error, json)
 }
 
 /// `<repo>#<pr>`: a non-empty repo and a PR number from 1.
@@ -2247,8 +2126,8 @@ pub(crate) fn sky_answer(data: &Path) -> Result<Value, Fail> {
 /// `owner/name` or the bare name.
 pub(crate) fn constellation_answer(data: &Path, repo: &str) -> Result<Value, Fail> {
     let (model, _) = sky_model(data)?;
-    let full = resolve_repo(repo, model.constellations.iter().map(|c| c.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {e}")))?;
+    let full = guarded::resolve_repo(repo, model.constellations.iter().map(|c| c.repo.as_str()))
+        .map_err(|e| fail(1, format!("switchboard: {}", error_text(&e))))?;
     let found = full.and_then(|full| model.constellations.iter().find(|c| c.repo == full));
     match found {
         Some(c) => {
@@ -2336,8 +2215,8 @@ fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
         ));
     };
     let snaps = snapshots("star", data)?;
-    let full = resolve_repo(repo, snaps.iter().map(|s| s.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {e}")))?;
+    let full = guarded::resolve_repo(repo, snaps.iter().map(|s| s.repo.as_str()))
+        .map_err(|e| fail(1, format!("switchboard: {}", error_text(&e))))?;
     let snap = full.and_then(|full| snaps.iter().find(|s| s.repo == full));
     let Some((snap, issue)) =
         snap.and_then(|s| Some((s, s.issues.iter().find(|i| i.number == number)?)))
