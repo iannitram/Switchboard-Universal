@@ -36,8 +36,11 @@ impl From<&Unreadable> for Warning {
     }
 }
 
-/// The end of the reason of a warning for a list a read cut short at its cap. A refresh does not
-/// bring back what a cap cut, so the CLI prints such a reason with no other ending.
+/// What follows `<repo>: ` in the reason of a warning for a list a read cut short at its cap.
+pub const CAP_START: &str = "the read stopped at ";
+
+/// The end of that reason. A refresh does not bring back what a cap cut, so the CLI prints such a
+/// reason with no other ending.
 pub const CAP_ENDING: &str = "the rest is not shown";
 
 /// Every stored snapshot in `data` that reads, sorted by repo name; a warning for every file
@@ -58,19 +61,23 @@ pub fn snapshots(data: &Path) -> Result<(Vec<RepoSnapshot>, Vec<Warning>), CoreE
             };
             warnings.push(Warning {
                 file: snap.repo.clone(),
-                reason: format!(
-                    "{}: the read stopped at {cap} {what}; {CAP_ENDING}",
-                    snap.repo
-                ),
+                reason: format!("{}: {CAP_START}{cap} {what}; {CAP_ENDING}", snap.repo),
             });
         }
     }
     Ok((snaps, warnings))
 }
 
-/// Whether `warning` says a read stopped at a cap (`snapshots`), not that a file did not read.
+/// Whether `warning` says a read stopped at a cap (`snapshots`), not that a file did not read:
+/// its `reason` is its `file` (the repo), `: `, `CAP_START`, and ends in `CAP_ENDING`. The reason
+/// of a file that does not read begins with the kind of error, never with the file, so no error
+/// text passes for one. `app/src/WarningLine.tsx` tells the two apart by the same rule.
 pub fn is_cap_warning(warning: &Warning) -> bool {
-    warning.reason.ends_with(CAP_ENDING)
+    warning
+        .reason
+        .strip_prefix(warning.file.as_str())
+        .and_then(|rest| rest.strip_prefix(": "))
+        .is_some_and(|rest| rest.starts_with(CAP_START) && rest.ends_with(CAP_ENDING))
 }
 
 /// The warning for the fleet ledger `files` that `joblog::read_ledger` failed on with `error`:

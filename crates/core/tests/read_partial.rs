@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use switchboard_core::github::snapshot::SnapshotStore;
 use switchboard_core::github::{Issue, RepoSnapshot};
-use switchboard_core::read::{sky, snapshots, waiting};
+use switchboard_core::read::{is_cap_warning, sky, snapshots, waiting, Warning};
 
 /// 2026-11-08T07:00:00Z
 const NOW: i64 = 1_794_121_200;
@@ -115,4 +115,54 @@ fn the_waiting_and_sky_views_carry_the_cap_warnings() {
 
     let sky_answer = sky::load(&dir, None, NOW).unwrap();
     assert_eq!(reasons(&sky_answer.warnings), expected);
+}
+
+#[test]
+fn only_a_warning_built_for_a_cap_is_a_cap_warning() {
+    let dir = data_dir("told-apart");
+    save_partial(&dir);
+    let bad = SnapshotStore::new(&dir).path_for("o/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let (_, warnings) = snapshots(&dir).unwrap();
+
+    let told: Vec<bool> = warnings.iter().map(is_cap_warning).collect();
+    assert_eq!(told, [false, true, true]);
+    // A file's error text that happens to end as a cap warning does is still a file's warning.
+    let file = Warning {
+        file: "/d/snapshot/o__a.json".to_string(),
+        reason: "parse: /d/snapshot/o__a.json: the rest is not shown".to_string(),
+    };
+    assert!(!is_cap_warning(&file));
+    // So is one that names its file first but says something else.
+    let other = Warning {
+        file: "o/a".to_string(),
+        reason: "o/a: denied; the rest is not shown".to_string(),
+    };
+    assert!(!is_cap_warning(&other));
+}
+
+#[test]
+fn every_capped_list_is_named_with_its_cap_and_any_other_word_is_skipped() {
+    let dir = data_dir("words");
+    let snap = RepoSnapshot {
+        repo: "o/a".to_string(),
+        read_at: NOW - 60,
+        partial: ["labels", "stars", "milestones"]
+            .map(str::to_string)
+            .to_vec(),
+        ..RepoSnapshot::default()
+    };
+    SnapshotStore::new(&dir).save(&snap).unwrap();
+
+    let (_, warnings) = snapshots(&dir).unwrap();
+
+    let reasons: Vec<&str> = warnings.iter().map(|w| w.reason.as_str()).collect();
+    assert_eq!(
+        reasons,
+        [
+            "o/a: the read stopped at 100 labels; the rest is not shown",
+            "o/a: the read stopped at 50 milestones; the rest is not shown",
+        ]
+    );
 }
