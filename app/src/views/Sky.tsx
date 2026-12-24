@@ -169,6 +169,7 @@ export function Sky() {
     const { error } = answer;
     return (
       <>
+        <WarningLine warnings={error.warnings ?? []} />
         <Empty view="Sky" />
         <Refresh onDone={load} />
         <p role="alert">

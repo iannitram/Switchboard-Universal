@@ -23,6 +23,10 @@ pub struct RepoSnapshot {
     pub roadmap_md: Option<String>,
     /// docs/code-map.md on the default branch, if any.
     pub code_map_md: Option<String>,
+    /// The lists this read cut short at its cap, out of `issues`, `labels`, `milestones` and
+    /// `pulls`, in that order. Empty for a whole read and for a snapshot stored before the field.
+    #[serde(default)]
+    pub partial: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +89,11 @@ impl SnapshotStore {
         SnapshotStore {
             dir: data_dir.join("snapshot"),
         }
+    }
+
+    /// The app data folder the store was made over: the parent of its `snapshot` folder.
+    pub fn data_dir(&self) -> Option<&Path> {
+        self.dir.parent()
     }
 
     /// The file for `owner/name`: `<dir>/<owner>__<name>.json`.

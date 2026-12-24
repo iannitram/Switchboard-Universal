@@ -1,0 +1,41 @@
+{
+  "id": "it-ticket-repo",
+  "issue": 584,
+  "what": "WAIT-1: each item is linked to its source. `Source::ItTicket { number }` (crates/core/src/waiting.rs) holds the issue number without the repo, unlike `NeedsMe`, `ReviewFail` and `LadderAtFable`. (1) Make it `ItTicket { #[serde(default)] repo: String, number: u64 }` (the doc comment says `repo` is `owner/name`, empty only in a file written before the field), and in `from_snapshots` build it with `repo: repo.clone()`. (2) State files. `<data>/waiting/seen.json` holds items with their source, and one written before this change has `{\"ItTicket\":{\"number\":8}}`; with `serde(default)` it still loads, with an empty repo. So that such an item keeps its first-seen time, `carry` matches an old item to a new one when their links are equal and either their sources are equal or both are `ItTicket` with the same number and the old one's repo is empty (add a private `fn same_source(old: &Source, new: &Source) -> bool`). The next `record_seen` then writes the item back with its repo. `<data>/waiting/local.json` never holds an IT ticket item (they come from the snapshot only); one found there loads the same way and is left as it is. No file is rewritten just to add the field. (3) Two locked tests build the old shape and stop compiling; change only these constructions: in crates/core/tests/waiting_local.rs, `item(\"7\", 7, Source::ItTicket { number: 8 })` becomes `item(\"7\", 7, Source::ItTicket { repo: \"o/r\".into(), number: 8 })`; in crates/core/tests/waiting_handoffs.rs, `&Source::ItTicket { number: 1 }` becomes `&Source::ItTicket { repo: \"owner/pipeline\".to_string(), number: 1 }`. Nothing else builds or matches the variant (`it::ItTicket` in it.rs is another type). The JSON a face gets for such an item's `source` gains the `repo` key; no test pins that object and no face reads it. Write the new test first in crates/core/tests/waiting_it_repo.rs. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "`from_snapshots` over a snapshot of `owner/pipeline` with an open issue 1 labelled `it` and as needing me gives the source `ItTicket { repo: \"owner/pipeline\", number: 1 }`.",
+    "The JSON `{\"ItTicket\":{\"number\":8}}` deserializes to `ItTicket { repo: \"\", number: 8 }`, and `ItTicket { repo: \"o/r\", number: 8 }` serializes with both keys.",
+    "With a `seen.json` written in the old shape for that ticket at T0 (the same link), `carry_seen` gives the new item `since` = T0, and after `record_seen` the file holds the item with its repo and `since` = T0.",
+    "Two tickets with the same number in two repos keep two times: their links differ.",
+    "`waiting_carry.rs`, `waiting_since.rs`, `waiting_snapshot.rs`, `waiting_load.rs` and `read_waiting.rs` pass unedited; `waiting_local.rs` and `waiting_handoffs.rs` pass with only the one construction changed in each."
+  ],
+  "files_allowed": [
+    "crates/core/src/waiting.rs",
+    "crates/core/tests/waiting_local.rs",
+    "crates/core/tests/waiting_handoffs.rs",
+    "crates/core/tests/waiting_it_repo.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/waiting_it_repo.rs",
+    "crates/core/tests/waiting_local.rs",
+    "crates/core/tests/waiting_handoffs.rs",
+    "crates/core/tests/waiting_carry.rs",
+    "crates/core/tests/waiting_since.rs"
+  ],
+  "verify": [
+    {
+      "name": "waiting_it_repo",
+      "cmd": "cargo test -p switchboard-core --test waiting_it_repo",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/waiting.rs"
+  ]
+}

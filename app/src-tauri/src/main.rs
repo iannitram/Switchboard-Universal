@@ -1,6 +1,6 @@
 //! The Tauri shell (SHELL-1). One window; the React face (`app/src/`) draws the Sky, Waiting
-//! on you, Reports, Budget and Chat views. Every command here is a thin call into
-//! `switchboard_core`; no rule lives in this crate (SPEC.md, Implementation decisions).
+//! on you, Reports, Budget, Chat, Loadout and Settings views. Every command here is a thin call
+//! into `switchboard_core`; no rule lives in this crate (SPEC.md, Implementation decisions).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -75,7 +75,9 @@ fn print_report(state: &commands::AppState, report: &run::PassReport) {
 /// `switchboard autopilot <pass>` runs), holding the GitHub lock so no poll writes a snapshot
 /// while they read. Jobs go to `<data>/autopilot/jobs/`; clones are found beside the pipeline
 /// repo. A setting that is not set starts nothing; no machine name starts no review. #385: the
-/// passes hold the autopilot lock; when a headless run holds it this round is skipped.
+/// passes hold the autopilot lock; when a headless run holds it this round is skipped. The
+/// weekly backup, the last of the passes, lets the GitHub lock go before it starts: it takes
+/// minutes and writes no snapshot, and a confirm or a Refresh waits for that lock.
 fn autopilot_after_poll(
     handle: &tauri::AppHandle,
     data: &std::path::Path,
@@ -109,6 +111,7 @@ fn autopilot_after_poll(
         qwen_probe: Box::new(passes::http_qwen_probe),
         retry_wait: passes::PM_RETRY_WAIT,
     };
+    let held = std::cell::RefCell::new(None);
     let env = run::RunEnv {
         data_dir: data,
         pipeline_root: &pipeline_root,
@@ -120,20 +123,26 @@ fn autopilot_after_poll(
         dry_run: false,
         lock_wait: Duration::ZERO,
         // AUTO-5, #432 (ruling 8): the weekly backup runs inside the passes lock, so no other
-        // run's passes start while it works. It holds this poll thread while it runs.
+        // run's passes start while it works. It holds this poll thread while it runs, but not
+        // the GitHub lock.
         backup: &|repos: &[String]| {
+            drop(held.take());
             let now = SystemClock.now();
             switchboard_core::backup_run::backup_all_recorded(&settings, data, repos, now)
         },
     };
-    let reports = {
-        let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());
-        run::run_poll_passes(&env, &run::Pass::AFTER_POLL, &mut starter)
-    };
+    held.replace(Some(state.github.lock().unwrap_or_else(|p| p.into_inner())));
+    let reports = run::run_poll_passes(&env, &run::Pass::AFTER_POLL, &mut starter);
+    drop(held.take());
     let reports = match reports {
         Ok(reports) => reports,
         Err(e) => return eprintln!("autopilot: {e}"),
     };
+    // GH-3: a merge wrote to its repo, so the views read again now.
+    let merged = commands::repos_merged(&reports);
+    if !merged.is_empty() {
+        let _ = handle.emit(live::SNAPSHOT_EVENT, merged);
+    }
     for report in reports {
         print_report(&state, &report);
     }

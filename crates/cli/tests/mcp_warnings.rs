@@ -81,14 +81,14 @@ fn json_of(item: &Value) -> Value {
 }
 
 #[test]
-fn a_corrupt_snapshot_adds_a_second_content_item_naming_the_file() {
+fn a_corrupt_snapshot_adds_a_warnings_item_after_the_items_naming_the_file() {
     let data = data_dir("corrupt");
     let bad = SnapshotStore::new(&data).path_for("owner/bad");
     std::fs::write(&bad, "[1, 2").unwrap();
 
     let content = mcp_waiting(&data, json!({}));
 
-    assert_eq!(content.len(), 2, "{content:?}");
+    assert_eq!(content.len(), 3, "{content:?}");
     let items = cli_waiting(&data);
     assert_eq!(items.as_array().unwrap().len(), 2);
     assert_eq!(json_of(&content[0]), items);
@@ -105,17 +105,18 @@ fn a_corrupt_snapshot_adds_a_second_content_item_naming_the_file() {
 
     // `limit` cuts the items, not the warnings.
     let limited = mcp_waiting(&data, json!({ "limit": 1 }));
-    assert_eq!(limited.len(), 2);
+    assert_eq!(limited.len(), 3);
     assert_eq!(json_of(&limited[0]), json!([items[0]]));
     assert_eq!(json_of(&limited[1]), second);
 }
 
 #[test]
-fn with_no_corrupt_file_there_is_exactly_one_content_item() {
+fn with_no_corrupt_file_there_is_no_warnings_item() {
     let data = data_dir("clean");
     let content = mcp_waiting(&data, json!({}));
-    assert_eq!(content.len(), 1, "{content:?}");
+    assert_eq!(content.len(), 2, "{content:?}");
     assert_eq!(json_of(&content[0]), cli_waiting(&data));
+    assert!(json_of(&content[1]).get("warnings").is_none());
 }
 
 #[test]

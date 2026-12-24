@@ -21,6 +21,7 @@ fn snap(repo: &str, read_at: i64) -> RepoSnapshot {
         read_at,
         etag: Some("W/\"abc\"".to_string()),
         archived: false,
+        partial: Vec::new(),
         issues: vec![Issue {
             number: 14,
             title: "GH-1: snapshot store on disk".to_string(),

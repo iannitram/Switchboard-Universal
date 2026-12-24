@@ -64,7 +64,10 @@ fn an_it_ticket_that_needs_me_is_one_it_item() {
     assert_eq!(
         sources,
         [
-            &Source::ItTicket { number: 1 },
+            &Source::ItTicket {
+                repo: "owner/pipeline".to_string(),
+                number: 1
+            },
             &Source::NeedsMe {
                 repo: "owner/pipeline".to_string(),
                 number: 3
@@ -78,7 +81,7 @@ fn an_it_ticket_that_needs_me_is_one_it_item() {
     assert_eq!(items[1].action, "Open issue");
 }
 
-/// An IT ticket's source has no repo: two repos' tickets with one number are still two items,
+/// An IT ticket's source names its repo: two repos' tickets with one number are two items,
 /// each with the time it first showed.
 #[test]
 fn it_tickets_with_one_number_in_two_repos_keep_their_own_times() {
@@ -90,7 +93,7 @@ fn it_tickets_with_one_number_in_two_repos_keep_their_own_times() {
     };
     let seen = from_snapshots(&[snap("owner/a", 100), snap("owner/b", 200)]);
     let next = from_snapshots(&[snap("owner/b", NOW), snap("owner/a", NOW)]);
-    assert_eq!(next[0].source, next[1].source);
+    assert_ne!(next[0].source, next[1].source);
     let carried = carry(&seen, next);
     let times: Vec<(&str, i64)> = carried.iter().map(|i| (i.what.as_str(), i.since)).collect();
     assert_eq!(
@@ -192,6 +195,7 @@ fn answer(data: &Path, pick: ChatPick, message: &str, thread: Option<&str>) -> C
         qwen_base_url: Some("http://127.0.0.1:8080"),
         env: &env,
         transport: &transport,
+        may_spend: &|_| true,
     };
     let route = ChatRoute {
         step: "rules".to_string(),

@@ -172,7 +172,7 @@ fn this_first(args: &str) -> bool {
 /// The 1-based lines that reach the core without a `call(` this test can read: `invoke` itself,
 /// `call` imported under another name, or `call` used as a value (`const run = call`,
 /// `f(call, ...)`, `{ call: run }`). Comments are skipped, and so is `call` in an import list.
-/// Only the core wrappers (core.ts, dev-core.ts) may do any of these.
+/// Only the core wrapper (core.ts) may do any of these.
 pub fn face_bypasses(ts: &str) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut in_import = false;

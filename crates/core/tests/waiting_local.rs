@@ -342,7 +342,14 @@ fn every_source_kind_round_trips_through_the_file() {
             },
         ),
         item("6", 6, Source::GuardedAction { text: "t".into() }),
-        item("7", 7, Source::ItTicket { number: 8 }),
+        item(
+            "7",
+            7,
+            Source::ItTicket {
+                repo: "o/r".into(),
+                number: 8,
+            },
+        ),
         item("8", 8, Source::RefusedBackup { repo: "o/r".into() }),
         item("9", 9, Source::StalePriority),
         item("10", 10, pool("gemini")),

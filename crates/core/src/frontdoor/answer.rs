@@ -36,6 +36,7 @@ use crate::waiting::{add_chat_handoff, add_handoff};
 use crate::CoreError;
 use serde::Serialize;
 use serde_json::Value;
+use std::cell::Cell;
 use std::path::Path;
 
 /// The environment variable each paid service's key is read from.
@@ -76,6 +77,9 @@ pub struct AnswerContext<'a> {
     pub env: &'a dyn Fn(&str) -> Option<String>,
     /// Makes a transport for one call (the real one is `HttpChatTransport::new`).
     pub transport: &'a dyn Fn() -> Box<dyn ChatTransport>,
+    /// AUTO-1's gate for a call this module makes on its own: true when the service's pool may
+    /// spend now.
+    pub may_spend: &'a dyn Fn(&str) -> bool,
 }
 
 /// What the Chat view reads for one message: the route, and the answer when the core made one.
@@ -261,6 +265,47 @@ pub fn links_in(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// FD-11: the tokens and cost of the calls that wrote a thread's rolling summary. A field no
+/// call reported is None.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Spent {
+    tokens_in: Option<u64>,
+    tokens_out: Option<u64>,
+    cost_usd: Option<f64>,
+}
+
+impl Spent {
+    fn of(answer: &Answer) -> Spent {
+        Spent {
+            tokens_in: answer.tokens_in,
+            tokens_out: answer.tokens_out,
+            cost_usd: answer.cost_usd,
+        }
+    }
+
+    /// Field by field, the sum of the known ones; None when neither is known.
+    fn add(self, other: Spent) -> Spent {
+        fn sum<T>(a: Option<T>, b: Option<T>, add: impl Fn(T, T) -> T) -> Option<T> {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(add(a, b)),
+                (a, b) => a.or(b),
+            }
+        }
+        Spent {
+            tokens_in: sum(self.tokens_in, other.tokens_in, u64::saturating_add),
+            tokens_out: sum(self.tokens_out, other.tokens_out, u64::saturating_add),
+            cost_usd: sum(self.cost_usd, other.cost_usd, |a, b| a + b),
+        }
+    }
+
+    /// Whether there is anything to count: tokens a call reported, or a cost above nothing.
+    fn counts(self) -> bool {
+        self.tokens_in.is_some()
+            || self.tokens_out.is_some()
+            || self.cost_usd.is_some_and(|usd| usd > 0.0)
+    }
+}
+
 /// A chat move about to happen: the packet for the incoming model, and the rows to store once
 /// the turn is answered (the rewritten summary and the move).
 struct Move {
@@ -272,6 +317,10 @@ struct Move {
     covers: Option<u32>,
     /// #433: the content hash of those turns (`JobRow::covers_hash`, `turns_hash`).
     covers_hash: Option<String>,
+    /// FD-11: what the thread's summary calls have spent so far, this move's included.
+    spent: Spent,
+    /// Whether this move's own summary call spent something to count (`Spent::counts`).
+    called: bool,
 }
 
 /// #433: a stable content hash of `turns` (each one's role, text and outcome), so a cached
@@ -386,8 +435,8 @@ pub fn open_questions(rows: &[JobRow]) -> Vec<String> {
 /// rolling summary the outgoing model rewrites, checked by `packet::checked_summary` (asked once
 /// more when it leaves out a link or an open question the core logged for the thread,
 /// `open_questions`; the outgoing model is told the open questions, since a queued ask is not
-/// among the turns it saw). When the outgoing model cannot be reached, the earlier summary is
-/// kept as it is.
+/// among the turns it saw). When the outgoing model cannot be reached, or its pool may not
+/// spend (`ctx.may_spend`), the earlier summary is kept as it is.
 fn plan_move(
     store: &ThreadStore,
     handoff_id: &str,
@@ -405,6 +454,11 @@ fn plan_move(
         .unwrap_or_default();
     let stored_covered = summary_row.and_then(|row| row.covers_turns);
     let stored_hash = summary_row.and_then(|row| row.covers_hash.clone());
+    let stored_spent = summary_row.map_or_else(Spent::default, |row| Spent {
+        tokens_in: row.tokens_in,
+        tokens_out: row.tokens_out,
+        cost_usd: row.cost_usd,
+    });
     let thread_turns: Vec<&JobRow> = rows.iter().filter(|row| is_turn(row)).collect();
     let now = u32::try_from(thread_turns.len()).unwrap_or(u32::MAX);
     // #433: the summary covers its turns only while they are the turns it was written from (the
@@ -418,6 +472,9 @@ fn plan_move(
     });
     let (from_text, covered) = match stored_covered {
         Some(_) if !unchanged => (String::new(), Some(0)),
+        // An empty summary covers nothing (an earlier move's outgoing model wrote none): it is
+        // written from every turn, also those before that move.
+        None if earlier.is_empty() => (String::new(), Some(0)),
         _ => (earlier.clone(), stored_covered),
     };
     let turns: Vec<Turn> = rows
@@ -449,10 +506,17 @@ fn plan_move(
             ctx,
         )?
     };
-    // The model could not be reached (or nothing changed): the stored summary is kept as it is.
-    let (summary, covers, covers_hash) = match rewritten {
-        Some(summary) => (summary, Some(now), Some(turns_hash(&thread_turns))),
-        None => (earlier, stored_covered, stored_hash),
+    // The model was not asked or could not be reached, or nothing changed: the stored summary
+    // is kept as it is.
+    let called = rewritten.as_ref().is_some_and(|(_, spent)| spent.counts());
+    let (summary, covers, covers_hash, spent) = match rewritten {
+        Some((summary, spent)) => (
+            summary,
+            Some(now),
+            Some(turns_hash(&thread_turns)),
+            stored_spent.add(spent),
+        ),
+        None => (earlier, stored_covered, stored_hash, stored_spent),
     };
     Ok(Move {
         packet: packet::build(&summary, &turns, &links),
@@ -460,13 +524,18 @@ fn plan_move(
         why,
         covers,
         covers_hash,
+        spent,
+        called,
     })
 }
 
 /// FD-6, FD-7 (#428): the outgoing model rewrites the summary `earlier`, which covers the
-/// first `covered` of the thread's turns: it is sent only the turns since (answered ones), or,
-/// for a summary stored before #428 or none, the turns since the last move. Returns the new
-/// summary, which covers every turn of the thread, or None when the model cannot be reached.
+/// first `covered` of the thread's turns: it is sent only the turns since (answered ones; every
+/// one when there is no summary yet), or, for a summary stored before #428, the turns since the
+/// last move. Returns the new
+/// summary, which covers every turn of the thread, with what its calls spent (FD-11; the second
+/// ask's too when it answered), or None when the model cannot be reached
+/// or its pool may not spend (`ctx.may_spend`, AUTO-1; nothing is sent).
 #[allow(clippy::too_many_arguments)]
 fn rewrite_summary(
     store: &ThreadStore,
@@ -478,7 +547,10 @@ fn rewrite_summary(
     links: &[String],
     questions: &[String],
     ctx: &AnswerContext,
-) -> Result<Option<String>, CoreError> {
+) -> Result<Option<(String, Spent)>, CoreError> {
+    if !(ctx.may_spend)(&from.service) {
+        return Ok(None);
+    }
     let summary = match adapter_for(&from.service, ctx) {
         Ok(outgoing) => {
             let (system, since_move) = context(store, handoff_id)?;
@@ -514,6 +586,7 @@ fn rewrite_summary(
             });
             match outgoing.send(&from.model, &system, &asked) {
                 Ok(first) => {
+                    let spent = Cell::new(Spent::of(&first));
                     let mut again = |missing: &[String]| -> String {
                         let mut turns = asked.clone();
                         turns.push(Turn {
@@ -527,13 +600,17 @@ fn rewrite_summary(
                                 missing.join(", ")
                             ),
                         });
-                        outgoing
-                            .send(&from.model, &system, &turns)
-                            .map_or_else(|_| first.text.clone(), |a| a.text)
+                        outgoing.send(&from.model, &system, &turns).map_or_else(
+                            |_| first.text.clone(),
+                            |a| {
+                                spent.set(spent.get().add(Spent::of(&a)));
+                                a.text
+                            },
+                        )
                     };
                     let checked =
                         packet::checked_summary(first.text.clone(), links, questions, &mut again);
-                    Some(checked.0)
+                    Some((checked.0, spent.get()))
                 }
                 Err(_) => None,
             }
@@ -543,7 +620,46 @@ fn rewrite_summary(
     Ok(summary)
 }
 
-/// Store a move: the rolling summary (replaced, never stacked), the move row, and on a thumbs
+/// Store the rolling summary (replaced, never stacked). The row also carries the running total
+/// of the summary calls' tokens and cost (FD-11).
+fn record_summary(store: &ThreadStore, handoff_id: &str, planned: &Move) -> Result<(), CoreError> {
+    let summary = JobRow {
+        id: Some(format!("{handoff_id}#summary")),
+        role: Some(SUMMARY_ROLE.to_string()),
+        text: Some(planned.packet.summary.clone()),
+        lane: Some(planned.from.service.clone()),
+        model: Some(planned.from.model.clone()),
+        handoff_id: Some(handoff_id.to_string()),
+        source: RowSource::Chat,
+        covers_turns: planned.covers,
+        covers_hash: planned.covers_hash.clone(),
+        tokens: match (planned.spent.tokens_in, planned.spent.tokens_out) {
+            (Some(input), Some(output)) => input.checked_add(output),
+            _ => None,
+        },
+        tokens_in: planned.spent.tokens_in,
+        tokens_out: planned.spent.tokens_out,
+        cost_usd: planned.spent.cost_usd,
+        ..JobRow::default()
+    };
+    store.upsert(handoff_id, &summary)
+}
+
+/// FD-11: the move failed after its summary was written (the incoming model or the fleet said
+/// no). The call that wrote it was spent all the same, so the summary is stored with its tally
+/// and the next move reuses it (FD-6); no move is stored and the chat stays where it was. A call
+/// with nothing to count stores nothing. The move's own error is the one reported, so a failed
+/// write is one line on stderr.
+fn keep_spent(store: &ThreadStore, handoff_id: &str, planned: &Move) {
+    if !planned.called {
+        return;
+    }
+    if let Err(e) = record_summary(store, handoff_id, planned) {
+        eprintln!("switchboard: this chat's summary call is not tallied: {e}");
+    }
+}
+
+/// Store a move: the rolling summary (`record_summary`), the move row, and on a thumbs
 /// down the rating's `moved` (FD-10). The move row is the move's line in the work tree (FD-5,
 /// REP-2): the packet as its text, where the chat went as its `lane` and `model` (`to`: the
 /// incoming service and model, `CLAUDE_LANE` with the Claude model when one was chosen, or
@@ -555,19 +671,7 @@ fn record_move(
     planned: &Move,
     to: (&str, Option<&str>),
 ) -> Result<(), CoreError> {
-    let summary = JobRow {
-        id: Some(format!("{handoff_id}#summary")),
-        role: Some(SUMMARY_ROLE.to_string()),
-        text: Some(planned.packet.summary.clone()),
-        lane: Some(planned.from.service.clone()),
-        model: Some(planned.from.model.clone()),
-        handoff_id: Some(handoff_id.to_string()),
-        source: RowSource::Chat,
-        covers_turns: planned.covers,
-        covers_hash: planned.covers_hash.clone(),
-        ..JobRow::default()
-    };
-    store.upsert(handoff_id, &summary)?;
+    record_summary(store, handoff_id, planned)?;
     let moved = JobRow {
         id: Some(format!("{handoff_id}#move-{}", planned.from.turn)),
         role: Some(MOVE_ROLE.to_string()),
@@ -682,8 +786,8 @@ fn answer_row(answer: &Answer, kind: Option<&str>, handoff_id: &str) -> JobRow {
 /// FD-11: answer `message` for `route`. A service pick is sent through its adapter with the
 /// thread's earlier turns (`handoff_id`, or a new thread when None); then the user turn and the
 /// answer turn are stored. A missing key, a missing qwen URL or a failed call is the error, and
-/// nothing is stored. A wait (nothing in budget and no Qwen fallback, FD-3) queues the ask: the
-/// user turn is stored marked `queued` and the reply carries the thread and the reason (#377);
+/// neither turn is stored (a summary the outgoing model was paid for is: `keep_spent`). A wait
+/// (nothing in budget and no Qwen fallback, FD-3) queues the ask: the user turn is stored marked `queued` and the reply carries the thread and the reason (#377);
 /// a queued ask stays manual: nothing sends it later. A Claude handoff answers nothing: the
 /// reply is the route alone.
 ///
@@ -866,7 +970,12 @@ fn answer(
                 };
                 return hold(waited, why, message, handoff_id, ctx);
             }
-            None => return Err(e),
+            None => {
+                if let Some(planned) = &planned {
+                    keep_spent(&store, &id, planned);
+                }
+                return Err(e);
+            }
         },
     };
     let fallback = fallback.map(|(reason, _)| reason);
@@ -902,7 +1011,8 @@ fn answer(
 /// job's request is the packet (`packet::as_prompt`: the summary, the last 6 turns, the links)
 /// and then the ask, never the full transcript, and once the job is queued the summary and
 /// the move are stored (the move's line in the work tree: to `FLEET_JOB_LANE` and the kind,
-/// why `why`). A thread with no answer yet has nothing to carry: its request goes as it is.
+/// why `why`); a job that is not queued stores no move (`keep_spent`). A
+/// thread with no answer yet has nothing to carry: its request goes as it is.
 /// A thread that is not stored is refused before anything is sent.
 pub fn send_thread_as_job(
     handoff_id: &str,
@@ -921,7 +1031,7 @@ pub fn send_thread_as_job(
     };
     let planned = plan_move(&store, handoff_id, from, request, why.to_string(), ctx)?;
     let text = format!("{}\n\nAsk\n{request}", packet::as_prompt(&planned.packet));
-    let job = send(&text)?;
+    let job = send(&text).inspect_err(|_| keep_spent(&store, handoff_id, &planned))?;
     record_move(&store, handoff_id, &planned, (FLEET_JOB_LANE, Some(kind)))?;
     Ok(job)
 }

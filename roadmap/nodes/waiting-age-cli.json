@@ -1,0 +1,37 @@
+{
+  "id": "waiting-age-cli",
+  "issue": 578,
+  "what": "GH-1: each view shows the snapshot's age; CLI-1: the CLI prints what the window shows. The core answer `read::waiting::WaitingAnswer` holds `age_minutes` (the oldest snapshot's age in whole minutes, `None` with no snapshot), and `fn waiting(json: bool)` in crates/cli/src/cli.rs keeps only the items. Keep the whole answer there and, when `age_minutes` is `Some(n)`, print one line to stderr before the items are printed: `switchboard waiting: snapshot <n> min old`. Build the line in a new `fn age_line(age: Option<i64>) -> Option<String>` beside `waiting_text`. Stdout does not change in either mode: the text lines and the `--json` array are pinned by crates/cli/tests/waiting_reports_cli.rs and read by scripts, which is why the age goes to stderr, where this command's warnings already go. `waiting_items` is shared with MCP and prints nothing new (MCP's age is the node `waiting-age-mcp`). This node comes after `seen-refresh-cli` only because both change cli.rs. Write the test first in the new file crates/cli/tests/waiting_age_cli.rs: copy the helpers `data_dir`, `save`, `switchboard`, `stdout` and `stderr` from waiting_reports_cli.rs. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "With one stored snapshot (`read_at: 2000`), `switchboard waiting` exits 0 and its stderr has exactly one line that starts `switchboard waiting: snapshot ` and ends ` min old`, with a whole number between them.",
+    "`switchboard waiting --json` prints the same stderr line, and its stdout still parses as a JSON array.",
+    "With no snapshot and one local item (added with `LocalItems::new(&data).add(..)`), the item is printed and stderr has no `min old` line.",
+    "`age_line(Some(12))` is `Some(\"switchboard waiting: snapshot 12 min old\")` and `age_line(None)` is `None` (a unit test in cli.rs or through the binary).",
+    "Stdout of both modes is byte for byte what it was: `waiting_reports_cli.rs` and `mcp_warnings.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli.rs",
+    "crates/cli/tests/waiting_age_cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/waiting_age_cli.rs",
+    "crates/cli/tests/waiting_reports_cli.rs",
+    "crates/cli/tests/mcp_warnings.rs"
+  ],
+  "verify": [
+    {
+      "name": "waiting_age_cli",
+      "cmd": "cargo test -p switchboard-cli --test waiting_age_cli",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli.rs"
+  ]
+}

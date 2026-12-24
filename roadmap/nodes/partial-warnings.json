@@ -1,0 +1,40 @@
+{
+  "id": "partial-warnings",
+  "issue": 580,
+  "what": "GH-1: a view names what a read left out. `read::snapshots` (crates/core/src/read/mod.rs) is where every read model (Sky, Constellation, Star, Waiting on you, Fleet errors) gets its snapshots and its warnings; it warns of a file that does not read and says nothing of a snapshot whose `partial` list (node `snapshot-partial`) is not empty. (1) read/mod.rs: add `pub const CAP_ENDING: &str = \"the rest is not shown\";` and, in `snapshots`, after the warnings for the files that do not read, one `Warning` for each word in each snapshot's `partial`, in the snapshots' order: `file` is the repo's `owner/name` and `reason` is `<repo>: the read stopped at <cap> <what>; the rest is not shown`, where `<cap>` is `github::poll::cap_of(word)` (a word with no cap is skipped) and `<what>` is `issues`, `labels`, `milestones`, or `pull requests` for `pulls`. Add `pub fn is_cap_warning(warning: &Warning) -> bool` (its `reason` ends with `CAP_ENDING`). (2) crates/cli/src/cli.rs, `left_out_lines`: a warning for which `read::is_cap_warning` is true prints `switchboard <command>: <reason>` with no ending; the others keep `; skipped, run switchboard refresh` or the ledger's ending (a refresh does not bring back what a cap cut). Add one case to the module `left_out_lines_tests` in cli.rs. The window's `WarningLine` shows the repo's name with the reason as its title, and MCP sends the warning in its `warnings` block; neither needs a change. Write the core test first in the new file crates/core/tests/read_partial.rs. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "Over one stored snapshot of `o/a` with `partial: [\"issues\", \"pulls\"]`, `read::snapshots` gives two warnings, both with `file` `o/a`, whose reasons are `o/a: the read stopped at 1000 issues; the rest is not shown` and `o/a: the read stopped at 50 pull requests; the rest is not shown`.",
+    "With a snapshot file that does not read beside it, that file's warning comes first.",
+    "A snapshot with an empty `partial` gives no warning; `read::waiting::load` and `read::sky::load` over the partial snapshot carry the same two warnings.",
+    "`left_out_lines(\"sky\", ..)` prints a cap warning as `switchboard sky: o/a: the read stopped at 1000 issues; the rest is not shown` and still ends a file's warning in `; skipped, run switchboard refresh`.",
+    "`read_waiting.rs`, `read_sky.rs`, `read_star.rs`, `read_constellation.rs`, `read_errors.rs`, `gh_snapshot_unreadable.rs` and the CLI's `mcp_warnings.rs` and `sky_github_cli.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/tests/read_partial.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/read_partial.rs",
+    "crates/core/tests/read_waiting.rs",
+    "crates/core/tests/read_sky.rs",
+    "crates/cli/tests/mcp_warnings.rs"
+  ],
+  "verify": [
+    {
+      "name": "read_partial",
+      "cmd": "cargo test -p switchboard-core --test read_partial",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/read/mod.rs",
+    "crates/cli/src/cli.rs"
+  ]
+}

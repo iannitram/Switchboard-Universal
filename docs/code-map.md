@@ -140,20 +140,20 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
 
 ### github-snapshot
-`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`.
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`; the store names its `data_dir`, a snapshot its `partial` lists.
 
 ### github-transport
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, and each PR comment's review verdict with its sha (`verdict_in`).
+`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, lists cut at a cap named in `partial` (`cap_of`), and each PR comment's review verdict with its sha (`verdict_in`).
 `crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`, each followed by `waiting::record_seen` (WAIT-3).
 
 ### github-queue
 `crates/core/src/github/queue.rs` · present · GH-4: every create goes through `fleet ghq`: `send`, `send_keyed` (each create's queue key) and `records` (the queue's own record of those items).
 
 ### github-merge
-`crates/core/src/github/merge.rs` · present · GH-5, AUTO-4: `eligibility`, `merge` through `merge_pr.py` after `rules::guard`, `ready_to_merge`, `merge_passed` and `carried_over_by_patch_id`.
+`crates/core/src/github/merge.rs` · present · GH-5, AUTO-4: `eligibility`, `merge` through `merge_pr.py` after `rules::guard`, `ready_to_merge`, `merge_passed` and `carried_over_by_patch_id`; a merge re-reads the repo and records when its items were first seen.
 
 ### github-archive
 `crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.
@@ -192,7 +192,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/read/constellation.rs` · present · MCP-1: the Constellation read model (`load`): one repo's constellation from the Sky model, its warnings, and no-snapshot; a bare name two owners share is refused.
 
 ### sky-face
-`app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback, with Refresh and backup buttons (`backupLine`).
+`app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback (or the refusal), what was left out above, with Refresh and backup buttons (`backupLine`).
 `app/src/sky/ConstellationView.tsx` · present · SKY-3, SKY-7: the SVG fallback's one constellation zoomed in (`ConstellationView`): milestone rings, feature clusters, stars, blocked-by lines and the lit chain.
 `app/src/sky/DriftList.tsx` · present · SKY-5: `DriftList`, the drift items the core sent, each linking to the issue or ROADMAP.md that fixes it.
 `app/src/sky/ReuseLines.tsx` · present · SKY-6: the SVG map's dashed line from a project to each one it reuses, amber on a warning (`reuseLines`, `ReuseLines`).
@@ -237,7 +237,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### waiting
 `crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `add_chat_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
-`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
+`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read and for each list a read cut short at its cap (`is_cap_warning`); `ledger_warning`, the one for a fleet ledger that does not.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
@@ -268,7 +268,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
-`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
+`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (summary call gated by `may_spend`, tallied on the summary row; FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
 `crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`.
 `app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
@@ -330,21 +330,21 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
-`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` with `CoreWrites` as the adapter.
+`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` via `CoreWrites`; a read note ends its reply.
 `crates/cli/src/mcp_frontdoor.rs` · present · MCP-2: the project-manager's front door tools `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
-`crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core.
+`crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core; other reads pass through, notes too.
 
 ### shell
-`app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
-`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face.
-`app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
+`app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads; a merge by the passes sends `snapshot`.
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`, `sky`'s refusal with `warnings` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face; `confirm_guarded` holds the GitHub lock and sends `snapshot`.
+`app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out and, in full, what a read stopped at a cap left out (`isCapWarning`); no element when there are none.
 `app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
-`app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
+`app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error (with its `warnings`) into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
 `app/src/ErrorBanner.tsx` · present · SHELL-3: `ErrorBanner`, the newest core or fleet error shown in place with the rest behind a button, and `fromFleetError`.
 `app/src/main.tsx` · present · SHELL-1: the face's entry: loads `theme.css` and renders `App`.
 `app/src/views/index.ts` · present · SHELL-1: `VIEWS`, the views by tab name in tab order, and the `ViewName` type.

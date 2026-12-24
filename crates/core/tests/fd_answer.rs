@@ -96,6 +96,7 @@ fn run(
         qwen_base_url: Some("http://127.0.0.1:8080"),
         env: &env,
         transport: &transport,
+        may_spend: &|_| true,
     };
     let reply = answer_route(route(pick), "How do I branch?", handoff_id, &ctx);
     (reply, seen)

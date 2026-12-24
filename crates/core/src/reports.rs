@@ -261,10 +261,17 @@ pub fn from_card(card: &Value, rows: &[JobRow]) -> Report {
     }
 }
 
-/// REP-1: a report from a chat thread's rows (FD-13).
+/// REP-1: a report from a chat thread's rows (FD-13). The outcome, failure mode and pool are
+/// those of the last row that is neither implicit nor the rolling summary: a move that fails
+/// after its summary call leaves the summary row last, and it is no turn. Every kept row, the
+/// summary too, counts in the cost.
 pub fn from_thread(thread_id: &str, rows: &[JobRow]) -> Report {
     let kept: Vec<&JobRow> = rows.iter().filter(|r| !r.implicit).collect();
-    let last = kept.last().copied();
+    let last = kept
+        .iter()
+        .rev()
+        .find(|r| r.role.as_deref() != Some(SUMMARY_ROLE))
+        .copied();
 
     Report {
         id: thread_id.to_string(),
@@ -290,6 +297,8 @@ pub fn from_thread(thread_id: &str, rows: &[JobRow]) -> Report {
 
 /// The `role` of a front door thread's move row (`frontdoor::answer::MOVE_ROLE`).
 const MOVE_ROLE: &str = "move";
+/// The `role` of a front door thread's rolling summary row (`frontdoor::answer::SUMMARY_ROLE`).
+const SUMMARY_ROLE: &str = "summary";
 /// The lane of a move row to a Claude handoff (`frontdoor::answer::CLAUDE_LANE`).
 const CLAUDE_LANE: &str = "claude";
 /// #433: the model a work-tree line shows for a Claude handoff Switchboard chose no model for.

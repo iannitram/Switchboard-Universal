@@ -32,8 +32,9 @@ pub const REPO_QUERY: &str = concat!(
     r#"query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     isArchived
-    labels(first: 100) { nodes { name } }
+    labels(first: 100) { pageInfo { hasNextPage } nodes { name } }
     milestones(first: 50, states: [OPEN, CLOSED]) {
+      pageInfo { hasNextPage }
       nodes { title openIssues: issues(states: [OPEN]) { totalCount } closedIssues: issues(states: [CLOSED]) { totalCount } }
     }
     issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -41,6 +42,7 @@ pub const REPO_QUERY: &str = concat!(
     issue_fields!(),
     r#"    }
     pullRequests(first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage }
       nodes {
         number title state isDraft headRefName headRefOid
         labels(first: 20) { nodes { name } }
@@ -70,6 +72,23 @@ pub const ISSUES_PAGE_QUERY: &str = concat!(
 /// GH-1: the most issue pages one read asks for, the first included: at most 1000 issues are
 /// stored, the newest updates first, and older ones are left out.
 pub const MAX_ISSUE_PAGES: usize = 10;
+
+/// GH-1: the most issues, labels, milestones and PRs one read holds.
+pub const ISSUES_CAP: usize = MAX_ISSUE_PAGES * 100;
+pub const LABELS_CAP: usize = 100;
+pub const MILESTONES_CAP: usize = 50;
+pub const PULLS_CAP: usize = 50;
+
+/// The cap of the list `RepoSnapshot::partial` names, `None` for any other word.
+pub fn cap_of(list: &str) -> Option<usize> {
+    match list {
+        "issues" => Some(ISSUES_CAP),
+        "labels" => Some(LABELS_CAP),
+        "milestones" => Some(MILESTONES_CAP),
+        "pulls" => Some(PULLS_CAP),
+        _ => None,
+    }
+}
 
 /// GH-1: turn the GraphQL `data` for one repo into a snapshot.
 pub fn parse_repo(
@@ -197,7 +216,28 @@ pub fn parse_repo(
         labels,
         roadmap_md: text_of(answer, "roadmap"),
         code_map_md: text_of(answer, "codeMap"),
+        partial: cut_short(answer),
     })
+}
+
+/// The lists of the answer that say there is a next page, in `RepoSnapshot::partial`'s words.
+fn cut_short(answer: &Value) -> Vec<String> {
+    [
+        ("issues", "issues"),
+        ("labels", "labels"),
+        ("milestones", "milestones"),
+        ("pullRequests", "pulls"),
+    ]
+    .iter()
+    .filter(|(list, _)| {
+        answer
+            .get(list)
+            .and_then(|l| l.pointer("/pageInfo/hasNextPage"))
+            .and_then(Value::as_bool)
+            == Some(true)
+    })
+    .map(|(_, word)| word.to_string())
+    .collect()
 }
 
 /// The R25 verdict in a PR comment body, the same rule as `merge_pr.py`: the last line that,
@@ -473,7 +513,8 @@ impl Poller<'_> {
         data: &mut Value,
     ) -> Result<(), CoreError> {
         let mut after = next_cursor(data);
-        let mut paged = false;
+        // The `pageInfo` of the last page read after the first.
+        let mut last_info = None;
         for _ in 1..MAX_ISSUE_PAGES {
             let Some(cursor) = after else {
                 break;
@@ -490,9 +531,13 @@ impl Poller<'_> {
                 )));
             };
             all.append(more);
-            paged = true;
+            last_info = Some(page.pointer("/repository/issues/pageInfo").cloned());
         }
-        if paged {
+        if let Some(info) = last_info {
+            // The last page says whether the read stopped with more to come.
+            if let Some(first) = data.pointer_mut("/repository/issues/pageInfo") {
+                *first = info.unwrap_or(Value::Null);
+            }
             if let Some(Value::Array(all)) = data.pointer_mut("/repository/issues/nodes") {
                 keep_last_of_each_number(all);
             }

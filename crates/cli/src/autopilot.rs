@@ -490,4 +490,17 @@ impl ReadCore for McpCore<'_> {
             other => self.reads.call_with_warnings(other, args),
         }
     }
+
+    fn call_with_notes(
+        &self,
+        tool: &str,
+        args: &Value,
+    ) -> Result<(Value, Vec<Warning>, Option<Value>), switchboard_core::error::ErrorBody> {
+        match tool {
+            "autopilot_status" | "autopilot_pass" | "satellite_tick" => self
+                .call(tool, args)
+                .map(|answer| (answer, Vec::new(), None)),
+            other => self.reads.call_with_notes(other, args),
+        }
+    }
 }

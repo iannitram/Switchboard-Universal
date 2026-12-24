@@ -58,8 +58,11 @@ pub enum Source {
     GuardedAction {
         text: String,
     },
-    /// An IT ticket that needs a setting, a delete or a credential.
+    /// An IT ticket that needs a setting, a delete or a credential. `repo` is `owner/name`; it is
+    /// empty only in a file written before the field.
     ItTicket {
+        #[serde(default)]
+        repo: String,
         number: u64,
     },
     /// A backup BAK-2 refused.
@@ -126,6 +129,7 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
             if has_label(&issue.labels, IT_LABEL) {
                 item.why = format!("An IT ticket labelled {NEEDS_ME_LABEL}.");
                 item.source = Source::ItTicket {
+                    repo: repo.clone(),
                     number: issue.number,
                 };
                 item.action = "Open ticket".to_string();
@@ -553,20 +557,38 @@ pub fn merge(lists: Vec<Vec<Item>>) -> Vec<Item> {
 
 /// WAIT-3: the items of `next` only: an item in `previous` whose source is not in `next` is
 /// dropped; one still there keeps its `since` from `previous`. An item is the same one when its
-/// source and its link are: an IT ticket's source has no repo, so two repos' tickets with one
-/// number differ only by their links.
+/// source and its link are (`same_source`).
 pub fn carry(previous: &[Item], next: Vec<Item>) -> Vec<Item> {
     next.into_iter()
         .map(|mut item| {
             if let Some(old) = previous
                 .iter()
-                .find(|old| old.source == item.source && old.link == item.link)
+                .find(|old| same_source(&old.source, &item.source) && old.link == item.link)
             {
                 item.since = old.since;
             }
             item
         })
         .collect()
+}
+
+/// WAIT-3 (#584): whether `old` and `new` name one source. An IT ticket written before its
+/// source held the repo (`repo` empty) is the same source as the ticket with that number in any
+/// repo; the next record writes it back with its repo.
+fn same_source(old: &Source, new: &Source) -> bool {
+    match (old, new) {
+        (
+            Source::ItTicket {
+                repo: old_repo,
+                number: old_number,
+            },
+            Source::ItTicket {
+                repo: new_repo,
+                number: new_number,
+            },
+        ) => (old_repo.is_empty() || old_repo == new_repo) && old_number == new_number,
+        _ => old == new,
+    }
 }
 
 /// WAIT-1: one item per open CalDAV task, `since` = `at`.

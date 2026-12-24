@@ -115,6 +115,11 @@ pub fn merge(caller: &Caller, job: &MergeJob<'_>, poller: &Poller<'_>) -> Result
     run_merge_pr(job, "--dry-run")?;
     run_merge_pr(job, "--push")?;
     let _ = poller.after_write(job.repo);
+    // WAIT-1: record when the re-read's items were first seen. The merge has happened, so a
+    // record that fails is not an error.
+    if let Some(data) = poller.store.data_dir() {
+        let _ = crate::waiting::record_seen(data);
+    }
     Ok(())
 }
 

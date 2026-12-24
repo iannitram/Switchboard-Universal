@@ -655,6 +655,9 @@ pub fn refresh_with(
             }
         }
     }
+    // WAIT-3: the Refresh button records the seen times after its read; so does this. The error
+    // is ignored, as in `live.rs`: the next refresh records again.
+    let _ = waiting::record_seen(data);
     if json {
         emit_more(out, &mut written, &format!("{}\n", Value::Array(rows)));
     }
@@ -1917,14 +1920,18 @@ fn errors_text(answer: &ErrorsAnswer) -> String {
 /// (WAIT-1), newest first: one line each (text) or the items as a JSON array (`--json`). CalDAV
 /// is not read yet (U7).
 fn waiting(json: bool) -> ExitCode {
-    let items = match data_or_fail().and_then(|data| waiting_items(&data)) {
-        Ok(answer) => answer.items,
+    let answer = match data_or_fail().and_then(|data| waiting_items(&data)) {
+        Ok(answer) => answer,
         Err(fail) => return exit_with(fail, json),
     };
-    if json {
-        return print_json("waiting", serde_json::to_string_pretty(&items));
+    // GH-1: the snapshot's age goes to stderr, where the warnings go, so stdout stays as it was.
+    if let Some(line) = age_line(answer.age_minutes) {
+        eprintln!("{line}");
     }
-    emit(&waiting_text(&items))
+    if json {
+        return print_json("waiting", serde_json::to_string_pretty(&answer.items));
+    }
+    emit(&waiting_text(&answer.items))
 }
 
 /// MCP-1: what `waiting` prints and the warnings beside it (`read::waiting::load`). Each warning
@@ -1967,6 +1974,9 @@ fn left_out_lines(
     warnings
         .iter()
         .map(|warning| {
+            if read::is_cap_warning(warning) {
+                return format!("switchboard {command}: {}", terminal_safe(&warning.reason));
+            }
             let ledger = files
                 .iter()
                 .any(|file| file.display().to_string() == warning.file);
@@ -1981,6 +1991,11 @@ fn left_out_lines(
             )
         })
         .collect()
+}
+
+/// GH-1: the stderr line for the oldest snapshot's age in whole minutes; none with no snapshot.
+fn age_line(age: Option<i64>) -> Option<String> {
+    age.map(|minutes| format!("switchboard waiting: snapshot {minutes} min old"))
 }
 
 /// One line per item, in list order: `<what> | <why> | <action> | <link>`; no items gives the
@@ -2558,6 +2573,26 @@ mod left_out_lines_tests {
             ["switchboard star: file: m1.jsonl: denied; job not shown"]
         );
     }
+
+    #[test]
+    fn a_cap_warning_is_printed_with_no_ending() {
+        let cap = Warning {
+            file: "o/a".to_string(),
+            reason: "o/a: the read stopped at 1000 issues; the rest is not shown".to_string(),
+        };
+        let stale = Warning {
+            file: "snapshot/a__b.json".to_string(),
+            reason: "parse: snapshot/a__b.json: bad".to_string(),
+        };
+
+        assert_eq!(
+            left_out_lines("sky", &[cap, stale], &[], ""),
+            [
+                "switchboard sky: o/a: the read stopped at 1000 issues; the rest is not shown",
+                "switchboard sky: parse: snapshot/a__b.json: bad; skipped, run switchboard refresh",
+            ]
+        );
+    }
 }
 
 #[cfg(test)]
@@ -2739,5 +2774,19 @@ mod early_answer_tests {
     #[test]
     fn a_real_command_gets_no_early_answer() {
         assert_eq!(early_answer(&argv(&["sky"])), None);
+    }
+}
+
+#[cfg(test)]
+mod waiting_age_tests {
+    use super::*;
+
+    #[test]
+    fn the_age_line_names_the_minutes_and_no_snapshot_has_none() {
+        assert_eq!(
+            age_line(Some(12)),
+            Some("switchboard waiting: snapshot 12 min old".to_string())
+        );
+        assert_eq!(age_line(None), None);
     }
 }
