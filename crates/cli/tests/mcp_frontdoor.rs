@@ -13,7 +13,10 @@ use mcp::frontdoor::Call;
 use mcp::{serve_outside_job_worktree as serve, ReadCore, WriteCore};
 use serde_json::{json, Value};
 use switchboard_core::budget::PoolEdit;
+use switchboard_core::error::CoreError;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::Item;
 
 struct FakeRead;
 
@@ -30,21 +33,27 @@ struct FakeWrite {
     calls: RefCell<Vec<String>>,
 }
 
-impl WriteCore for FakeWrite {
-    fn merge(&self, _repo: &str, _pr: u64) -> Result<(), String> {
+impl GuardedWrites for FakeWrite {
+    fn merge(&self, _repo: &str, _pr: u64) -> Result<(), CoreError> {
         Ok(())
     }
 
+    fn file(&self, _item: Item) -> Result<(), CoreError> {
+        Ok(())
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        Err(CoreError::Refused("no repo list here".to_string()))
+    }
+}
+
+impl WriteCore for FakeWrite {
     fn pool_edit(&self, tool: &str, edit: &PoolEdit) -> Result<String, String> {
         Ok(format!("{tool} {}: saved", edit.pool))
     }
 
     fn budget_refresh(&self) -> Result<Value, String> {
         Ok(json!([]))
-    }
-
-    fn waiting(&self, _text: &str) -> Result<(), String> {
-        Ok(())
     }
 
     fn front_door(&self, call: &Call) -> Result<Value, String> {
@@ -300,18 +309,23 @@ fn a_core_refusal_is_a_tool_error_with_its_text() {
 #[test]
 fn a_core_with_no_front_door_says_so() {
     struct Bare;
-    impl WriteCore for Bare {
-        fn merge(&self, _repo: &str, _pr: u64) -> Result<(), String> {
+    impl GuardedWrites for Bare {
+        fn merge(&self, _repo: &str, _pr: u64) -> Result<(), CoreError> {
             Ok(())
         }
+        fn file(&self, _item: Item) -> Result<(), CoreError> {
+            Ok(())
+        }
+        fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+            Err(CoreError::Refused("no repo list here".to_string()))
+        }
+    }
+    impl WriteCore for Bare {
         fn pool_edit(&self, _tool: &str, _edit: &PoolEdit) -> Result<String, String> {
             Ok(String::new())
         }
         fn budget_refresh(&self) -> Result<Value, String> {
             Ok(json!([]))
-        }
-        fn waiting(&self, _text: &str) -> Result<(), String> {
-            Ok(())
         }
     }
     let line = call(1, "ask", json!({ "message": "hi" }));

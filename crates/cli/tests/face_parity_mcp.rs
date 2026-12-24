@@ -12,9 +12,12 @@ use std::io::Cursor;
 use mcp::{serve_with, ReadCore, WriteCore};
 use serde_json::{json, Value};
 use switchboard_core::budget::PoolEdit;
+use switchboard_core::error::CoreError;
 use switchboard_core::faces::REGISTRY;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::parity::{problems, Row};
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::Item;
 
 /// tools/list calls no core, so every call here is a bug.
 struct Never;
@@ -25,17 +28,25 @@ impl ReadCore for Never {
     }
 }
 
-impl WriteCore for Never {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
+impl GuardedWrites for Never {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
         unreachable!("tools/list calls no tool")
     }
+
+    fn file(&self, _: Item) -> Result<(), CoreError> {
+        unreachable!("tools/list calls no tool")
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        unreachable!("tools/list calls no tool")
+    }
+}
+
+impl WriteCore for Never {
     fn pool_edit(&self, _: &str, _: &PoolEdit) -> Result<String, String> {
         unreachable!("tools/list calls no tool")
     }
     fn budget_refresh(&self) -> Result<Value, String> {
-        unreachable!("tools/list calls no tool")
-    }
-    fn waiting(&self, _: &str) -> Result<(), String> {
         unreachable!("tools/list calls no tool")
     }
 }

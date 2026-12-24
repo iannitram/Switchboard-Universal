@@ -3,7 +3,12 @@
 //! `reports`, `budget`, their schemas under about 2,000 tokens together.
 //! MCP-2: with a role flag, that role's write tools, each through CORE-3: project-manager
 //! `merge`, `request_archive`, `request_restore`, `drop_request` (#347: these file or turn down
-//! a Waiting on you request and can never confirm one); budget-manager `set_pool_cap`, `pool_edit` (plan, cap, reset, cost, #374) and
+//! a Waiting on you request and can never confirm one). These four go through
+//! `switchboard_core::guarded` with `CoreWrites` as the adapter: the rules are there, and here are
+//! only MCP's wording and reply shape. A refused one gives the Error code of the core's error
+//! (`setting_missing` for an unset data folder, `not_found` for a repo it does not know); a
+//! `merge` failure is always `refused` or `in_job_worktree`.
+//! Budget-manager holds `set_pool_cap`, `pool_edit` (plan, cap, reset, cost, #374) and
 //! `budget_refresh` (#374), the pool edits through `rules::guard_pool_edit` and
 //! `budget::save_pool_edit`, as the CLI's commands of the same names.
 //! `reports` takes the CLI's `project`, `outcome` and `pool` filters (#358).
@@ -19,14 +24,14 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 use switchboard_core::budget::{self, PoolEdit};
-use switchboard_core::clock::Clock;
+use switchboard_core::clock::{Clock, UnixSeconds};
 use switchboard_core::confirm;
 use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
 use switchboard_core::faces::{Effect, REGISTRY};
 use switchboard_core::fleet::FleetBridge;
-use switchboard_core::github::snapshot::SnapshotStore;
+use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::rules::{self, Caller, Face, GuardedAction, Role, Verdict};
-use switchboard_core::waiting::{guarded_item, Item, LocalItems, Source};
+use switchboard_core::waiting::Item;
 
 #[path = "mcp_frontdoor.rs"]
 pub mod frontdoor;
@@ -37,10 +42,9 @@ pub trait ReadCore {
     fn call(&self, tool: &str, args: &Value) -> Result<Value, ErrorBody>;
 }
 
-/// The core behind the write tools (MCP-2). The real one is a thin struct in main.rs.
-pub trait WriteCore {
-    /// GH-5's eligibility (PASS on head, CI green) and the merge itself.
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String>;
+/// The core behind the write tools (MCP-2): the guarded writes (`GuardedWrites`) and the rest.
+/// The real one is `CoreWrites`.
+pub trait WriteCore: GuardedWrites {
     /// BUD-2: save `edit` (file, ledger row and Waiting item, all or nothing, #340). `tool`
     /// names the tool in the text; `Ok` is the reply stating what was set (#362), `Err` the
     /// reason nothing changed.
@@ -56,38 +60,18 @@ pub trait WriteCore {
     }
     /// BUD-3: re-read every pool that has a reader now (`fleet budget --refresh`); the rows.
     fn budget_refresh(&self) -> Result<Value, String>;
-    /// A guarded request the CLI or MCP may not run becomes a Waiting on you item.
-    fn waiting(&self, text: &str) -> Result<(), String>;
-    /// #347: the `owner/name` that `repo` names among the repos Switchboard knows; `Ok(None)`
-    /// when it knows none, an error when it cannot tell. The default knows no repo list.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        let _ = repo;
-        Err("no repo list here".to_string())
-    }
-    /// #347: file the request for `action` (an archive or a restore over a live repo) as a
-    /// Waiting on you item whose text is `text`. It files only: nothing here confirms.
-    fn request(&self, action: &GuardedAction, text: &str) -> Result<(), String> {
-        let _ = action;
-        self.waiting(text)
-    }
-    /// #347: turn down every waiting request for `action` (`confirm::drop_requests_for`); one
-    /// line for each request dropped, or the refusal text.
-    fn drop_requests(
-        &self,
-        action: &GuardedAction,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let _ = (action, caller);
-        Err("drop_request: no Waiting on you list here".to_string())
-    }
     /// #384: one front door call (`frontdoor::run` in the real core); the answer as JSON.
     fn front_door(&self, call: &frontdoor::Call) -> Result<Value, String> {
         Err(format!("{}: this core has no front door", call.tool()))
     }
+    /// The time a filed request is stamped with.
+    fn now(&self) -> UnixSeconds {
+        0
+    }
 }
 
-/// MCP-2: the real write core. `merge` is the CLI's merge (CLI-3, #242); `set_pool_cap` is
-/// BUD-2's `save_edit`; `waiting` adds a local Waiting on you item.
+/// MCP-2: the real write core, and MCP's `GuardedWrites`. `merge` is the CLI's merge (CLI-3,
+/// #242); `set_pool_cap` is BUD-2's `save_edit`; `file` adds a local Waiting on you item.
 pub struct CoreWrites<'a> {
     pub merge: &'a dyn Fn(&str, u64) -> Result<(), String>,
     /// The pipeline checkout (`SWITCHBOARD_PIPELINE`); `None` when unset.
@@ -97,11 +81,30 @@ pub struct CoreWrites<'a> {
     pub clock: &'a dyn Clock,
 }
 
-impl WriteCore for CoreWrites<'_> {
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String> {
-        (self.merge)(repo, pr)
+impl GuardedWrites for CoreWrites<'_> {
+    /// Does not look at the data folder: the closure is the CLI's merge, which reads its own.
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
+        (self.merge)(repo, pr).map_err(CoreError::Refused)
     }
 
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        guarded::file(self.data_dir()?, item)
+    }
+
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+        guarded::full_repo(self.data_dir()?, repo)
+    }
+
+    fn drop_requests(
+        &self,
+        action: &GuardedAction,
+        caller: &Caller,
+    ) -> Result<Vec<String>, CoreError> {
+        confirm::drop_requests_for(self.data_dir()?, action, caller).map(|dropped| dropped.lines)
+    }
+}
+
+impl WriteCore for CoreWrites<'_> {
     fn pool_edit(&self, tool: &str, edit: &PoolEdit) -> Result<String, String> {
         let fleet = self
             .fleet
@@ -134,88 +137,56 @@ impl WriteCore for CoreWrites<'_> {
         serde_json::to_value(rows).map_err(|e| format!("budget_refresh: {e}"))
     }
 
-    fn waiting(&self, text: &str) -> Result<(), String> {
-        let data = self
-            .data
-            .as_ref()
-            .ok_or_else(|| "waiting: set SWITCHBOARD_DATA to the app data folder".to_string())?;
-        let item = Item {
-            what: text.to_string(),
-            why: "Asked for from the CLI or MCP; only the app can do it, after I confirm (CORE-3)."
-                .to_string(),
-            source: Source::GuardedAction {
-                text: text.to_string(),
-            },
-            link: String::new(),
-            action: "Confirm in the app".to_string(),
-            since: self.clock.now(),
-        };
-        LocalItems::new(data)
-            .add(item)
-            .map_err(|e| format!("waiting: {e}"))
+    fn front_door(&self, call: &frontdoor::Call) -> Result<Value, String> {
+        frontdoor::run(call, self.fleet.as_ref(), self.data.as_deref())
     }
 
-    /// The stored snapshots' repos. A snapshot file that does not read stops the answer: the
-    /// request is never filed from a view that may be missing the repo it names.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        let data = self.data_dir()?;
-        let (snaps, bad) = SnapshotStore::new(data)
-            .load_each()
-            .map_err(|e| e.to_string())?;
-        if let Some(file) = bad.first() {
-            return Err(format!("{}; run switchboard refresh", file.error));
-        }
-        if snaps.iter().any(|snap| snap.repo == repo) {
-            return Ok(Some(repo.to_string()));
-        }
-        if repo.contains('/') {
-            return Ok(None);
-        }
-        let named: Vec<&str> = snaps
-            .iter()
-            .map(|snap| snap.repo.as_str())
-            .filter(|full| full.rsplit_once('/').is_some_and(|(_, name)| name == repo))
-            .collect();
-        match named.as_slice() {
-            [] => Ok(None),
-            [one] => Ok(Some(one.to_string())),
-            many => Err(format!(
-                "{repo} matches {}; name it as <owner>/{repo}",
-                many.join(" and ")
-            )),
-        }
+    fn now(&self) -> UnixSeconds {
+        self.clock.now()
+    }
+}
+
+impl CoreWrites<'_> {
+    /// The app data folder, or the error that names it.
+    fn data_dir(&self) -> Result<&std::path::Path, CoreError> {
+        self.data
+            .as_deref()
+            .ok_or(CoreError::MissingPath(guarded::DATA_FOLDER))
+    }
+}
+
+/// A `WriteCore` as the `GuardedWrites` the core takes: a `&dyn WriteCore` cannot be passed as
+/// its supertrait before Rust 1.86.
+struct Guarded<'a>(&'a dyn WriteCore);
+
+impl GuardedWrites for Guarded<'_> {
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
+        self.0.merge(repo, pr)
     }
 
-    fn request(&self, action: &GuardedAction, text: &str) -> Result<(), String> {
-        LocalItems::new(self.data_dir()?)
-            .add_new(guarded_item(action, text, self.clock.now()))
-            .map(|_| ())
-            .map_err(|e| format!("waiting: {e}"))
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        self.0.file(item)
+    }
+
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+        self.0.full_repo(repo)
     }
 
     fn drop_requests(
         &self,
         action: &GuardedAction,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        confirm::drop_requests_for(self.data_dir()?, action, caller)
-            .map(|dropped| dropped.lines)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => why,
-                other => format!("drop_request: {other}"),
-            })
+    ) -> Result<Vec<String>, CoreError> {
+        self.0.drop_requests(action, caller)
     }
 
-    fn front_door(&self, call: &frontdoor::Call) -> Result<Value, String> {
-        frontdoor::run(call, self.fleet.as_ref(), self.data.as_deref())
-    }
-}
-
-impl CoreWrites<'_> {
-    fn data_dir(&self) -> Result<&std::path::Path, String> {
-        self.data
-            .as_deref()
-            .ok_or_else(|| "set SWITCHBOARD_DATA to the app data folder".to_string())
+    fn confirm_restore_new(
+        &self,
+        typed: &str,
+        into: &str,
+        caller: &Caller,
+    ) -> Result<Vec<String>, CoreError> {
+        self.0.confirm_restore_new(typed, into, caller)
     }
 }
 
@@ -274,12 +245,44 @@ fn autopilot_needs(tool: &str, role: Option<&Role>) -> Option<Role> {
 fn refusal_body(text: String) -> ErrorBody {
     let code = if rules::is_job_worktree_refusal(&text) {
         ErrorCode::InJobWorktree
-    } else if text.contains(": no such repo: ") {
-        ErrorCode::NotFound
     } else {
         ErrorCode::Refused
     };
     ErrorBody::new(code, text)
+}
+
+/// A core error as MCP words it. The tool's prefix is the caller's to add.
+fn core_text(error: &CoreError) -> String {
+    match error {
+        CoreError::Refused(why) => why.clone(),
+        CoreError::MissingPath(guarded::DATA_FOLDER) => {
+            "set SWITCHBOARD_DATA to the app data folder".to_string()
+        }
+        other => other.to_string(),
+    }
+}
+
+/// A core error's body with `message` as its text: the code is the error's own, unless the text
+/// is the guard's job worktree refusal.
+fn core_body(error: &CoreError, message: String) -> ErrorBody {
+    let code = if rules::is_job_worktree_refusal(&message) {
+        ErrorCode::InJobWorktree
+    } else {
+        ErrorBody::from(error).code
+    };
+    ErrorBody::new(code, message)
+}
+
+/// The reply to what `guarded::ask` did.
+fn asked(result: Result<Asked, CoreError>) -> Result<String, ErrorBody> {
+    match result {
+        Ok(Asked::Merged) => Ok("merge: done".to_string()),
+        Ok(Asked::Waiting { refusal, filed }) => match filed {
+            Ok(()) => Ok(format!("{refusal}; the request is in Waiting on you")),
+            Err(e) => Err(core_body(&e, format!("waiting: {}", core_text(&e)))),
+        },
+        Err(e) => Err(core_body(&e, core_text(&e))),
+    }
 }
 
 /// An error body as the JSON text of a tool answer.
@@ -607,10 +610,9 @@ fn write_call(
         in_job_worktree,
         confirmed_in_app: false,
     };
-    let outcome = match name {
+    let outcome: Result<String, ErrorBody> = match name {
         "merge" => match (args["repo"].as_str(), args["pr"].as_u64()) {
-            (Some(repo), Some(pr)) => guarded_merge(role, repo, pr, write, in_job_worktree)
-                .map(|()| format!("{name}: done")),
+            (Some(repo), Some(pr)) => guarded_merge(&caller, repo, pr, write),
             _ => {
                 return error(
                     id,
@@ -620,9 +622,9 @@ fn write_call(
             }
         },
         "set_pool_cap" => match (args["pool"].as_str(), args["cap"].as_f64()) {
-            (Some(pool), Some(cap)) => {
-                guard_pool(&caller, pool).and_then(|()| write.set_pool_cap(pool, cap))
-            }
+            (Some(pool), Some(cap)) => guard_pool(&caller, pool)
+                .and_then(|()| write.set_pool_cap(pool, cap))
+                .map_err(refusal_body),
             _ => {
                 return error(
                     id,
@@ -639,7 +641,9 @@ fn write_call(
                 reset: args["reset"].as_str().map(str::to_string),
                 cost_usd: args["cost_usd"].as_f64(),
             };
-            guard_pool(&caller, &edit.pool).and_then(|()| write.pool_edit(name, &edit))
+            guard_pool(&caller, &edit.pool)
+                .and_then(|()| write.pool_edit(name, &edit))
+                .map_err(refusal_body)
         }
         "request_archive" | "request_restore" | "drop_request" => {
             let kind = match name {
@@ -670,18 +674,22 @@ fn write_call(
                 Verdict::Allow => write.front_door(&call).map(|answer| answer.to_string()),
                 Verdict::Refuse(text) | Verdict::ToWaiting(text) => Err(text),
             }
+            .map_err(refusal_body)
         }
         // `budget_refresh`: a re-read, held by the role alone (`write_tools`).
-        _ => write.budget_refresh().map(|rows| rows.to_string()),
+        _ => write
+            .budget_refresh()
+            .map(|rows| rows.to_string())
+            .map_err(refusal_body),
     };
     match outcome {
         Ok(text) => ok(
             id,
             json!({ "content": [{ "type": "text", "text": text }], "isError": false }),
         ),
-        Err(message) => ok(
+        Err(body) => ok(
             id,
-            json!({ "content": [{ "type": "text", "text": error_text(&refusal_body(message)) }], "isError": true }),
+            json!({ "content": [{ "type": "text", "text": error_text(&body) }], "isError": true }),
         ),
     }
 }
@@ -705,63 +713,64 @@ fn guarded_request(
     repo: &str,
     caller: &Caller,
     write: &dyn WriteCore,
-) -> Result<String, String> {
+) -> Result<String, ErrorBody> {
     let dropping = tool == "drop_request";
-    let repo = match write.full_repo(repo).map_err(|e| format!("{tool}: {e}"))? {
-        Some(full) => full,
-        None if dropping && repo.contains('/') => repo.to_string(),
-        None => return Err(format!("{tool}: no such repo: {repo}")),
-    };
-    let (action, what) = if archive {
-        let what = format!("archive {repo}");
-        (GuardedAction::DeleteRepo { repo }, what)
+    let typed = repo.to_string();
+    let action = if archive {
+        GuardedAction::DeleteRepo { repo: typed }
     } else {
-        let what = format!("restore over {repo}");
-        (GuardedAction::RestoreOverLive { repo }, what)
+        GuardedAction::RestoreOverLive { repo: typed }
+    };
+    let action = match guarded::resolve(action, dropping, &Guarded(write)) {
+        Ok(Some(action)) => action,
+        Ok(None) => {
+            return Err(ErrorBody::new(
+                ErrorCode::NotFound,
+                format!("{tool}: no such repo: {repo}"),
+            ))
+        }
+        Err(e) => return Err(core_body(&e, format!("{tool}: {}", core_text(&e)))),
     };
     if dropping {
         return write
             .drop_requests(&action, caller)
-            .map(|lines| lines.join("\n"));
+            .map(|lines| lines.join("\n"))
+            .map_err(|e| {
+                let text = match &e {
+                    CoreError::Refused(why) => why.clone(),
+                    other => format!("{tool}: {}", core_text(other)),
+                };
+                core_body(&e, text)
+            });
     }
-    match rules::guard(caller, &action) {
-        Verdict::ToWaiting(text) => {
-            write.request(&action, &format!("I was asked from MCP to {what}"))?;
-            Ok(format!("{text}; the request is in Waiting on you"))
-        }
-        Verdict::Refuse(text) => Err(text),
-        // The guard allows neither from MCP; were that to change, this still runs nothing.
-        Verdict::Allow => Err(format!("{what}: needs a confirm in the app")),
-    }
+    asked(guarded::ask(
+        caller,
+        &action,
+        "MCP",
+        write.now(),
+        &Guarded(write),
+    ))
 }
 
-/// CORE-3 first: `Allow` hands the merge to `WriteCore`, which applies GH-5's rule. A refusal
-/// is the guard's text, the same one the CLI gives; `ToWaiting` also adds a Waiting item.
+/// A merge through `guarded::ask`, which runs the guard first and applies GH-5's rule through
+/// `GuardedWrites::merge`. A refusal is the guard's text, the same one the CLI gives.
 fn guarded_merge(
-    role: &Role,
+    caller: &Caller,
     repo: &str,
     pr: u64,
     write: &dyn WriteCore,
-    in_job_worktree: bool,
-) -> Result<(), String> {
-    let caller = Caller {
-        face: Face::Mcp,
-        role: Some(role.clone()),
-        in_job_worktree,
-        confirmed_in_app: false,
-    };
+) -> Result<String, ErrorBody> {
     let action = GuardedAction::Merge {
         repo: repo.to_string(),
         pr,
     };
-    let verdict = rules::guard(&caller, &action);
-    if let Verdict::ToWaiting(text) = &verdict {
-        write.waiting(text)?;
-    }
-    match verdict.into_result() {
-        Ok(()) => write.merge(repo, pr),
-        Err(refusal) => Err(refusal.to_string()),
-    }
+    asked(guarded::ask(
+        caller,
+        &action,
+        "MCP",
+        write.now(),
+        &Guarded(write),
+    ))
 }
 
 /// `tools/list` is the registry filtered by effects and the caller's role.

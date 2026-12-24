@@ -326,7 +326,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
-`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`.
+`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` with `CoreWrites` as the adapter.
 `crates/cli/src/mcp_frontdoor.rs` · present · MCP-2: the project-manager's front door tools `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 `crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core.
 

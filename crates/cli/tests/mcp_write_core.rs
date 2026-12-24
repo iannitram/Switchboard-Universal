@@ -1,7 +1,7 @@
 //! MCP-2 (#243): the write tools reach the real core. `CoreWrites` is the write core that
 //! `switchboard mcp --role <role>` runs: `merge` is the CLI's own merge (CLI-3, #242),
-//! `set_pool_cap` is BUD-2's `save_edit` with its ledger row and Waiting item, and `waiting`
-//! adds one local Waiting on you item. Locked tests (R28): the builder never edits this file.
+//! `set_pool_cap` is BUD-2's `save_edit` with its ledger row and Waiting item, and `file`
+//! adds one Waiting on you item that links to its PR; asking twice keeps the first. Locked tests (R28): the builder never edits this file.
 
 // The binary crate has no library target, so the module is compiled in directly.
 #[path = "../src/mcp.rs"]
@@ -13,14 +13,16 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use mcp::{serve_outside_job_worktree as serve, CoreWrites, ReadCore, WriteCore};
+use mcp::{serve_outside_job_worktree as serve, CoreWrites, ReadCore};
 use serde_json::{json, Value};
 use switchboard_core::clock::FixedClock;
+use switchboard_core::error::CoreError;
 use switchboard_core::fleet::FleetBridge;
 use switchboard_core::github::snapshot::SnapshotStore;
 use switchboard_core::github::{PullRequest, RepoSnapshot, ReviewVerdict};
-use switchboard_core::rules::Role;
-use switchboard_core::waiting::{Item, LocalItems, Source};
+use switchboard_core::guarded::{self, GuardedWrites};
+use switchboard_core::rules::{GuardedAction, Role};
+use switchboard_core::waiting::{guarded_item, LocalItems, Source};
 
 const NOW: i64 = 1_794_146_400;
 const HEAD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -395,21 +397,23 @@ fn waiting_adds_one_guarded_action_item_to_the_local_items() {
         data: Some(data.clone()),
         clock: &clock,
     };
-    let asked = "merge switchboard#12: needs a confirm in the app";
-    writes.waiting(asked).unwrap();
-    writes.waiting(asked).unwrap();
-    let want = Item {
-        what: asked.to_string(),
-        why: "Asked for from the CLI or MCP; only the app can do it, after I confirm (CORE-3)."
-            .to_string(),
-        source: Source::GuardedAction {
-            text: asked.to_string(),
-        },
-        link: String::new(),
-        action: "Confirm in the app".to_string(),
-        since: NOW,
+    let action = GuardedAction::Merge {
+        repo: "o/r".to_string(),
+        pr: 7,
     };
-    assert_eq!(LocalItems::new(&data).load().unwrap(), vec![want]);
+    let text = "I was asked from MCP to merge o/r#7";
+    let first = guarded_item(&action, text, NOW);
+    let second = guarded_item(&action, text, NOW + 60);
+    assert_eq!(GuardedWrites::file(&writes, first.clone()), Ok(()));
+    assert_eq!(GuardedWrites::file(&writes, second), Ok(()));
+    assert_eq!(LocalItems::new(&data).load().unwrap(), vec![first.clone()]);
+    assert_eq!(first.link, "https://github.com/o/r/pull/7");
+    assert_eq!(
+        first.source,
+        Source::GuardedAction {
+            text: text.to_string()
+        }
+    );
     let none = CoreWrites {
         merge: &no_merge,
         fleet: None,
@@ -417,8 +421,8 @@ fn waiting_adds_one_guarded_action_item_to_the_local_items() {
         clock: &clock,
     };
     assert_eq!(
-        none.waiting(asked),
-        Err("waiting: set SWITCHBOARD_DATA to the app data folder".to_string())
+        GuardedWrites::file(&none, first),
+        Err(CoreError::MissingPath(guarded::DATA_FOLDER))
     );
 }
 

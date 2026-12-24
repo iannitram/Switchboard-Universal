@@ -16,8 +16,11 @@ use autopilot_support::{fake_backup, fake_github, headless, world, Seams, World}
 use serde_json::{json, Value};
 use switchboard_core::autopilot::run::{passes_lock_target, satellite_lock_target};
 use switchboard_core::budget::PoolEdit;
+use switchboard_core::error::CoreError;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::lock::{self, FileLock};
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::Item;
 
 /// Answers every other read with its name.
 struct FakeRead;
@@ -31,17 +34,25 @@ impl ReadCore for FakeRead {
 /// No write of MCP-2 is asked for here.
 struct NoWrite;
 
-impl WriteCore for NoWrite {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
-        Err("not in this test".into())
+impl GuardedWrites for NoWrite {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
+        Err(CoreError::Refused("not in this test".into()))
     }
+
+    fn file(&self, _: Item) -> Result<(), CoreError> {
+        Err(CoreError::Refused("not in this test".into()))
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        Err(CoreError::Refused("no repo list here".to_string()))
+    }
+}
+
+impl WriteCore for NoWrite {
     fn pool_edit(&self, _: &str, _: &PoolEdit) -> Result<String, String> {
         Err("not in this test".into())
     }
     fn budget_refresh(&self) -> Result<Value, String> {
-        Err("not in this test".into())
-    }
-    fn waiting(&self, _: &str) -> Result<(), String> {
         Err("not in this test".into())
     }
 }
