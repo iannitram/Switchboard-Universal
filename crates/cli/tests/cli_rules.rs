@@ -32,7 +32,7 @@ struct Fake {
     refuse: Option<&'static str>,
     merged: RefCell<Vec<(String, u64)>>,
     waiting: RefCell<Vec<Item>>,
-    /// `knows_repo` answers false when set; `asked` records each repo it was asked about.
+    /// `full_repo` finds no repo when set; `asked` records each repo it was asked about.
     unknown: bool,
     asked: RefCell<Vec<String>>,
 }

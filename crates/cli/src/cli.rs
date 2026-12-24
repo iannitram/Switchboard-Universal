@@ -230,7 +230,8 @@ impl GuardedWrites for CliWrites {
 
     /// #426: the restore of `typed`'s backup into `into`, the settings read from the app config
     /// folder. They are read only when a request waits: with none, the core says so, whatever
-    /// the config folder holds.
+    /// the config folder holds. Were one filed between the two looks, the default settings name
+    /// no backup folder, so the restore stops before it reads or changes anything.
     fn confirm_restore_new(
         &self,
         typed: &str,
