@@ -655,6 +655,9 @@ pub fn refresh_with(
             }
         }
     }
+    // WAIT-3: the Refresh button records the seen times after its read; so does this. The error
+    // is ignored, as in `live.rs`: the next refresh records again.
+    let _ = waiting::record_seen(data);
     if json {
         emit_more(out, &mut written, &format!("{}\n", Value::Array(rows)));
     }
