@@ -1920,14 +1920,18 @@ fn errors_text(answer: &ErrorsAnswer) -> String {
 /// (WAIT-1), newest first: one line each (text) or the items as a JSON array (`--json`). CalDAV
 /// is not read yet (U7).
 fn waiting(json: bool) -> ExitCode {
-    let items = match data_or_fail().and_then(|data| waiting_items(&data)) {
-        Ok(answer) => answer.items,
+    let answer = match data_or_fail().and_then(|data| waiting_items(&data)) {
+        Ok(answer) => answer,
         Err(fail) => return exit_with(fail, json),
     };
-    if json {
-        return print_json("waiting", serde_json::to_string_pretty(&items));
+    // GH-1: the snapshot's age goes to stderr, where the warnings go, so stdout stays as it was.
+    if let Some(line) = age_line(answer.age_minutes) {
+        eprintln!("{line}");
     }
-    emit(&waiting_text(&items))
+    if json {
+        return print_json("waiting", serde_json::to_string_pretty(&answer.items));
+    }
+    emit(&waiting_text(&answer.items))
 }
 
 /// MCP-1: what `waiting` prints and the warnings beside it (`read::waiting::load`). Each warning
@@ -1984,6 +1988,11 @@ fn left_out_lines(
             )
         })
         .collect()
+}
+
+/// GH-1: the stderr line for the oldest snapshot's age in whole minutes; none with no snapshot.
+fn age_line(age: Option<i64>) -> Option<String> {
+    age.map(|minutes| format!("switchboard waiting: snapshot {minutes} min old"))
 }
 
 /// One line per item, in list order: `<what> | <why> | <action> | <link>`; no items gives the
@@ -2742,5 +2751,19 @@ mod early_answer_tests {
     #[test]
     fn a_real_command_gets_no_early_answer() {
         assert_eq!(early_answer(&argv(&["sky"])), None);
+    }
+}
+
+#[cfg(test)]
+mod waiting_age_tests {
+    use super::*;
+
+    #[test]
+    fn the_age_line_names_the_minutes_and_no_snapshot_has_none() {
+        assert_eq!(
+            age_line(Some(12)),
+            Some("switchboard waiting: snapshot 12 min old".to_string())
+        );
+        assert_eq!(age_line(None), None);
     }
 }
