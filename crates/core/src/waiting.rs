@@ -3,18 +3,29 @@
 //! an item whose source clears drops at the next read (WAIT-3).
 //!
 //! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
-//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy and pool edit
-//! (U5). `load` merges, newest first, the snapshot's items, the local ones and the priority
-//! copy's. Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
-//! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
-//! handoff or IT ticket items yet, and only tests call `carry`, `tick_caldav` and `from_caldav`.
+//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
+//! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
+//! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot
+//! holds are kept in `<data>/waiting/local.json` (`LocalItems`), and every change to it is one
+//! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, or
+//! by `add_chat_handoff` for a chat that moved, with its prompt kept in
+//! `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). The prompt is kept
+//! nowhere else and is never printed. A handoff leaves only by being opened. No
+//! face builds CalDAV items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
+//! `since` is the read that first showed it: `record_seen` keeps those times in
+//! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::clock::{Clock, SystemClock, UnixSeconds};
-use crate::github::snapshot::SnapshotStore;
+use crate::github::snapshot::{age_minutes, SnapshotStore};
 use crate::github::RepoSnapshot;
+use crate::it::IT_LABEL;
+use crate::lock::FileLock;
 use crate::rules::GuardedAction;
+use crate::runner::waiting::{RunnerItems, WaitingItem};
 use crate::sky::model::PRIORITY_FILE;
 use crate::sky::priority::{self, PriorityCopy, STALE_DAYS};
 use crate::CoreError;
@@ -61,6 +72,10 @@ pub enum Source {
     PoolEdit {
         pool: String,
     },
+    /// A runner's open owner step, by the runner item's id.
+    RunnerStep {
+        id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -86,7 +101,8 @@ fn has_label(labels: &[String], label: &str) -> bool {
 
 /// WAIT-1: the items GitHub's snapshot gives (needing-me labels, review FAILs without a fix,
 /// ladders at Fable), for every repo. A FAIL counts only while it names the PR's head: a
-/// commit after it answered it (#342).
+/// commit after it answered it (#342). An issue that needs me and is an IT ticket (`IT_LABEL`)
+/// is the ticket's item only.
 pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
     let mut items = Vec::new();
     for snap in snaps.iter().filter(|s| !s.archived) {
@@ -96,7 +112,7 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
             .iter()
             .filter(|i| i.state == "open" && has_label(&i.labels, NEEDS_ME_LABEL))
         {
-            items.push(Item {
+            let mut item = Item {
                 what: format!("{repo}#{}: {}", issue.number, issue.title),
                 why: format!("Labelled {NEEDS_ME_LABEL}."),
                 source: Source::NeedsMe {
@@ -106,7 +122,15 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
                 link: format!("https://github.com/{repo}/issues/{}", issue.number),
                 action: "Open issue".to_string(),
                 since: snap.read_at,
-            });
+            };
+            if has_label(&issue.labels, IT_LABEL) {
+                item.why = format!("An IT ticket labelled {NEEDS_ME_LABEL}.");
+                item.source = Source::ItTicket {
+                    number: issue.number,
+                };
+                item.action = "Open ticket".to_string();
+            }
+            items.push(item);
         }
         for pr in snap.pulls.iter().filter(|p| p.state == "open") {
             let what = format!("{repo}#{}: {}", pr.number, pr.title);
@@ -172,6 +196,107 @@ pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
         action: "Open in Claude".to_string(),
         since: at,
     }
+}
+
+/// The handoff id of a handoff that has no chat thread, from its prompt: `ask-` and the prompt's
+/// 64-bit FNV-1a hash as 16 hex digits, so the same ask is the same handoff.
+pub fn handoff_key(prompt: &str) -> String {
+    let hash = prompt
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    format!("ask-{hash:016x}")
+}
+
+/// What the lock on `handoffs.json` says holds it.
+const HANDOFF_HOLDER: &str = "a change to the Claude handoffs";
+
+/// The prompts of the handoffs not yet opened, by handoff id.
+fn handoffs_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("waiting").join("handoffs.json")
+}
+
+/// The one line a handoff's item shows: the first line of the ask with text, at most 100
+/// characters. A moved chat's prompt is the packet and then the ask under `Ask`.
+fn ask_line(prompt: &str) -> String {
+    let ask = match prompt.rsplit_once("\n\nAsk\n") {
+        Some((packet, ask)) if packet.starts_with("Summary\n") => ask,
+        _ => prompt,
+    };
+    let line = ask.lines().map(str::trim).find(|line| !line.is_empty());
+    line.unwrap_or_default().chars().take(100).collect()
+}
+
+/// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt, under
+/// `handoff_key(prompt)`. A handoff that waits already keeps its item, and so the time it first
+/// showed.
+pub fn add_handoff(data_dir: &Path, prompt: &str, now: UnixSeconds) -> Result<(), CoreError> {
+    keep_handoff(data_dir, &handoff_key(prompt), prompt, now)
+}
+
+/// WAIT-1, FD-8: `add_handoff` for a chat that moved to Claude, under the chat's own
+/// `handoff_id`: a chat has one handoff. Asked again with another prompt (a new ask, or the same
+/// ask after the rolling summary changed), its item and its prompt are replaced, not added to.
+pub fn add_chat_handoff(
+    data_dir: &Path,
+    handoff_id: &str,
+    prompt: &str,
+    now: UnixSeconds,
+) -> Result<(), CoreError> {
+    keep_handoff(data_dir, handoff_id, prompt, now)
+}
+
+fn keep_handoff(
+    data_dir: &Path,
+    key: &str,
+    prompt: &str,
+    now: UnixSeconds,
+) -> Result<(), CoreError> {
+    let item = handoff_item(key, &ask_line(prompt), now);
+    crate::state_file::change(
+        &handoffs_file(data_dir),
+        LOCAL_LOCK_WAIT,
+        Some(HANDOFF_HOLDER),
+        |prompts: &mut BTreeMap<String, String>| {
+            let local = LocalItems::new(data_dir);
+            if prompts.get(key).map(String::as_str) == Some(prompt) {
+                local.add_new(item)?;
+                return Ok(((), false));
+            }
+            local.add(item)?;
+            prompts.insert(key.to_string(), prompt.to_string());
+            Ok(((), true))
+        },
+    )
+}
+
+/// WAIT-3, FD-8: the handoff `key` is opened: take its item and its prompt out and return the
+/// prompt; `None` when none is kept.
+pub fn open_handoff(data_dir: &Path, key: &str) -> Result<Option<String>, CoreError> {
+    let path = handoffs_file(data_dir);
+    let source = Source::Handoff {
+        handoff_id: key.to_string(),
+    };
+    let local = LocalItems::new(data_dir);
+    // No prompt kept under this key: at most the item is left to take, and `handoffs.json` is
+    // not written.
+    let kept: BTreeMap<String, String> = crate::state_file::load(&path)?;
+    if !kept.contains_key(key) {
+        local.remove(&source)?;
+        return Ok(None);
+    }
+    crate::state_file::change(
+        &path,
+        LOCAL_LOCK_WAIT,
+        Some(HANDOFF_HOLDER),
+        |prompts: &mut BTreeMap<String, String>| {
+            local.remove(&source)?;
+            let prompt = prompts.remove(key);
+            let changed = prompt.is_some();
+            Ok((prompt, changed))
+        },
+    )
 }
 
 /// True when two requests ask for the same thing: both an archive or both a restore, of one
@@ -266,6 +391,48 @@ fn unreadable_priority_item(path: &Path, why: &str, now: UnixSeconds) -> Item {
         link: path.display().to_string(),
         action: "Refresh in Claude".to_string(),
         since: now,
+    }
+}
+
+/// WAIT-1: one item per open owner step of a runner (`RunnerItems::list`). A file that does not
+/// read gives one item saying so, as the priority copy does.
+pub fn runner_items(data_dir: &Path) -> Vec<Item> {
+    runner_items_at(data_dir, SystemClock.now())
+}
+
+/// `runner_items`, with `now` as the time of the item for a file that does not read.
+pub(crate) fn runner_items_at(data_dir: &Path, now: UnixSeconds) -> Vec<Item> {
+    let store = RunnerItems::new(data_dir);
+    let link = store.path().display().to_string();
+    match store.list() {
+        Ok(open) => open
+            .into_iter()
+            .map(|step| runner_item(step, link.clone()))
+            .collect(),
+        Err(e) => vec![Item {
+            what: "Check the runner items".to_string(),
+            why: format!("The runner items do not read ({e}); an owner step may wait in them."),
+            source: Source::RunnerStep { id: String::new() },
+            link,
+            action: "Open the runner item".to_string(),
+            since: now,
+        }],
+    }
+}
+
+fn runner_item(step: WaitingItem, link: String) -> Item {
+    Item {
+        what: format!("{}: {}", step.unit, step.needs),
+        why: format!(
+            "{} Choices: {}; recommended {}.",
+            step.why,
+            step.choices.join(", "),
+            step.recommended
+        ),
+        source: Source::RunnerStep { id: step.id },
+        link,
+        action: "Open the runner item".to_string(),
+        since: step.opened,
     }
 }
 
@@ -385,11 +552,16 @@ pub fn merge(lists: Vec<Vec<Item>>) -> Vec<Item> {
 }
 
 /// WAIT-3: the items of `next` only: an item in `previous` whose source is not in `next` is
-/// dropped; one still there keeps its `since` from `previous`.
+/// dropped; one still there keeps its `since` from `previous`. An item is the same one when its
+/// source and its link are: an IT ticket's source has no repo, so two repos' tickets with one
+/// number differ only by their links.
 pub fn carry(previous: &[Item], next: Vec<Item>) -> Vec<Item> {
     next.into_iter()
         .map(|mut item| {
-            if let Some(old) = previous.iter().find(|old| old.source == item.source) {
+            if let Some(old) = previous
+                .iter()
+                .find(|old| old.source == item.source && old.link == item.link)
+            {
                 item.since = old.since;
             }
             item
@@ -430,6 +602,51 @@ pub fn tick_caldav(caldav: &dyn CalDav, item: &Item) -> Result<Source, CoreError
     }
 }
 
+/// WAIT-3: the file of the times items first showed at, `<data>/waiting/seen.json`.
+fn seen_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("waiting").join("seen.json")
+}
+
+/// How long a record of the seen times waits for another's lock: as `LOCAL_LOCK_WAIT`.
+pub const SEEN_LOCK_WAIT: Duration = Duration::from_secs(10);
+
+/// What the lock on `seen.json` says holds it.
+const SEEN_HOLDER: &str = "a record of when items were first seen";
+
+/// WAIT-3: record the items the stored snapshots give now, keeping the `since` each already has
+/// in `seen.json` (`carry`); an item no snapshot gives any more is dropped from the file. Under
+/// the file's lock: read the snapshots, carry, write when it changed. A snapshot that does not
+/// read gives no items. A file that does not parse counts as empty, so it is written anew: it holds
+/// nothing but these times, and left as it is no later read could record one. That is why this
+/// is not `state_file::change`, which refuses such a file.
+pub fn record_seen(data_dir: &Path) -> Result<(), CoreError> {
+    let path = seen_file(data_dir);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| CoreError::Io(format!("{}: {e}", dir.display())))?;
+    }
+    let _held = FileLock::take_for(&path, SEEN_LOCK_WAIT, SEEN_HOLDER)?;
+    let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
+    let previous: Vec<Item> = match crate::state_file::load(&path) {
+        Err(CoreError::Parse(_)) => Vec::new(),
+        read => read?,
+    };
+    let next = carry(&previous, from_snapshots(&snaps));
+    if next != previous {
+        crate::state_file::save(&path, &next)?;
+    }
+    Ok(())
+}
+
+/// WAIT-3: `items` with the `since` each has in `seen.json` (`record_seen`). Read only: a missing
+/// or unreadable file changes nothing.
+pub fn carry_seen(data_dir: &Path, items: Vec<Item>) -> Vec<Item> {
+    match crate::state_file::load::<Vec<Item>>(&seen_file(data_dir)) {
+        Ok(seen) => carry(&seen, items),
+        Err(_) => items,
+    }
+}
+
 /// WAIT-1, WAIT-2: my CalDAV tasks (U7: waits for the address and my yes for a credential).
 pub trait CalDav: Send + Sync {
     fn open_tasks(&self) -> Result<Vec<(String, String)>, CoreError>;
@@ -442,19 +659,35 @@ pub fn assemble(snaps: &[RepoSnapshot], local: &[Item]) -> Vec<Item> {
     merge(vec![from_snapshots(snaps), local.to_vec()])
 }
 
+/// GH-1: the age in whole minutes at `now` of the oldest stored snapshot that reads, `None` with
+/// no snapshot. Each view shows it beside its Refresh button. A snapshot that does not read is
+/// left out, as `SnapshotStore::load_each` leaves it out.
+pub fn snapshot_age_minutes(data_dir: &Path, now: UnixSeconds) -> Result<Option<i64>, CoreError> {
+    let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
+    Ok(oldest_age_minutes(&snaps, now))
+}
+
+/// GH-1: `snapshot_age_minutes` over snapshots already read.
+pub fn oldest_age_minutes(snaps: &[RepoSnapshot], now: UnixSeconds) -> Option<i64> {
+    snaps.iter().map(|snap| age_minutes(snap, now)).max()
+}
+
 /// WAIT-W: `load_at` now.
 pub fn load(data_dir: &Path) -> Result<Vec<Item>, CoreError> {
     load_at(data_dir, SystemClock.now())
 }
 
 /// WAIT-W: `assemble` over the snapshot store and the local items in the app data folder, with
-/// the priority copy's item at `now` (`priority_items`, #344).
+/// the priority copy's item at `now` (`priority_items`, #344) and the runner's open steps
+/// (`runner_items`). The snapshot's items keep the `since` `seen.json` gives them (`carry_seen`).
 pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
     let local = LocalItems::new(data_dir).load()?;
     Ok(merge(vec![
-        assemble(&snaps, &local),
+        carry_seen(data_dir, from_snapshots(&snaps)),
+        local,
         priority_items(data_dir, now),
+        runner_items_at(data_dir, now),
     ]))
 }
 

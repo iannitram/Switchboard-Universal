@@ -7,7 +7,7 @@
 use std::time::Duration;
 use switchboard_core::autopilot::weekly::local_utc_offset;
 use switchboard_core::autopilot::{passes, run};
-use switchboard_core::budget::{RefreshTimer, REFRESH_EVERY_SECS};
+use switchboard_core::budget::{self, BudgetSnapshot, RefreshTimer, REFRESH_EVERY_SECS};
 use switchboard_core::clock::{Clock, SystemClock};
 use switchboard_core::github::live;
 use switchboard_core::it::SystemProbeRunner;
@@ -121,7 +121,10 @@ fn autopilot_after_poll(
         lock_wait: Duration::ZERO,
         // AUTO-5, #432 (ruling 8): the weekly backup runs inside the passes lock, so no other
         // run's passes start while it works. It holds this poll thread while it runs.
-        backup: &|repos: &[String]| switchboard_core::backup::backup_all(&settings, repos),
+        backup: &|repos: &[String]| {
+            let now = SystemClock.now();
+            switchboard_core::backup_run::backup_all_recorded(&settings, data, repos, now)
+        },
     };
     let reports = {
         let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());
@@ -156,7 +159,21 @@ fn main() {
                     if let Ok(fleet) = commands::bridge(&state.settings_path) {
                         match timer.tick(&fleet, &SystemClock) {
                             Some(Ok(rows)) => {
-                                let _ = handle.emit("budget-rows", rows);
+                                let snapshot = match budget::with_claude(
+                                    rows.clone(),
+                                    SystemClock.now(),
+                                    &budget::claude_projects_dirs_env(),
+                                ) {
+                                    Ok(snapshot) => snapshot,
+                                    Err(e) => {
+                                        commands::record_fleet_error(&state, &e);
+                                        if !matches!(e, CoreError::Fleet(_)) {
+                                            eprintln!("budget refresh: {e}");
+                                        }
+                                        BudgetSnapshot { rows, claude: None }
+                                    }
+                                };
+                                let _ = handle.emit("budget-rows", snapshot);
                             }
                             Some(Err(e)) => {
                                 commands::record_fleet_error(&state, &e);
@@ -226,6 +243,7 @@ fn main() {
             commands::chat_rate,
             commands::loadout,
             commands::chat_implicit,
+            commands::handoff_opened,
             commands::refresh_all,
             commands::backup_repo,
             commands::backup_all,

@@ -6,8 +6,10 @@
 //! it. "All" is every repo in the snapshot store (`repos`), each into its
 //! `folder`. In `run_all` a repo whose backup failed is a row with outcome `failed`
 //! (`failed_row`).
+//! AUTO-5: the weekly backup, the window's and the CLI's, is `backup_all_recorded`, which
+//! records each outcome the same way (`record_outcomes`).
 
-use crate::backup::{self, BackupOutcome, Manifest};
+use crate::backup::{self, BackupOutcome, Manifest, RepoBackup};
 use crate::clock::UnixSeconds;
 use crate::github::snapshot::SnapshotStore;
 use crate::settings::Settings;
@@ -95,6 +97,39 @@ fn backups_folder(settings: &Settings) -> Result<&Path, CoreError> {
         Some(path) if !path.as_os_str().is_empty() => Ok(path),
         _ => Err(CoreError::MissingPath("nextcloud_backups")),
     }
+}
+
+/// BAK-2: records each repo that was backed up, or refused, and passes the list back. A repo
+/// that cannot be recorded gets that error in place of its outcome; an error is passed back as
+/// it came and touches no item. The other repos are still recorded.
+pub fn record_outcomes(
+    data_dir: &Path,
+    backups: &Path,
+    outcomes: Vec<RepoBackup>,
+    now: UnixSeconds,
+) -> Vec<RepoBackup> {
+    outcomes
+        .into_iter()
+        .map(|(repo, outcome)| {
+            let outcome = outcome.and_then(|outcome| {
+                record(data_dir, backups, &repo, &outcome, now)?;
+                Ok(outcome)
+            });
+            (repo, outcome)
+        })
+        .collect()
+}
+
+/// AUTO-5: `backup::backup_all`, then `record_outcomes`: the weekly backup.
+pub fn backup_all_recorded(
+    settings: &Settings,
+    data_dir: &Path,
+    repos: &[String],
+    now: UnixSeconds,
+) -> Result<Vec<RepoBackup>, CoreError> {
+    let outcomes = backup::backup_all(settings, repos)?;
+    let backups = backups_folder(settings)?;
+    Ok(record_outcomes(data_dir, backups, outcomes, now))
 }
 
 /// BAK-1, BAK-2: back up one repo and record its row.

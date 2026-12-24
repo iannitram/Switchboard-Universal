@@ -9,17 +9,10 @@ use serde_json::{json, Value};
 /// GH-1: ten minutes between reads.
 pub const POLL_SECONDS: i64 = 600;
 
-/// GH-1: the GraphQL query for one repo: issues (labels, milestone, body, closing PR), labels,
-/// milestones, PRs (head, labels, closing refs, review verdict comments, check state),
-/// ROADMAP.md and docs/code-map.md.
-pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    isArchived
-    labels(first: 100) { nodes { name } }
-    milestones(first: 50, states: [OPEN, CLOSED]) {
-      nodes { title openIssues: issues(states: [OPEN]) { totalCount } closedIssues: issues(states: [CLOSED]) { totalCount } }
-    }
-    issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+/// The fields read of each issue, the same on every page.
+macro_rules! issue_fields {
+    () => {
+        r#"
       nodes {
         number title state body
         labels(first: 20) { nodes { name } }
@@ -28,7 +21,25 @@ pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
           nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number } } } }
         }
       }
+"#
+    };
+}
+
+/// GH-1: the GraphQL query for one repo: issues (labels, milestone, body, closing PR), labels,
+/// milestones, PRs (head, labels, closing refs, review verdict comments, check state),
+/// ROADMAP.md and docs/code-map.md.
+pub const REPO_QUERY: &str = concat!(
+    r#"query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    isArchived
+    labels(first: 100) { nodes { name } }
+    milestones(first: 50, states: [OPEN, CLOSED]) {
+      nodes { title openIssues: issues(states: [OPEN]) { totalCount } closedIssues: issues(states: [CLOSED]) { totalCount } }
     }
+    issues(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }"#,
+    issue_fields!(),
+    r#"    }
     pullRequests(first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes {
         number title state isDraft headRefName headRefOid
@@ -41,7 +52,24 @@ pub const REPO_QUERY: &str = r#"query($owner: String!, $name: String!) {
     roadmap: object(expression: "HEAD:ROADMAP.md") { ... on Blob { text } }
     codeMap: object(expression: "HEAD:docs/code-map.md") { ... on Blob { text } }
   }
-}"#;
+}"#
+);
+
+/// GH-1: the issues after the cursor `$after`, in `REPO_QUERY`'s order and with its fields.
+pub const ISSUES_PAGE_QUERY: &str = concat!(
+    r#"query($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }"#,
+    issue_fields!(),
+    r#"    }
+  }
+}"#
+);
+
+/// GH-1: the most issue pages one read asks for, the first included: at most 1000 issues are
+/// stored, the newest updates first, and older ones are left out.
+pub const MAX_ISSUE_PAGES: usize = 10;
 
 /// GH-1: turn the GraphQL `data` for one repo into a snapshot.
 pub fn parse_repo(
@@ -116,10 +144,13 @@ pub fn parse_repo(
             let verdicts: Vec<ReviewVerdict> = comments
                 .iter()
                 .filter_map(|c| {
-                    let verdict = verdict_in(&str_at(c, "body"))?;
+                    let (verdict, named) = verdict_line(&str_at(c, "body"))?;
                     Some(ReviewVerdict {
                         verdict: verdict.to_string(),
-                        sha: sha_at_or_before(&commits, &str_at(c, "createdAt")),
+                        sha: match named {
+                            Some(named) => named_sha(&commits, &named),
+                            None => sha_at_or_before(&commits, &str_at(c, "createdAt")),
+                        },
                         needs_me: verdict == "FAIL"
                             && !labels.iter().any(|l| l == "fixed-in-review"),
                     })
@@ -172,23 +203,69 @@ pub fn parse_repo(
 /// The R25 verdict in a PR comment body, the same rule as `merge_pr.py`: the last line that,
 /// without whitespace and the `*`, `_`, backtick markup and in any case, is exactly
 /// `VERDICT: PASS` or `VERDICT: FAIL`; `None` when there is none.
+/// A line may also end with one extra word after the verdict, the head sha the review was of
+/// (7 to 40 hexadecimal characters): that word is dropped before the rule is applied, so
+/// `VERDICT: PASS 0123abc` is a PASS. Any other extra word makes the line no verdict.
 pub fn verdict_in(body: &str) -> Option<&'static str> {
+    verdict_line(body).map(|(verdict, _)| verdict)
+}
+
+/// `verdict_in`'s verdict with the head sha its line names, in lower case, if it names one.
+fn verdict_line(body: &str) -> Option<(&'static str, Option<String>)> {
     let mut found = None;
     for line in body.lines() {
-        let cleaned: String = line
+        let marked: String = line
             .chars()
-            .filter(|c| !c.is_whitespace() && *c != '*' && *c != '_' && *c != '`')
-            .collect::<String>()
-            .to_uppercase();
+            .filter(|c| *c != '*' && *c != '_' && *c != '`')
+            .collect();
+        let mut words: Vec<&str> = marked.split_whitespace().collect();
+        let named = words
+            .last()
+            .filter(|last| is_head_sha(last))
+            .map(|last| last.to_lowercase());
+        if named.is_some() {
+            words.pop();
+        }
+        let cleaned: String = words.concat().to_uppercase();
         if let Some(v) = match cleaned.as_str() {
             "VERDICT:PASS" => Some("PASS"),
             "VERDICT:FAIL" => Some("FAIL"),
             _ => None,
         } {
-            found = Some(v);
+            found = Some((v, named));
         }
     }
     found
+}
+
+/// A word that is a head sha: 7 to 40 hexadecimal characters.
+fn is_head_sha(word: &str) -> bool {
+    (7..=40).contains(&word.len()) && word.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The cursor to read the next page of issues after, `None` when the answer names no next page.
+fn next_cursor(data: &Value) -> Option<String> {
+    let info = data.pointer("/repository/issues/pageInfo")?;
+    if info.get("hasNextPage")?.as_bool()? {
+        info.get("endCursor")?.as_str().map(str::to_string)
+    } else {
+        None
+    }
+}
+
+/// Drop every issue node whose number comes again later in the list, keeping the order of the
+/// rest. A node without a number is kept.
+fn keep_last_of_each_number(issues: &mut Vec<Value>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept: Vec<Value> = Vec::with_capacity(issues.len());
+    for node in issues.drain(..).rev() {
+        match node.get("number").and_then(Value::as_u64) {
+            Some(number) if !seen.insert(number) => {}
+            _ => kept.push(node),
+        }
+    }
+    kept.reverse();
+    *issues = kept;
 }
 
 /// `obj[key].totalCount`, 0 when missing.
@@ -245,6 +322,19 @@ fn sha_at_or_before(commits: &[&Value], at: &str) -> String {
         .and_then(|c| c.get("oid"))
         .and_then(Value::as_str)
         .unwrap_or("")
+        .to_string()
+}
+
+/// GH-5: the sha of a verdict that names one: the PR commit it is (or abbreviates), newest
+/// first, else the name as written, which is no head. A PASS that names an older commit is so
+/// never taken for the head's, even when the head was pushed before the comment was posted.
+fn named_sha(commits: &[&Value], named: &str) -> String {
+    commits
+        .iter()
+        .rev()
+        .filter_map(|c| c.get("commit")?.get("oid")?.as_str())
+        .find(|oid| oid.starts_with(named))
+        .unwrap_or(named)
         .to_string()
 }
 
@@ -362,12 +452,52 @@ impl Poller<'_> {
         let Some((owner, name)) = repo.split_once('/') else {
             return Err(CoreError::GitHub(format!("not owner/name: {repo}")));
         };
-        let data = self
+        let mut data = self
             .transport
             .graphql(REPO_QUERY, &json!({"owner": owner, "name": name}))?;
+        self.read_more_issues(repo, owner, name, &mut data)?;
         let mut snap = parse_repo(repo, &data, self.clock.now())?;
         snap.etag = etag;
         self.store.save(&snap)
+    }
+
+    /// GH-1: while the answer says there are more issues, read the next page and append its
+    /// issues to the first answer's, up to `MAX_ISSUE_PAGES` pages in all. A page without an
+    /// issue list is an error. An issue met on two pages (the list moves when an issue is
+    /// updated between two reads) is kept once, as last read, so no view counts it twice.
+    fn read_more_issues(
+        &self,
+        repo: &str,
+        owner: &str,
+        name: &str,
+        data: &mut Value,
+    ) -> Result<(), CoreError> {
+        let mut after = next_cursor(data);
+        let mut paged = false;
+        for _ in 1..MAX_ISSUE_PAGES {
+            let Some(cursor) = after else {
+                break;
+            };
+            let variables = json!({"owner": owner, "name": name, "after": cursor});
+            let mut page = self.transport.graphql(ISSUES_PAGE_QUERY, &variables)?;
+            after = next_cursor(&page);
+            let (Some(Value::Array(all)), Some(Value::Array(more))) = (
+                data.pointer_mut("/repository/issues/nodes"),
+                page.pointer_mut("/repository/issues/nodes"),
+            ) else {
+                return Err(CoreError::GitHub(format!(
+                    "{repo}: no issues in the next page"
+                )));
+            };
+            all.append(more);
+            paged = true;
+        }
+        if paged {
+            if let Some(Value::Array(all)) = data.pointer_mut("/repository/issues/nodes") {
+                keep_last_of_each_number(all);
+            }
+        }
+        Ok(())
     }
 
     /// GH-3: re-read one repo right after a write to it.

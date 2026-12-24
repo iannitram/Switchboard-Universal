@@ -17,7 +17,8 @@ use serde_json::Value;
 use switchboard_core::autopilot::passes::{self, FleetStarter};
 use switchboard_core::autopilot::run::{self, Pass, PassReport, RunEnv, SatelliteSession};
 use switchboard_core::autopilot::weekly::local_utc_offset;
-use switchboard_core::backup::{self, RepoBackup};
+use switchboard_core::backup::RepoBackup;
+use switchboard_core::backup_run;
 use switchboard_core::clock::{Clock, SystemClock};
 use switchboard_core::error::ErrorCode;
 use switchboard_core::fleet::{FleetBridge, FleetErrorLog};
@@ -71,18 +72,20 @@ pub struct Headless<'a> {
     pub utc_offset: Option<i64>,
     /// GitHub, for the read after each merge.
     pub transport: &'a dyn Fn() -> Box<dyn GitHubTransport>,
-    /// The weekly backup of these repos (`backup::backup_all` with the app's settings).
+    /// The weekly backup of these repos (`backup_run::backup_all_recorded` with the app's settings).
     pub backup: &'a BackupFn<'a>,
     pub lock_wait: Duration,
     /// This process's satellite, made at its first tick.
     pub satellite: RefCell<Option<SatelliteSession>>,
 }
 
-/// The real weekly backup: the app's settings from the config folder, then `backup_all`.
+/// The real weekly backup: the app's settings from the config folder, then
+/// `backup_all_recorded` with the app data folder.
 pub fn real_backup(repos: &[String]) -> Result<Vec<RepoBackup>, CoreError> {
     let config = cli::config_dir().ok_or(CoreError::MissingPath("the app config folder"))?;
     let settings = settings::load(&config.join("settings.json"))?;
-    backup::backup_all(&settings, repos)
+    let data = cli::data_dir().ok_or(CoreError::MissingPath("the app data folder"))?;
+    backup_run::backup_all_recorded(&settings, &data, repos, SystemClock.now())
 }
 
 impl<'a> Headless<'a> {

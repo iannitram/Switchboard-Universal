@@ -1,5 +1,6 @@
 {
   "id": "queued-asks-list",
+  "issue": 569,
   "what": "FD-3: a queued ask waits for me to send it, but `frontdoor::answer::queued_asks` has no caller, so no face lists the held asks. Add the CLI command `switchboard queued`: a `queued` arm in the command match of crates/cli/src/cli.rs (also in the list that takes `no_more_words`) that calls `queued_asks` on the data folder and prints one line per ask, `<handoff id> | <kind, or -> | <text>` through `terminal_safe`, or `No asks are held.`; with `--json` a list of `{\"handoff_id\", \"kind\", \"text\"}`. Add `queued | ` to `USAGE` after the `rate ...` entry and a row `queued` to `REGISTRY` in crates/core/src/faces.rs (`READ`, no tauri, cli `queued`, no mcp, `ALL_ROLES`). It only lists; nothing is sent. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "With a thread whose last turn is a queued user turn, `switchboard queued` prints its id, kind and text; `--json` gives the same as a list of one object.",

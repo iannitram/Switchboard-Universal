@@ -261,8 +261,8 @@ pub struct RunEnv<'a> {
     /// How long to wait for another run's lock: none for the window (it comes back at the next
     /// poll), a moment for a headless run.
     pub lock_wait: Duration,
-    /// AUTO-5: the weekly backup of the repos given (`backup::backup_all` with the app's
-    /// settings, or a test's fake). #432 (ruling 8): it runs inside the passes lock.
+    /// AUTO-5: the weekly backup of the repos given (`backup_run::backup_all_recorded` with
+    /// the app's settings, or a test's fake). #432 (ruling 8): it runs inside the passes lock.
     pub backup: &'a BackupFn<'a>,
 }
 
@@ -461,9 +461,9 @@ fn weekly_report(
     report
 }
 
-/// Add what the weekly backup did (`backup::backup_all` over the report's `backup`) to the
-/// weekly report: one row per repo; a repo that failed, or a backup that could not start, is
-/// also an error.
+/// Add what the weekly backup did (`backup_run::backup_all_recorded` over the report's
+/// `backup`) to the weekly report: one row per repo; a repo that failed or whose outcome could
+/// not be recorded in Waiting on you, or a backup that could not start, is also an error.
 pub fn add_backups(report: &mut PassReport, result: Result<Vec<RepoBackup>, CoreError>) {
     let outcomes = match result {
         Ok(outcomes) => outcomes,

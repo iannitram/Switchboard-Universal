@@ -71,9 +71,9 @@ fn a_stale_priority_copy_alone_gives_its_item_and_nothing_read() {
 }
 
 #[test]
-fn the_answer_serializes_with_items_and_warnings_only() {
+fn the_answer_serializes_with_items_warnings_and_age_only() {
     let value = serde_json::to_value(load(&data_dir("keys"), NOW).unwrap()).unwrap();
     let mut keys: Vec<&String> = value.as_object().unwrap().keys().collect();
     keys.sort();
-    assert_eq!(keys, vec!["items", "warnings"]);
+    assert_eq!(keys, vec!["ageMinutes", "items", "warnings"]);
 }

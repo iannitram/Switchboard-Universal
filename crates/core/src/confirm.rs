@@ -30,8 +30,10 @@ use serde::Serialize;
 
 use crate::backup::{self, Made, Pass, RestoreReport};
 use crate::backup_run;
+use crate::clock::SystemClock;
 use crate::fleet::FleetBridge;
 use crate::github::archive::{self, Archived};
+use crate::github::live;
 use crate::github::transport::HttpTransport;
 use crate::rules::{self, Caller, Face, GuardedAction};
 use crate::settings::Settings;
@@ -251,6 +253,23 @@ pub fn confirm_into_with(
     caller: &Caller,
     actions: &Actions<'_>,
 ) -> Result<Done, CoreError> {
+    confirm_into_reading(data_dir, text, typed, into, caller, actions, &|_| Ok(()))
+}
+
+/// `confirm_into_with`, and GH-3: `after_write` re-reads the live repo right after a write to
+/// it. It is called with the repo's `owner/name` after an archive that answered
+/// `Archived::Now`, and after a restore over the live repo whether that succeeded or failed (it
+/// may have written before failing). A restore into a new repo leaves the live one alone. What
+/// `after_write` answers is ignored.
+pub fn confirm_into_reading(
+    data_dir: &Path,
+    text: &str,
+    typed: &str,
+    into: Option<&str>,
+    caller: &Caller,
+    actions: &Actions<'_>,
+    after_write: &dyn Fn(&str) -> Result<(), CoreError>,
+) -> Result<Done, CoreError> {
     let local = LocalItems::new(data_dir);
     let records = HeldRecords::new(data_dir);
     let source = Source::GuardedAction {
@@ -304,7 +323,12 @@ pub fn confirm_into_with(
             };
             let mut report = match &new {
                 Some(new) => (actions.restore_new)(caller, repo, new, &pass)?,
-                None => (actions.restore)(caller, repo, &pass)?,
+                None => {
+                    let restored = (actions.restore)(caller, repo, &pass);
+                    // A failed read changes nothing here: the next poll reads the repo.
+                    let _ = after_write(repo);
+                    restored?
+                }
             };
             report.made.into = new.clone();
             let (what, target) = match &new {
@@ -355,6 +379,8 @@ pub fn confirm_into_with(
             typed_is(&what, repo, typed)?;
             let line = match (actions.archive)(caller, repo)? {
                 Archived::Now => {
+                    // A failed read changes nothing here: the next poll reads the repo.
+                    let _ = after_write(repo);
                     format!("{repo} is archived on GitHub: read-only, nothing was deleted")
                 }
                 Archived::Already => format!("{repo} was archived already; nothing was changed"),
@@ -570,7 +596,8 @@ pub fn confirm(
 }
 
 /// `confirm`, and with `into` (#347) a restore goes to that new private repo through
-/// `backup::restore_to_new` (`confirm_into_with`).
+/// `backup::restore_to_new` (`confirm_into_with`). An archive and a restore over the live
+/// repo re-read that repo from GitHub right after (`confirm_into_reading`, GH-3).
 pub fn confirm_into(
     settings: &Settings,
     data_dir: &Path,
@@ -616,7 +643,12 @@ pub fn confirm_into(
         let tokens = crate::platform::GhAuthToken::default();
         archive::archive_repo(caller, &HttpTransport::new(&tokens)?, repo)
     };
-    confirm_into_with(
+    let after_write = |repo: &str| {
+        let tokens = crate::platform::GhAuthToken::default();
+        let transport = HttpTransport::new(&tokens)?;
+        live::after_write(&transport, data_dir, &SystemClock, repo)
+    };
+    confirm_into_reading(
         data_dir,
         text,
         typed,
@@ -627,6 +659,7 @@ pub fn confirm_into(
             archive: &archive,
             restore_new: &restore_new,
         },
+        &after_write,
     )
 }
 

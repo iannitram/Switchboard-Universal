@@ -19,6 +19,7 @@ use switchboard_core::sky::model::SkyModel;
 // The test modules (`confirm_guarded_tests.rs`, `pool_edit_tests.rs`) take it in through `super::*`.
 #[cfg(test)]
 use switchboard_core::waiting::LocalItems;
+use switchboard_core::waiting::{handoff_key, open_handoff};
 use switchboard_core::CoreError;
 use tauri::Manager;
 
@@ -469,7 +470,8 @@ pub fn loadout(state: tauri::State<'_, AppState>) -> Result<Loadout, FaceError> 
     ))
 }
 
-/// WAIT-W: the Waiting on you items, newest first, and the snapshot files left out.
+/// WAIT-W, GH-1: the Waiting on you items, newest first, the snapshot files left out, and the
+/// oldest snapshot's age for the view's Refresh line.
 #[tauri::command]
 pub fn waiting(
     app: tauri::AppHandle,
@@ -582,6 +584,26 @@ pub fn chat_implicit(
         })
         .map(|_| ())
         .map_err(|e| FaceError::new("chat_implicit", &e))
+}
+
+/// FD-8, WAIT-1: a press of Open in Claude: the handoff leaves Waiting on you and its stored
+/// prompt comes back, `null` when none is kept. The Waiting view names it by its handoff `id`;
+/// the Chat view by the `prompt` it copied, and for a moved chat also by the chat's `id`, which
+/// that handoff is kept under. An `id` is used before a `prompt`.
+#[tauri::command]
+pub fn handoff_opened(
+    app: tauri::AppHandle,
+    prompt: Option<String>,
+    id: Option<String>,
+) -> Result<Option<String>, FaceError> {
+    let Some(key) = id.or_else(|| prompt.as_deref().map(handoff_key)) else {
+        return Ok(None);
+    };
+    app.path()
+        .app_data_dir()
+        .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
+        .and_then(|data| open_handoff(&data, &key))
+        .map_err(|e| FaceError::new("handoff_opened", &e))
 }
 
 /// GH-1: the GitHub transport, with the token `gh auth token` prints.

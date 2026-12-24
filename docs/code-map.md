@@ -113,7 +113,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/guarded.rs` · present · CORE-3: the guarded-write sequence for the CLI and MCP (resolve the repo, ask the guard, merge or file in Waiting on you), behind the `GuardedWrites` trait.
 
-`crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; `guarded_request`, `confirm`, `confirm_into`, `drop_request`, `drop_requests_for`, `HeldRecords`.
+`crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; re-reads the live repo after a write (GH-3); `guarded_request`, `confirm`, `confirm_into`, `confirm_into_reading`, `drop_request`, `drop_requests_for`, `HeldRecords`.
 
 ### core-platform
 `crates/core/src/platform.rs` · present · The R04 seams (see Platforms above): `current_os`, `python_launcher`, `default_dev_root`, `default_nextcloud_dir`, `loadout_probes`, `TokenStore`.
@@ -146,8 +146,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`) and refresh-on-action (`Poller::after_write`).
-`crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`.
+`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, and each PR comment's review verdict with its sha (`verdict_in`).
+`crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`, each followed by `waiting::record_seen` (WAIT-3).
 
 ### github-queue
 `crates/core/src/github/queue.rs` · present · GH-4: every create goes through `fleet ghq`: `send`, `send_keyed` (each create's queue key) and `records` (the queue's own record of those items).
@@ -236,10 +236,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); `tick_caldav`, `handoff_item` and `carry` have no caller yet, and only tests call `load` and `load_at`.
+`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `add_chat_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
-`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP.
-`app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
+`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
+`app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
 `crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
@@ -248,13 +248,13 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
-`crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
+`crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`with_claude`, `read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
 `crates/core/src/read/budget.rs` · present · BUD-1, BUD-3, BUD-4: the Budget read model the window, `budget` and MCP share (`load`, `refresh`): the `BudgetSnapshot` with its warnings (`BudgetAnswer`), none of which this read has yet.
 `app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`).
 
 ### backup
 `crates/core/src/backup.rs` · present · One latest backup of each repo (BAK-1), its overwrite guard (BAK-2) and restore to a new private repo or over a live one (BAK-3): `backup_repo`, `backup_all`, `restore_over_live`, `restore_held_over_live`, `restore_to_new`, `Marks`, `Made`.
-`crates/core/src/backup_run.rs` · present · Back up one repo or all as rows for the app and CLI, a refusal adding its Waiting on you item (BAK-W, BAK-2): `run_one`, `run_all`, `record`, `repos`, `folder`, `BackupRow`.
+`crates/core/src/backup_run.rs` · present · Back up one repo or all as rows for the app and CLI, and the recorded weekly backup, a refusal adding its Waiting on you item (BAK-W, BAK-2, AUTO-5): `run_one`, `run_all`, `record`, `record_outcomes`, `backup_all_recorded`, `repos`, `folder`, `BackupRow`.
 `crates/core/src/renumber.rs` · present · Rewrites `#N`, `owner/name#N` and full issue links in restored text to the numbers the issues have now (BAK-3): `renumber`, `renumber_for`, `Refs`, `Now`.
 
 ### frontdoor
@@ -268,9 +268,9 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
-`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait and moves a chat with its packet (FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
+`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
 `crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`.
-`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude, move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
+`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot
 `crates/core/src/autopilot/run.rs` · present · The autopilot's passes as one set of calls for the window, CLI and MCP, with their locks, dry runs and status (AUTO-2 to AUTO-6, AUTO-9): `run_poll_passes`, `Pass`, `PassReport`, `SatelliteSession`, `satellite_dry`, `status`.
@@ -298,7 +298,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/runner/state.rs` · present · runner-engine node: `RunState` (state, failures, pending retry, halt) and `StateStore`, one JSON file per spec and unit, so a restart resumes at the same step.
 
-`crates/core/src/runner/waiting.rs` · present · runner-waiting node: owner steps as `WaitingItem`s kept by `RunnerItems` (`list`, `raise`, `answer`), with `OwnerSteps` as the `StepRunner`; the Waiting on you view does not read them yet.
+`crates/core/src/runner/waiting.rs` · present · runner-waiting node: owner steps as `WaitingItem`s kept by `RunnerItems` (`list`, `raise`, `answer`), with `OwnerSteps` as the `StepRunner`; the Waiting on you view lists the open ones (`waiting::runner_items`).
 
 ### roadmap
 `crates/core/src/roadmap/mod.rs` · present · roadmap-graph node: `lint(clone)` checks ROADMAP.md against `roadmap/nodes/` and returns a `LintReport` of `Finding`s (errors and warnings); its face is `switchboard roadmap lint`.
@@ -331,7 +331,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools.
-`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
@@ -341,7 +341,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
-`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`; `views` and `budget_refresh` have no caller in the face.
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face.
 `app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
 `app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
 `app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.

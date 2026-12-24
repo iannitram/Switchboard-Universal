@@ -1,5 +1,6 @@
 {
   "id": "waiting-carry",
+  "issue": 567,
   "what": "WAIT-1, newest first. `waiting::carry` (crates/core/src/waiting.rs) has no caller, so every snapshot item's `since` is the snapshot's `read_at` and moves at each read. Keep the previous items' times in `<data>/waiting/seen.json`: add `pub fn record_seen(data_dir) -> Result<(), CoreError>` (under `FileLock`: `from_snapshots` of the snapshots that read, `carry` over the file's items, write with `lock::write_whole`) and `pub fn carry_seen(data_dir, items) -> Vec<Item>` (read only; a missing or unreadable file changes nothing). Call `record_seen` in `tick`, `refresh_all` and `after_write` in crates/core/src/github/live.rs, ignoring its error so a read still succeeds. Apply `carry_seen` to the snapshot items in `load_at` and in `waiting_items` (crates/cli/src/cli.rs, or `read/waiting.rs` if the read has moved there), so reading faces write nothing. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "After `live::tick` at T0 and again ten minutes later over the same labelled issue, the item from `load_at` still has `since` = T0.",

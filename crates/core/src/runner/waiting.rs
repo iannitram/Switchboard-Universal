@@ -1,6 +1,7 @@
 //! Owner steps: a step with actor `human` raises one waiting item and waits. The Waiting on you
-//! view does not read these items yet (`waiting::Source` has no runner variant). The
-//! item carries the step's `ask` (needs, why, choices, recommended), the recommended choice first.
+//! view lists the open ones (`waiting::runner_items`, `Source::RunnerStep`); no face answers one
+//! yet. The item carries the step's `ask` (needs, why, choices, recommended), the recommended
+//! choice first.
 //! Running the step again while its item is open raises nothing more. An answer moves the unit to
 //! the state it maps to: the recommended choice to the step's `to_state_ok`, any other choice to
 //! `to_state_fail`. Items are kept in `<data>/waiting/runner-items.json`, one change at a time under
@@ -65,7 +66,7 @@ impl RunnerItems {
         crate::state_file::load(&self.path)
     }
 
-    /// The open items, oldest first. No face calls it yet.
+    /// The open items, oldest first. The Waiting on you read lists them (`waiting::runner_items`).
     pub fn list(&self) -> Result<Vec<WaitingItem>, CoreError> {
         let mut open: Vec<WaitingItem> = self
             .load()?

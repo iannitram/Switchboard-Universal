@@ -1,5 +1,6 @@
 {
   "id": "poll-paging",
+  "issue": 565,
   "what": "GH-1, SKY-2, SKY-5. `REPO_QUERY` (crates/core/src/github/poll.rs) reads only the 100 most recently updated issues, so a bigger repo shows wrong progress and false dark stars. Add `pageInfo { hasNextPage endCursor }` inside `issues(...)` of `REPO_QUERY` (its variables stay `$owner`, `$name`), and add a second query `ISSUES_PAGE_QUERY` with `$owner`, `$name`, `$after` that asks `issues(first: 100, after: $after, ...)` for the same node fields. In `Poller::read_one`, while `hasNextPage` is true, read the next page and append its nodes to the first answer's `repository.issues.nodes` before `parse_repo`, up to `MAX_ISSUE_PAGES = 10` pages in all (1000 issues, newest updates first; write that bound in the constant's doc comment). Pull requests stay at 50. A page that fails stores nothing, so the old snapshot stays. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "With a fake transport answering 100 issues with `hasNextPage: true` and then 50 more, the stored snapshot holds all 150, sorted by number, and the second request carries `after` = the first `endCursor`.",

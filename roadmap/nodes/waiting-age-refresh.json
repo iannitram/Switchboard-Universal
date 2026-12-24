@@ -1,5 +1,6 @@
 {
   "id": "waiting-age-refresh",
+  "issue": 566,
   "what": "GH-1: each view shows the snapshot's age and the Refresh button reads now. Only the Sky does; app/src/views/Waiting.tsx does neither and ignores the `snapshot` event. In crates/core/src/waiting.rs add `pub fn snapshot_age_minutes(data_dir, now) -> Result<Option<i64>, CoreError>` (the oldest snapshot's age by `github::snapshot::age_minutes`, `None` with no snapshot), and make the Tauri `waiting` command return `{ items, ageMinutes }` (if `read::waiting::WaitingAnswer` already exists, add the field to it instead). The view reads either that object or a bare list, shows `snapshot N min old`, has a Refresh button that calls `refresh_all` then `waiting` (as `Refresh` in app/src/views/Sky.tsx does, with its error shown), and re-reads on each `snapshot` event (`listen(...).catch`, as Sky.tsx). It must still make only the one `waiting` call on load: the locked `Waiting.test.tsx` counts it. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "`snapshot_age_minutes` over two snapshots returns the older one's age in minutes, and `None` over an empty data folder.",

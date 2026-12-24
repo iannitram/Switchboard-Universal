@@ -1,5 +1,6 @@
 {
   "id": "waiting-actions",
+  "issue": 568,
   "what": "WAIT-1: each item has one action. In app/src/views/Waiting.tsx the action button calls `ask`, which returns early for every item that is not an archive or restore request, so the other buttons do nothing. Keep the confirm step for guarded requests. For any other item whose `link` is `http://` or `https://`, open it in the system browser the way app/src/report-bug.ts does (`openUrl` from `@tauri-apps/plugin-opener` inside Tauri, `window.open` otherwise). For any other link (a backup folder, the priority file, `handoff:...`), copy the link to the clipboard and show a `role=\"status\"` line `Copied: <link>`; if the clipboard is missing or refuses, the line is the link itself. No new command and no new permission. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "Pressing `Open issue` or `Open PR` opens exactly that item's link once and shows no confirm step.",
