@@ -81,7 +81,7 @@ fn json_of(item: &Value) -> Value {
 }
 
 #[test]
-fn a_corrupt_snapshot_adds_a_second_content_item_naming_the_file() {
+fn a_corrupt_snapshot_adds_a_warnings_item_after_the_items_naming_the_file() {
     let data = data_dir("corrupt");
     let bad = SnapshotStore::new(&data).path_for("owner/bad");
     std::fs::write(&bad, "[1, 2").unwrap();
@@ -111,11 +111,12 @@ fn a_corrupt_snapshot_adds_a_second_content_item_naming_the_file() {
 }
 
 #[test]
-fn with_no_corrupt_file_there_is_exactly_one_content_item() {
+fn with_no_corrupt_file_there_is_no_warnings_item() {
     let data = data_dir("clean");
     let content = mcp_waiting(&data, json!({}));
     assert_eq!(content.len(), 2, "{content:?}");
     assert_eq!(json_of(&content[0]), cli_waiting(&data));
+    assert!(json_of(&content[1]).get("warnings").is_none());
 }
 
 #[test]

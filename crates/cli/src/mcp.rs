@@ -599,7 +599,8 @@ fn check_args(tool: &str, schema: &Value, args: &Value) -> Result<Value, String>
 }
 
 /// A read tool: the core's answer as one JSON text content block, then `{"warnings": [...]}` as
-/// a second one when there are any; a core error as text with `isError: true`.
+/// a second one when there are any, then the note as the last when there is one; a core error as
+/// text with `isError: true`.
 fn read_call(id: &Value, name: &str, args: &Value, core: &dyn ReadCore) -> Value {
     match core.call_with_notes(name, args) {
         Ok((answer, warnings, note)) => {
