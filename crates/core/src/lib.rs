@@ -5,7 +5,8 @@
 //! map (`docs/code-map.md`) gives each source file one line with its status, and an issue that
 //! fills a module moves it from planned to present.
 
-// No stub is left. The allow stays for the functions that have no caller yet (ROADMAP.md, unspecified:); take it out when clippy passes without it.
+// No stub is left. The allow stays for the functions that have no caller yet (ROADMAP.md,
+// unspecified:); take it out when clippy passes without it.
 #![allow(unused_variables, dead_code)]
 
 pub mod abilities;
