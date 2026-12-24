@@ -12,7 +12,8 @@ use switchboard_core::frontdoor::chat::{ChatPick, ChatRoute};
 use switchboard_core::github::{Issue, RepoSnapshot};
 use switchboard_core::read::waiting::load;
 use switchboard_core::waiting::{
-    add_handoff, from_snapshots, handoff_key, open_handoff, Item, LocalItems, Source,
+    add_chat_handoff, add_handoff, carry, from_snapshots, handoff_key, open_handoff, Item,
+    LocalItems, Source,
 };
 use switchboard_core::CoreError;
 
@@ -75,6 +76,27 @@ fn an_it_ticket_that_needs_me_is_one_it_item() {
     assert_eq!(items[0].link, "https://github.com/owner/pipeline/issues/1");
     assert_eq!(items[0].since, NOW);
     assert_eq!(items[1].action, "Open issue");
+}
+
+/// An IT ticket's source has no repo: two repos' tickets with one number are still two items,
+/// each with the time it first showed.
+#[test]
+fn it_tickets_with_one_number_in_two_repos_keep_their_own_times() {
+    let snap = |repo: &str, read_at: i64| RepoSnapshot {
+        repo: repo.to_string(),
+        read_at,
+        issues: vec![issue(1, &["it", "needs-ian"])],
+        ..RepoSnapshot::default()
+    };
+    let seen = from_snapshots(&[snap("owner/a", 100), snap("owner/b", 200)]);
+    let next = from_snapshots(&[snap("owner/b", NOW), snap("owner/a", NOW)]);
+    assert_eq!(next[0].source, next[1].source);
+    let carried = carry(&seen, next);
+    let times: Vec<(&str, i64)> = carried.iter().map(|i| (i.what.as_str(), i.since)).collect();
+    assert_eq!(
+        times,
+        [("owner/b#1: Ticket 1", 200), ("owner/a#1: Ticket 1", 100)]
+    );
 }
 
 // --- the handoff store ---
@@ -221,10 +243,64 @@ fn a_moved_chats_handoff_adds_one_item_for_the_packet() {
     let items = handoffs(&data);
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].what, "Open the Claude handoff: refactor it");
+    // The chat's handoff is kept under the chat's own id, not under the prompt's key.
     assert_eq!(
-        open_handoff(&data, &handoff_key(&packet)).unwrap(),
-        Some(packet)
+        items[0].source,
+        Source::Handoff {
+            handoff_id: "t-1".to_string()
+        }
     );
+    assert_eq!(open_handoff(&data, &handoff_key(&packet)).unwrap(), None);
+    assert_eq!(handoffs(&data).len(), 1);
+    assert_eq!(open_handoff(&data, "t-1").unwrap(), Some(packet));
+    assert!(handoffs(&data).is_empty());
+}
+
+/// A chat has one handoff: asked again with another prompt (another ask, or the same ask after
+/// the rolling summary changed), the item and the prompt are replaced.
+#[test]
+fn a_chats_later_handoff_replaces_its_earlier_one() {
+    let data = data_dir("replace");
+    add_chat_handoff(&data, "t-1", "Summary\nOld.\n\nAsk\nrefactor it", NOW).unwrap();
+    add_chat_handoff(&data, "t-2", "Summary\nOther.\n\nAsk\nship it", NOW).unwrap();
+    let later = "Summary\nNew.\n\nAsk\nrefactor it again";
+    add_chat_handoff(&data, "t-1", later, NOW + 60).unwrap();
+
+    let items = handoffs(&data);
+    let shown: Vec<(&str, i64)> = items.iter().map(|i| (i.what.as_str(), i.since)).collect();
+    assert_eq!(
+        shown,
+        [
+            ("Open the Claude handoff: refactor it again", NOW + 60),
+            ("Open the Claude handoff: ship it", NOW)
+        ]
+    );
+    assert_eq!(open_handoff(&data, "t-1").unwrap().as_deref(), Some(later));
+    assert_eq!(handoffs(&data).len(), 1);
+}
+
+/// FD-8: a handoff that cannot be added to Waiting on you is still handed off; the ask does not
+/// fail, and a moved chat's reply still carries its packet.
+#[test]
+fn a_waiting_list_that_does_not_read_does_not_fail_the_handoff() {
+    let data = data_dir("unlisted");
+    let qwen = ChatPick::Service {
+        service: "qwen".to_string(),
+        model: "qwen-small".to_string(),
+    };
+    answer(&data, qwen, "what is a monad", Some("t-1"));
+    let local = data.join("waiting/local.json");
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(&local, "[1, 2").unwrap();
+
+    let new = answer(&data, claude(), "plan the rewrite", None);
+    assert!(matches!(new.route.pick, ChatPick::ClaudeHandoff { .. }));
+    let moved = answer(&data, claude(), "refactor it", Some("t-1"));
+    assert!(moved
+        .packet
+        .is_some_and(|p| p.ends_with("\n\nAsk\nrefactor it")));
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), "[1, 2");
+    assert!(!data.join("waiting/handoffs.json").exists());
 }
 
 // --- dry run ---

@@ -587,8 +587,9 @@ pub fn chat_implicit(
 }
 
 /// FD-8, WAIT-1: a press of Open in Claude: the handoff leaves Waiting on you and its stored
-/// prompt comes back, `null` when none is kept. The Chat view names it by the `prompt` it
-/// copied, the Waiting view by its handoff `id`.
+/// prompt comes back, `null` when none is kept. The Waiting view names it by its handoff `id`;
+/// the Chat view by the `prompt` it copied, and for a moved chat also by the chat's `id`, which
+/// that handoff is kept under. An `id` is used before a `prompt`.
 #[tauri::command]
 pub fn handoff_opened(
     app: tauri::AppHandle,

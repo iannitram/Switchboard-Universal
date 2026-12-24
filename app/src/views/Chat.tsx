@@ -50,10 +50,12 @@ export type ChatHandoffProps = {
   logImplicit?: (signal: "opened-in-claude") => void;
   /** #433: the model the handoff goes to, as the core labels it (`claude_label`). */
   label?: string;
+  /** A moved chat's thread: Waiting on you keeps the chat's handoff under it, not under the prompt. */
+  handoffId?: string;
 };
 
 /** FD-8: the button for a Claude handoff; nothing for any other pick. */
-export function ChatHandoff({ pick, prompt, openInClaude, logImplicit, label }: ChatHandoffProps) {
+export function ChatHandoff({ pick, prompt, openInClaude, logImplicit, label, handoffId }: ChatHandoffProps) {
   if (!("ClaudeHandoff" in pick)) return null;
   const press = () => {
     if (openInClaude) {
@@ -63,7 +65,7 @@ export function ChatHandoff({ pick, prompt, openInClaude, logImplicit, label }: 
       if (clipboard) void clipboard.writeText(prompt).catch(() => undefined);
     }
     // WAIT-1 (#570): an opened handoff leaves Waiting on you.
-    void call("handoff_opened", { prompt });
+    void call("handoff_opened", handoffId === undefined ? { prompt } : { prompt, id: handoffId });
     logImplicit?.("opened-in-claude");
   };
   return (
@@ -225,7 +227,7 @@ export function Chat({
   const [busy, setBusy] = useState(false);
   const [route, setRoute] = useState<ChatRoute | null>(null);
   // FD-8: the handoff the last route made, with the message that made it. The `handoff` prop wins.
-  const [routed, setRouted] = useState<{ reason: string; prompt: string; label?: string } | null>(null);
+  const [routed, setRouted] = useState<{ reason: string; prompt: string; label?: string; id?: string } | null>(null);
   const [turns, setTurns] = useState<ChatTurn[]>(devTurns);
   const [errors, setErrors] = useState<CoreError[]>([]);
   // One rating per turn: the last press. Keyed by the turn's index in the thread.
@@ -319,7 +321,13 @@ export function Chat({
     const pick = result.ok.pick;
     setRouted(
       pick && pick.to === "claude-handoff"
-        ? { reason: pick.reason, prompt: result.ok.packet ?? message, label: result.ok.claude_label }
+        ? {
+            reason: pick.reason,
+            prompt: result.ok.packet ?? message,
+            label: result.ok.claude_label,
+            // Only a moved chat's reply has a packet; its handoff is kept under the chat's thread.
+            id: result.ok.packet === undefined ? undefined : result.ok.handoff_id,
+          }
         : null,
     );
     const answer = result.ok;
@@ -359,6 +367,7 @@ export function Chat({
                 pick={{ ClaudeHandoff: routed.reason }}
                 prompt={routed.prompt}
                 label={routed.label}
+                handoffId={routed.id}
                 logImplicit={(signal) => logImplicit(signal, lastAnswer(turns), threadId)}
               />
             )

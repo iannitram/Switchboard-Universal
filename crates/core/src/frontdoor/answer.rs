@@ -32,7 +32,7 @@ use crate::budget::config_path;
 use crate::clock::{Clock, SystemClock};
 use crate::fleet::FleetBridge;
 use crate::joblog::{JobRow, RowSource};
-use crate::waiting::add_handoff;
+use crate::waiting::{add_chat_handoff, add_handoff};
 use crate::CoreError;
 use serde::Serialize;
 use serde_json::Value;
@@ -692,7 +692,9 @@ fn answer_row(answer: &Answer, kind: Option<&str>, handoff_id: &str) -> JobRow {
 /// the full transcript; the summary and the move are stored with the turn, and a thumbs down
 /// on the open answer gets `moved` (FD-10). A Claude handoff that moves an open chat stores the
 /// summary and the move and replies with the packet for "Open in Claude" (FD-8). Either Claude
-/// handoff is a Waiting on you item until it is opened (`add_handoff`, WAIT-1). The reply
+/// handoff is a Waiting on you item until it is opened (WAIT-1): a new thread's under its
+/// prompt's key (`add_handoff`), a moved chat's under the chat's `handoff_id`
+/// (`add_chat_handoff`), so a chat has one. The reply
 /// carries the move's work-tree line: `moved_from`, where the turn went, `moved_why`.
 pub fn answer_route(
     route: ChatRoute,
@@ -771,6 +773,15 @@ pub(crate) fn route_alone(route: ChatRoute) -> ChatReply {
     }
 }
 
+/// WAIT-1: a Claude handoff that could not be added to Waiting on you is still handed off
+/// (FD-8): the ask does not fail, and in a moved chat the move is stored by then. Stderr gets one
+/// line with the store's error, which names the file and never the prompt.
+fn listed(added: Result<(), CoreError>) {
+    if let Err(e) = added {
+        eprintln!("switchboard: this Claude handoff is not in Waiting on you: {e}");
+    }
+}
+
 /// `fallback`: the fallback's reason and the route it waited on (#377, #427).
 fn answer(
     route: ChatRoute,
@@ -791,7 +802,7 @@ fn answer(
     let ChatPick::Service { service, model } = &route.pick else {
         // A Claude handoff: nothing is sent to it. In an open chat it is a move.
         let (Some(id), Some(from)) = (handoff_id, open) else {
-            add_handoff(ctx.data_dir, message, SystemClock.now())?;
+            listed(add_handoff(ctx.data_dir, message, SystemClock.now()));
             return Ok(route_alone(route));
         };
         // #428, #433: the move stores a Claude model only when one was chosen: the route's
@@ -809,7 +820,12 @@ fn answer(
         let planned = plan_move(&store, id, from, message, why, ctx)?;
         record_move(&store, id, &planned, (CLAUDE_LANE, to.as_deref()))?;
         let prompt = format!("{}\n\nAsk\n{message}", packet::as_prompt(&planned.packet));
-        add_handoff(ctx.data_dir, &prompt, SystemClock.now())?;
+        listed(add_chat_handoff(
+            ctx.data_dir,
+            id,
+            &prompt,
+            SystemClock.now(),
+        ));
         return Ok(ChatReply {
             handoff_id: Some(id.to_string()),
             moved_from: Some(moved_from(&planned.from)),

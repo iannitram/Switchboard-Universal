@@ -67,6 +67,11 @@ export function handoffId(item: WaitingItemData): string | null {
   return typeof id === "string" ? id : null;
 }
 
+// What the view says after a press of a handoff's Open in Claude.
+export const HANDOFF_COPIED = "Copied the handoff's prompt. Paste it into a new Claude session.";
+export const HANDOFF_GONE = "This handoff was opened before; its prompt is no longer kept.";
+export const HANDOFF_UNCOPIED = "The prompt could not be copied. Copy it from here into a new Claude session:";
+
 // The action the core gives a restore request whose first confirm held something back
 // (confirm.rs `HELD_ACTION`): its confirm only does what was held back.
 export const HELD_ACTION = "Queue what the restore held back";
@@ -141,6 +146,7 @@ export function Waiting() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [uncopied, setUncopied] = useState<string | null>(null);
   const live = useRef(true);
 
   const read = useCallback(
@@ -200,6 +206,7 @@ export function Waiting() {
   // backup folder, the priority file) is copied, and a status line says what was copied.
   const act = (item: WaitingItemData) => {
     setCopied(null);
+    setUncopied(null);
     if (guardedRequest(item) !== null) {
       ask(item);
       return;
@@ -217,6 +224,9 @@ export function Waiting() {
   };
 
   // WAIT-1, FD-8 (#570): the handoff leaves the list, its prompt is copied and the view reads again.
+  // The core has taken the prompt out by then, and a webview may refuse a clipboard write that
+  // comes after an await: a prompt that was not copied is shown whole, to copy by hand. The status
+  // line never repeats the prompt.
   const openHandoff = async (id: string) => {
     setRefused(null);
     const res = await call<string | null>("handoff_opened", { id });
@@ -225,7 +235,17 @@ export function Waiting() {
       setRefused(res.error);
       return;
     }
-    if (typeof res.ok === "string") await copyLink(res.ok);
+    if (typeof res.ok !== "string") {
+      setCopied(HANDOFF_GONE);
+    } else {
+      try {
+        if (!navigator.clipboard) throw new Error("no clipboard");
+        await navigator.clipboard.writeText(res.ok);
+        if (live.current) setCopied(HANDOFF_COPIED);
+      } catch {
+        if (live.current) setUncopied(res.ok);
+      }
+    }
     await read();
   };
 
@@ -291,6 +311,12 @@ export function Waiting() {
     <>
       <WarningLine warnings={warnings} />
       {copied && <p role="status">{copied}</p>}
+      {uncopied !== null && (
+        <label>
+          {HANDOFF_UNCOPIED}
+          <textarea readOnly rows={8} value={uncopied} onFocus={(e) => e.target.select()} />
+        </label>
+      )}
       <div data-testid="refresh-line">
         {ageMinutes !== null && <span>{`snapshot ${ageMinutes} min old`}</span>}
         <button type="button" disabled={refreshing} onClick={() => void refresh()}>

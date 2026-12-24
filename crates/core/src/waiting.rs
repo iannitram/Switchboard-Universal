@@ -7,8 +7,10 @@
 //! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
 //! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot
 //! holds are kept in `<data>/waiting/local.json` (`LocalItems`), and every change to it is one
-//! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, with
-//! its prompt kept in `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). No
+//! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, or
+//! by `add_chat_handoff` for a chat that moved, with its prompt kept in
+//! `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). The prompt is kept
+//! nowhere else and is never printed. A handoff leaves only by being opened. No
 //! face builds CalDAV items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
 //! `since` is the read that first showed it: `record_seen` keeps those times in
 //! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
@@ -196,8 +198,8 @@ pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
     }
 }
 
-/// The handoff id of the handoff whose prompt is `prompt`: `ask-` and the prompt's 64-bit
-/// FNV-1a hash as 16 hex digits, so the same ask is the same handoff.
+/// The handoff id of a handoff that has no chat thread, from its prompt: `ask-` and the prompt's
+/// 64-bit FNV-1a hash as 16 hex digits, so the same ask is the same handoff.
 pub fn handoff_key(prompt: &str) -> String {
     let hash = prompt
         .bytes()
@@ -226,19 +228,45 @@ fn ask_line(prompt: &str) -> String {
     line.unwrap_or_default().chars().take(100).collect()
 }
 
-/// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt. A
-/// handoff that waits already keeps its item, and so the time it first showed.
+/// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt, under
+/// `handoff_key(prompt)`. A handoff that waits already keeps its item, and so the time it first
+/// showed.
 pub fn add_handoff(data_dir: &Path, prompt: &str, now: UnixSeconds) -> Result<(), CoreError> {
-    let key = handoff_key(prompt);
-    let item = handoff_item(&key, &ask_line(prompt), now);
+    keep_handoff(data_dir, &handoff_key(prompt), prompt, now)
+}
+
+/// WAIT-1, FD-8: `add_handoff` for a chat that moved to Claude, under the chat's own
+/// `handoff_id`: a chat has one handoff. Asked again with another prompt (a new ask, or the same
+/// ask after the rolling summary changed), its item and its prompt are replaced, not added to.
+pub fn add_chat_handoff(
+    data_dir: &Path,
+    handoff_id: &str,
+    prompt: &str,
+    now: UnixSeconds,
+) -> Result<(), CoreError> {
+    keep_handoff(data_dir, handoff_id, prompt, now)
+}
+
+fn keep_handoff(
+    data_dir: &Path,
+    key: &str,
+    prompt: &str,
+    now: UnixSeconds,
+) -> Result<(), CoreError> {
+    let item = handoff_item(key, &ask_line(prompt), now);
     crate::state_file::change(
         &handoffs_file(data_dir),
         LOCAL_LOCK_WAIT,
         Some(HANDOFF_HOLDER),
         |prompts: &mut BTreeMap<String, String>| {
-            LocalItems::new(data_dir).add_new(item)?;
-            let old = prompts.insert(key, prompt.to_string());
-            Ok(((), old.as_deref() != Some(prompt)))
+            let local = LocalItems::new(data_dir);
+            if prompts.get(key).map(String::as_str) == Some(prompt) {
+                local.add_new(item)?;
+                return Ok(((), false));
+            }
+            local.add(item)?;
+            prompts.insert(key.to_string(), prompt.to_string());
+            Ok(((), true))
         },
     )
 }
@@ -524,11 +552,16 @@ pub fn merge(lists: Vec<Vec<Item>>) -> Vec<Item> {
 }
 
 /// WAIT-3: the items of `next` only: an item in `previous` whose source is not in `next` is
-/// dropped; one still there keeps its `since` from `previous`.
+/// dropped; one still there keeps its `since` from `previous`. An item is the same one when its
+/// source and its link are: an IT ticket's source has no repo, so two repos' tickets with one
+/// number differ only by their links.
 pub fn carry(previous: &[Item], next: Vec<Item>) -> Vec<Item> {
     next.into_iter()
         .map(|mut item| {
-            if let Some(old) = previous.iter().find(|old| old.source == item.source) {
+            if let Some(old) = previous
+                .iter()
+                .find(|old| old.source == item.source && old.link == item.link)
+            {
                 item.since = old.since;
             }
             item
