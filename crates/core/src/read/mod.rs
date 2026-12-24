@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::github::poll;
 use crate::github::snapshot::{SnapshotStore, Unreadable};
 use crate::github::RepoSnapshot;
 use crate::joblog;
@@ -35,11 +36,41 @@ impl From<&Unreadable> for Warning {
     }
 }
 
-/// Every stored snapshot in `data` that reads, sorted by repo name, and a warning for every file
-/// that does not (`SnapshotStore::load_each`).
+/// The end of the reason of a warning for a list a read cut short at its cap. A refresh does not
+/// bring back what a cap cut, so the CLI prints such a reason with no other ending.
+pub const CAP_ENDING: &str = "the rest is not shown";
+
+/// Every stored snapshot in `data` that reads, sorted by repo name; a warning for every file
+/// that does not (`SnapshotStore::load_each`), then one for each list a snapshot's `partial` names
+/// that has a cap, in the snapshots' order (`is_cap_warning`).
 pub fn snapshots(data: &Path) -> Result<(Vec<RepoSnapshot>, Vec<Warning>), CoreError> {
     let (snaps, bad) = SnapshotStore::new(data).load_each()?;
-    Ok((snaps, bad.iter().map(Warning::from).collect()))
+    let mut warnings: Vec<Warning> = bad.iter().map(Warning::from).collect();
+    for snap in &snaps {
+        for list in &snap.partial {
+            let Some(cap) = poll::cap_of(list) else {
+                continue;
+            };
+            let what = if list == "pulls" {
+                "pull requests"
+            } else {
+                list.as_str()
+            };
+            warnings.push(Warning {
+                file: snap.repo.clone(),
+                reason: format!(
+                    "{}: the read stopped at {cap} {what}; {CAP_ENDING}",
+                    snap.repo
+                ),
+            });
+        }
+    }
+    Ok((snaps, warnings))
+}
+
+/// Whether `warning` says a read stopped at a cap (`snapshots`), not that a file did not read.
+pub fn is_cap_warning(warning: &Warning) -> bool {
+    warning.reason.ends_with(CAP_ENDING)
 }
 
 /// The warning for the fleet ledger `files` that `joblog::read_ledger` failed on with `error`:

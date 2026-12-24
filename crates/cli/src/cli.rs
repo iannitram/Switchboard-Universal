@@ -1974,6 +1974,9 @@ fn left_out_lines(
     warnings
         .iter()
         .map(|warning| {
+            if read::is_cap_warning(warning) {
+                return format!("switchboard {command}: {}", terminal_safe(&warning.reason));
+            }
             let ledger = files
                 .iter()
                 .any(|file| file.display().to_string() == warning.file);
@@ -2568,6 +2571,26 @@ mod left_out_lines_tests {
         assert_eq!(
             left_out_lines("star", &warnings[1..], &files, "job not shown"),
             ["switchboard star: file: m1.jsonl: denied; job not shown"]
+        );
+    }
+
+    #[test]
+    fn a_cap_warning_is_printed_with_no_ending() {
+        let cap = Warning {
+            file: "o/a".to_string(),
+            reason: "o/a: the read stopped at 1000 issues; the rest is not shown".to_string(),
+        };
+        let stale = Warning {
+            file: "snapshot/a__b.json".to_string(),
+            reason: "parse: snapshot/a__b.json: bad".to_string(),
+        };
+
+        assert_eq!(
+            left_out_lines("sky", &[cap, stale], &[], ""),
+            [
+                "switchboard sky: o/a: the read stopped at 1000 issues; the rest is not shown",
+                "switchboard sky: parse: snapshot/a__b.json: bad; skipped, run switchboard refresh",
+            ]
         );
     }
 }

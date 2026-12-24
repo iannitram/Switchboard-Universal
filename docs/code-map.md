@@ -237,7 +237,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### waiting
 `crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `add_chat_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
-`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
+`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read and for each list a read cut short at its cap; `ledger_warning`, the one for a fleet ledger that does not.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
