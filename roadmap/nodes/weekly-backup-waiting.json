@@ -1,5 +1,6 @@
 {
   "id": "weekly-backup-waiting",
+  "issue": 563,
   "what": "BAK-2, AUTO-5. The weekly backup calls `backup::backup_all` directly (the `backup:` closure in app/src-tauri/src/main.rs `autopilot_after_poll`, and `real_backup` in crates/cli/src/autopilot.rs), so it never reaches `backup_run::record`: a refused weekly backup raises no Waiting on you item and a good one never clears an old one. In crates/core/src/backup_run.rs add `pub fn record_outcomes(data_dir, backups, outcomes: Vec<RepoBackup>, now) -> Vec<RepoBackup>`, which calls `record` for every `Ok` outcome and passes the list back (a repo whose `record` fails gets that error as its `Err`), and `pub fn backup_all_recorded(settings, data_dir, repos, now) -> Result<Vec<RepoBackup>, CoreError>`, which is `backup::backup_all` then `record_outcomes`. Call `backup_all_recorded` from both places; `real_backup` takes the data folder from `cli::data_dir()` and fails with `CoreError::MissingPath` when there is none. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "`record_outcomes` with a `Refused` outcome puts the `Source::RefusedBackup { repo }` item in `<data>/waiting/local.json`.",

@@ -1,5 +1,6 @@
 {
   "id": "runner-waiting-load",
+  "issue": 571,
   "what": "A runner owner step is written to `<data>/waiting/runner-items.json` (crates/core/src/runner/waiting.rs, `RunnerItems`), but `waiting::load_at` never reads that file, so it never shows in Waiting on you. In crates/core/src/waiting.rs add `Source::RunnerStep { id: String }` and `pub fn runner_items(data_dir) -> Vec<Item>` over `RunnerItems::list()` (open items only): `what` = `<unit>: <needs>`, `why` = the item's `why` followed by ` Choices: <a, b>; recommended <a>.`, `link` = the file's path, action `Open the runner item`, `since` = `opened`. A file that does not read gives one item saying so, as the priority copy does. Merge these in `load_at` and in `waiting_items` (crates/cli/src/cli.rs, or `read/waiting.rs` if the read has moved there), where a runner item alone must not give the no-snapshot refusal. Answering stays outside this node. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "One open runner item appears in `load_at` with the fields above, newest first among the others; an answered item does not appear.",

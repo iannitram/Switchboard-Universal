@@ -1,5 +1,6 @@
 {
   "id": "budget-timer-claude",
+  "issue": 562,
   "what": "BUD-4. The 30-minute refresh thread in app/src-tauri/src/main.rs emits the bare rows of `RefreshTimer::tick` as the `budget-rows` event, and `unwrapBudget` in app/src/views/Budget.tsx turns a bare list into `claude: null`, so an open Budget view loses Claude's reading and estimate at each push. Add `pub fn with_claude(rows: Vec<PoolRow>, now: UnixSeconds, projects_dirs: &[PathBuf]) -> Result<BudgetSnapshot, CoreError>` to crates/core/src/budget.rs, using `claude_for_rows`; make `refresh_with_claude` and `read_with_claude` use it. In main.rs, after `Some(Ok(rows))`, call it with `SystemClock.now()` and `budget::claude_projects_dirs_env()` and emit the `BudgetSnapshot`; if it errors, record it as the other errors in that loop are recorded and emit `BudgetSnapshot { rows, claude: None }`. `RefreshTimer::tick` and the face stay as they are. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move) and keep the code map tests green.",
   "expectations": [
     "`with_claude` over rows with a `claude` pool and a fixture session-log folder returns those rows and `claude: Some(..)` with the reading percentage and the estimate counted since the reading.",

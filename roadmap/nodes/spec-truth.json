@@ -1,5 +1,6 @@
 {
   "id": "spec-truth",
+  "issue": 572,
   "what": "Bring SPEC.md's wording in line with what is built, where the 2026-12-23 Spec check found the two apart and no code change is wanted. Edit only the sentences named in `expectations`; change no Must's meaning, and leave every Must that waits on a wave 7 node or an `unspecified:` item of ROADMAP.md as it is. It follows `spec-musts` and `spec-fold`, which reword the same file, so find each place by its Must id or opening words, not by line number.",
   "expectations": [
     "FD-2 says a failed local labeller falls back to a paid model (`frontdoor/labeller.rs` `PaidLabeller`), not only 'a small model in a llama-swap group'.",
