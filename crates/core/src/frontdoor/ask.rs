@@ -121,6 +121,7 @@ pub fn ask_on(
         qwen_base_url: qwen.as_deref(),
         env: seams.env,
         transport: seams.transport,
+        may_spend: &|service| crate::autopilot::may_spend(fleet, service).unwrap_or(false),
     };
     let reply = match fallback {
         Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx)?,
@@ -227,6 +228,7 @@ pub fn send_as_job(
         qwen_base_url: qwen.as_deref(),
         env: &env,
         transport: &transport,
+        may_spend: &|service| crate::autopilot::may_spend(fleet, service).unwrap_or(false),
     };
     answer::send_thread_as_job(handoff_id, kind, request, &job_why(unmet), &ctx, &mut send)
 }

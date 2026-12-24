@@ -86,6 +86,7 @@ impl Chat {
             qwen_base_url: Some("http://127.0.0.1:8080"),
             env: &env,
             transport: &transport,
+            may_spend: &|_| true,
         })
     }
 

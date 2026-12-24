@@ -76,6 +76,9 @@ pub struct AnswerContext<'a> {
     pub env: &'a dyn Fn(&str) -> Option<String>,
     /// Makes a transport for one call (the real one is `HttpChatTransport::new`).
     pub transport: &'a dyn Fn() -> Box<dyn ChatTransport>,
+    /// AUTO-1's gate for a call this module makes on its own: true when the service's pool may
+    /// spend now.
+    pub may_spend: &'a dyn Fn(&str) -> bool,
 }
 
 /// What the Chat view reads for one message: the route, and the answer when the core made one.
@@ -386,8 +389,8 @@ pub fn open_questions(rows: &[JobRow]) -> Vec<String> {
 /// rolling summary the outgoing model rewrites, checked by `packet::checked_summary` (asked once
 /// more when it leaves out a link or an open question the core logged for the thread,
 /// `open_questions`; the outgoing model is told the open questions, since a queued ask is not
-/// among the turns it saw). When the outgoing model cannot be reached, the earlier summary is
-/// kept as it is.
+/// among the turns it saw). When the outgoing model cannot be reached, or its pool may not
+/// spend (`ctx.may_spend`), the earlier summary is kept as it is.
 fn plan_move(
     store: &ThreadStore,
     handoff_id: &str,
@@ -449,7 +452,8 @@ fn plan_move(
             ctx,
         )?
     };
-    // The model could not be reached (or nothing changed): the stored summary is kept as it is.
+    // The model was not asked or could not be reached, or nothing changed: the stored summary
+    // is kept as it is.
     let (summary, covers, covers_hash) = match rewritten {
         Some(summary) => (summary, Some(now), Some(turns_hash(&thread_turns))),
         None => (earlier, stored_covered, stored_hash),
@@ -466,7 +470,8 @@ fn plan_move(
 /// FD-6, FD-7 (#428): the outgoing model rewrites the summary `earlier`, which covers the
 /// first `covered` of the thread's turns: it is sent only the turns since (answered ones), or,
 /// for a summary stored before #428 or none, the turns since the last move. Returns the new
-/// summary, which covers every turn of the thread, or None when the model cannot be reached.
+/// summary, which covers every turn of the thread, or None when the model cannot be reached
+/// or its pool may not spend (`ctx.may_spend`, AUTO-1; nothing is sent).
 #[allow(clippy::too_many_arguments)]
 fn rewrite_summary(
     store: &ThreadStore,
@@ -479,6 +484,9 @@ fn rewrite_summary(
     questions: &[String],
     ctx: &AnswerContext,
 ) -> Result<Option<String>, CoreError> {
+    if !(ctx.may_spend)(&from.service) {
+        return Ok(None);
+    }
     let summary = match adapter_for(&from.service, ctx) {
         Ok(outgoing) => {
             let (system, since_move) = context(store, handoff_id)?;
