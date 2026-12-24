@@ -1,4 +1,16 @@
 //! FD-1, FD-3, FD-4: where a message goes.
+//!
+//! FD-3: a kind's candidates are its `first` list in the routing table, and whether a pool is under
+//! budget is what `fleet budget allow` answers. A pool that is braked or over budget is skipped;
+//! when none is left, or the ask is waiting for Claude's budget, the local Qwen lane is the
+//! fallback. The Claude subscription is the `claude` lane (`runnable: false`): the core never calls
+//! it. judgement-planning is a kind with no fallback: its ask waits for Claude's budget.
+//! The quotas that reset are Claude, ChatGPT and Gemini; they are preferred, and a paid pool is
+//! used only as overflow. An ask whose kind has no Qwen row, or whose kind is unknown, is queued
+//! like one that finds Qwen down, and the route reason says plainly when Qwen is the fallback.
+//!
+//! FD-4: the FD-4 learned pick (`sample_size`, `learned_pick`) is planned, not used by routing
+//! yet: only tests call it.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};

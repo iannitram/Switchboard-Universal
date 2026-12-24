@@ -1,6 +1,8 @@
 //! `bug-loop-live` (#411): wire `specs/bug-loop.json` through `Engine` and `OwnerSteps`
 //! so a bug report runs from intake (`idle` -> `report-archived`) through fix and release
-//! (`open` -> `closed` or `parked`).
+//! (`open` -> `closed` or `parked`). The fix pauses at `swept` while `check-release` answers not
+//! now (an app with releases whose fix is in no release yet). No face calls this module;
+//! `crates/core/tests/bug_loop_live.rs` drives it.
 
 use super::engine::{Checker, Engine, Outcome, StepReport, StepRunner};
 use super::spec::{Actor, Spec};

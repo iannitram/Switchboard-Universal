@@ -225,19 +225,3 @@ fn a_change_outside_the_node_needs_nothing() {
     let findings = check_modules("unit-proof", &touched, BASE, BASE);
     assert!(findings.is_empty(), "{findings:?}");
 }
-
-#[test]
-fn the_repo_code_map_has_both_unit_proof_files_present() {
-    let text = include_str!("../../../docs/code-map.md");
-    for path in [
-        "crates/core/src/unit/proof.rs",
-        "crates/core/src/sky/codemap.rs",
-    ] {
-        assert!(
-            modules(text)
-                .iter()
-                .any(|m| m.node == "unit-proof" && m.path == path && m.status == "present"),
-            "{path} is not a present unit-proof module in docs/code-map.md"
-        );
-    }
-}

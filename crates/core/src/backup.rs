@@ -2,6 +2,61 @@
 //! guarded against a bad pass overwriting the last good copy (BAK-2), restorable to a new
 //! private repo (BAK-3: history, labels and milestones in `restore_history`, issues and comments
 //! in `restore_issues`).
+//!
+//! BAK-1: a backup is a git bundle of every ref (`bundle`); JSON of issues, PRs, comments,
+//! labels and milestones with the manifest (`write_json`); `releases.json`
+//! (`write_release_list`) and every release file under 1 GB (`fetch_release_files`, part of
+//! every `backup_repo`); and the wiki (`copy_wiki`). A part that cannot be read or written
+//! fails the whole backup and the last one is kept: a mirror with no refs, a bundle that does
+//! not verify, a release file that does not come with the size the release gives, or a wiki
+//! clone that fails for any reason but the repo not being there (which means no wiki).
+//!
+//! `backup_repo` and `backup_all`: one backup of a repo at a time in a process, each built in
+//! a staging folder of its own (`.<name>.new-<run>`). `backup_all` tries every repo and gives
+//! each its own outcome or error. The manifest holds the bundle's hash (`bundle_hash`) and,
+//! when GitHub answered the name asked for with the items of another (a repo renamed or moved
+//! before the backup), that name (`resolved_repo`), which the outcome line also says.
+//!
+//! BAK-2: the backup is refused, and the last one kept, when `refuse_reason` says so or when
+//! the last backup has a wiki and the new one has none. Two refusals come before anything is
+//! read from GitHub: the last backup's manifest is damaged, or is missing beside other files.
+//! The swap: each backup first `settle`s the repo's folder under `.<name>.switchboard-lock`,
+//! putting back an old backup a dead run moved aside or removing one already replaced, so the
+//! folder holds the old or the new backup whole. Restore marks are read and
+//! changed through `state_file`; the bundle, the JSON, `releases.json`, the release files and the
+//! folder moves of the swap, its rollback and `settle` go through `lock::rename_retrying`.
+//! `manifest.json` is written twice: with the other JSON, then, once the counts are full, whole
+//! through `state_file::save`.
+//!
+//! BAK-3: the confirm step of a restore request has its "Restore to a new private repo instead"
+//! box ticked by default; untick it to restore over the live repo. A new repo is created private
+//! through the create queue, and the issues go through that queue after the history, labels and
+//! milestones. A restore into a new repo that stops half-done (the repo made, the issues failed)
+//! leaves the repo it created on record in `<data>/waiting/new-repo-restores.json`; a confirm
+//! again may reuse that recorded repo, and any other name that exists is still refused. A label
+//! the live repo already has is left alone by the restore.
+//!
+//! BAK-3, before any write: `restore_history`, `restore_over_live`, `restore_held_over_live`
+//! and the whole pass of `restore_to_new` check the backup against its manifest (the repo name
+//! against the folder, and the manifest's `repo` or `resolved_repo` against the API addresses
+//! in the JSON; the ref count, bundle hash, label and milestone counts). The held pass of
+//! `restore_to_new`, and `restore_issues` called alone, check only the manifest's issue,
+//! comment and milestone counts. Labels and milestones keep colour, description and due date.
+//! `confirm.rs` calls `restore_over_live` after my confirm, then
+//! `restore_held_over_live` for what was held back, or `restore_to_new` (a new private repo,
+//! then its issues) when the confirm names one.
+//!
+//! `restore_issues`, whose steps `restore_over_live`, `restore_held_over_live` and
+//! `restore_to_new` run: whatever the repo already has is not created again, and a comment
+//! goes to the number its issue has in the repo now. Issues and milestones that were closed in the backup are closed once they are there,
+//! and a plain `#N` in a restored body or comment gets the number its issue has now
+//! (`renumber.rs`; through `rest_patch`, counted in `closed`, `milestones_closed` and
+//! `renumbered`, and in `state_waiting` while they wait). Over a live repo only those the
+//! restore made are closed or renumbered (`Made`: the issues and milestones its batch added to
+//! the create queue, each by the number the queue's own record says it made, never one found by
+//! title); anything else is left as it is and named. What is not restored is listed in
+//! `left_out` (PRs and their comments, the wiki, releases, a label that is there with another
+//! colour).
 
 use crate::fleet::FleetBridge;
 use crate::github::queue::{self, Create, QueueStatus, Queued};
@@ -881,8 +936,7 @@ fn build(
     };
     copy_wiki(wiki_mirror.as_deref(), staging, &mut manifest)?;
 
-    let path = staging.join("manifest.json");
-    std::fs::write(&path, pretty(&manifest)?).map_err(|e| io_error(&path, e))?;
+    crate::state_file::save(&staging.join("manifest.json"), &manifest)?;
     Ok(manifest)
 }
 
@@ -962,15 +1016,7 @@ fn clone_mirror(remote: &Remote<'_>, url: &str, into: &Path) -> Result<(), CoreE
 
 /// The manifest of the backup in `folder`, or `None` when it has none.
 fn read_manifest(folder: &Path) -> Result<Option<Manifest>, CoreError> {
-    let path = folder.join("manifest.json");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io_error(&path, e)),
-    };
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+    crate::state_file::load::<Option<Manifest>>(&folder.join("manifest.json"))
 }
 
 /// The backup a new one would replace.
@@ -1507,7 +1553,8 @@ const MARKS_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// #426: the new repos Switchboard itself made for a restore and has not finished, by the new
 /// repo's name in lower case, in `<data>/waiting/new-repo-restores.json`. A retry of a restore
 /// is allowed into a repo that is here and into no other one that exists; the record goes when
-/// the restore is through (`restore_to_new_marked_from`).
+/// the restore is through (`restore_to_new_marked_from`). The retry runs only the steps not yet
+/// done (`restore_into` skips the finished ones).
 pub struct Marks {
     path: PathBuf,
 }
@@ -1520,13 +1567,7 @@ impl Marks {
     }
 
     fn load(&self) -> Result<BTreeMap<String, Mark>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
     /// The record of `new_repo`, `None` when Switchboard made none.
@@ -1534,38 +1575,31 @@ impl Marks {
         Ok(self.load()?.remove(&new_repo.to_lowercase()))
     }
 
-    fn save(&self, all: &BTreeMap<String, Mark>) -> Result<(), CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
-        if all.is_empty() {
-            return match std::fs::remove_file(&self.path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
-                _ => Ok(()),
-            };
-        }
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let mut body = serde_json::to_string_pretty(all)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-        body.push('\n');
-        lock::write_whole(&self.path, body.as_bytes())
-    }
-
     /// Reads the record, lets `change` change it and writes it back, holding the record's lock
-    /// the whole time (#416): two restores at once never lose each other's marks.
+    /// the whole time (#416): two restores at once never lose each other's marks. An empty
+    /// record deletes the file, still under the lock.
     fn change(&self, change: impl FnOnce(&mut BTreeMap<String, Mark>)) -> Result<(), CoreError> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| CoreError::Io(format!("{}: {e}", self.path.display())))?;
-        }
-        let _lock = crate::lock::FileLock::take(&self.path, MARKS_LOCK_WAIT)?;
-        let mut all = self.load()?;
-        let before = all.clone();
-        change(&mut all);
-        if all == before {
-            return Ok(());
-        }
-        self.save(&all)
+        crate::state_file::change(
+            &self.path,
+            MARKS_LOCK_WAIT,
+            None,
+            |all: &mut BTreeMap<String, Mark>| {
+                let before = all.clone();
+                change(all);
+                if *all == before {
+                    return Ok(((), false));
+                }
+                if all.is_empty() {
+                    return match std::fs::remove_file(&self.path) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            Err(CoreError::Io(format!("{}: {e}", self.path.display())))
+                        }
+                        _ => Ok(((), false)),
+                    };
+                }
+                Ok(((), true))
+            },
+        )
     }
 
     /// Records that Switchboard made `new_repo` for a restore of `from`'s backup.

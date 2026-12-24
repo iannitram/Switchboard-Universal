@@ -248,14 +248,3 @@ fn read_ledger_joins_files_in_order_drops_exact_duplicates_and_skips_missing_fil
     let ids: Vec<&str> = got.iter().map(|e| e["id"].as_str().unwrap()).collect();
     assert_eq!(ids, vec!["a", "b", "c"]);
 }
-
-#[test]
-fn the_code_map_shows_core_joblog_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### core-joblog")
-        .nth(1)
-        .unwrap();
-    assert!(line.contains("· present."), "{line}");
-}

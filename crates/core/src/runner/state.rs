@@ -1,12 +1,13 @@
 //! The run state of one unit in one workflow: where it is, how often each step failed, and what
-//! the last call did. It is saved after every call, so a restart resumes at the same step.
+//! the last call did. It is saved after every call, so a restart resumes at the same step. Each
+//! file is read and written whole through the state-file module (`state_file`); the store takes
+//! no lock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::lock::write_whole;
 use crate::CoreError;
 
 /// What `on_fail` decided once a step's retries were used up. The run stops here until a person
@@ -73,6 +74,17 @@ pub struct StateStore {
     dir: PathBuf,
 }
 
+/// What `state_file::load` reads for this store. No file is `Saved(None)`: the unit has not
+/// started. A file must hold a whole `RunState`; one holding only `null` is a parse error.
+#[derive(Default)]
+struct Saved(Option<RunState>);
+
+impl<'de> Deserialize<'de> for Saved {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        RunState::deserialize(from).map(|state| Saved(Some(state)))
+    }
+}
+
 impl StateStore {
     pub fn new(dir: &Path) -> Self {
         Self {
@@ -99,22 +111,39 @@ impl StateStore {
     /// The saved state, or `None` when this unit has not started. A file that does not parse is an
     /// error: a run is never restarted from a guess.
     pub fn load(&self, spec: &str, unit: &str) -> Result<Option<RunState>, CoreError> {
-        let path = self.file(spec, unit);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+        crate::state_file::load::<Saved>(&self.file(spec, unit)).map(|saved| saved.0)
     }
 
     pub fn save(&self, state: &RunState) -> Result<(), CoreError> {
-        std::fs::create_dir_all(&self.dir)
-            .map_err(|e| CoreError::Io(format!("{}: {e}", self.dir.display())))?;
-        let text = serde_json::to_string_pretty(state)
-            .map_err(|e| CoreError::Parse(format!("run state: {e}")))?;
-        write_whole(&self.file(&state.spec, &state.unit), text.as_bytes())
+        crate::state_file::save(&self.file(&state.spec, &state.unit), state)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_file_is_no_state() {
+        let dir = std::env::temp_dir().join(format!("sb-542-{}", crate::lock::run_tag()));
+        let store = StateStore::new(&dir);
+        assert_eq!(store.load("s", "u").unwrap(), None);
+
+        let state = RunState::new("s", "u", "start");
+        store.save(&state).unwrap();
+        assert_eq!(store.load("s", "u").unwrap(), Some(state));
+        let file = dir.join("s--u.json");
+        assert!(std::fs::read_to_string(&file).unwrap().ends_with("}\n"));
+
+        std::fs::write(&file, "{ nope").unwrap();
+        assert!(matches!(store.load("s", "u"), Err(CoreError::Parse(_))));
+        std::fs::write(&file, "null").unwrap();
+        match store.load("s", "u") {
+            Err(CoreError::Parse(text)) => {
+                assert!(text.contains(&file.display().to_string()), "{text}")
+            }
+            other => panic!("not a parse error: {other:?}"),
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

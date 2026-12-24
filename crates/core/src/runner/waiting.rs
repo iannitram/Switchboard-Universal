@@ -1,9 +1,11 @@
-//! Owner steps: a step with actor `human` raises one waiting item in Waiting on you and waits. The
+//! Owner steps: a step with actor `human` raises one waiting item and waits. The Waiting on you
+//! view does not read these items yet (`waiting::Source` has no runner variant). The
 //! item carries the step's `ask` (needs, why, choices, recommended), the recommended choice first.
 //! Running the step again while its item is open raises nothing more. An answer moves the unit to
 //! the state it maps to: the recommended choice to the step's `to_state_ok`, any other choice to
 //! `to_state_fail`. Items are kept in `<data>/waiting/runner-items.json`, one change at a time under
-//! that file's lock; an answered item stays there as the record of the answer.
+//! that file's lock; an answered item stays there as the record of the answer. The engine's
+//! done_when checks are not used for owner steps.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +15,6 @@ use super::engine::{Outcome, StepRunner};
 use super::spec::{Actor, Ask, Spec, Step};
 use super::state::{Last, StateStore};
 use crate::clock::UnixSeconds;
-use crate::lock::FileLock;
 use crate::waiting::LOCAL_LOCK_WAIT;
 use crate::CoreError;
 
@@ -61,16 +62,10 @@ impl RunnerItems {
 
     /// No file is no items; a file that does not parse is a `CoreError::Parse` naming it.
     pub fn load(&self) -> Result<Vec<WaitingItem>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
-    /// The open items, oldest first (`switchboard waiting list`).
+    /// The open items, oldest first. No face calls it yet.
     pub fn list(&self) -> Result<Vec<WaitingItem>, CoreError> {
         let mut open: Vec<WaitingItem> = self
             .load()?
@@ -202,20 +197,7 @@ impl RunnerItems {
         &self,
         change: impl FnOnce(&mut Vec<WaitingItem>) -> Result<(T, bool), CoreError>,
     ) -> Result<T, CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let _held = FileLock::take_for(&self.path, LOCAL_LOCK_WAIT, HOLDER)?;
-        let mut items = self.load()?;
-        let (out, changed) = change(&mut items)?;
-        if changed {
-            let mut text = serde_json::to_string_pretty(&items)
-                .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-            text.push('\n');
-            crate::lock::write_whole(&self.path, text.as_bytes())?;
-        }
-        Ok(out)
+        crate::state_file::change(&self.path, LOCAL_LOCK_WAIT, Some(HOLDER), change)
     }
 }
 

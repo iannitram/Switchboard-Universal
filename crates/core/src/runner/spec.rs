@@ -1,4 +1,7 @@
 //! Typed workflow documents and validation. Loading a spec never runs its commands.
+//!
+//! Commands, type expressions and `checked_by` names are descriptions: validation never executes
+//! them. The specs under `specs/` load and validate.
 
 use std::collections::HashSet;
 use std::path::Path;

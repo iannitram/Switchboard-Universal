@@ -4,7 +4,7 @@
 //! for the fleet; snapshots and the state live in a temp data folder.
 
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use switchboard_core::autopilot::passes::{
     drift_pass, pm_brief, pm_job, weekly_run, weekly_take, AutopilotState, JobStarter, WeeklyRun,
     DRIFT_TASK,
@@ -392,17 +392,6 @@ fn a_failed_start_keeps_every_repo_pending() {
     assert!(starter.0.is_empty());
     assert_eq!(state.drift_pending, strings(&["o/b", "o/c"]));
     assert_eq!(state.pm_running, None);
-}
-
-#[test]
-fn the_code_map_names_the_weekly_run_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- AUTO-5 weekly run (`weekly_run`, `drift_pass` in `passes.rs`; the drift clear and the backup after Sunday 6am, from the app's poll thread): present."
-    ));
 }
 
 #[test]

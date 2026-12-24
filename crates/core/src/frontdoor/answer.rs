@@ -5,6 +5,16 @@
 //!
 //! The transport and the key lookup are passed in, so a test sends nothing and reads no
 //! environment. A key is never logged, stored or returned.
+//!
+//! Keys come from one environment variable per paid service: `DEEPSEEK_API_KEY` (deepseek),
+//! `OPENAI_API_KEY` (chatgpt), `GEMINI_API_KEY` (gemini), `ANTHROPIC_API_KEY` (claudeapi); qwen
+//! needs none and takes its URL from `machines.<machine>.qwen_server_url` in the fleet config.
+//! A missing key for the picked service is the turn's error (`no key for <service>: set <VAR>`);
+//! the turn is not sent to another service.
+//!
+//! A chat turn's row in the thread carries `role` and `text`. A move row is one line in the work
+//! tree (`reports::moves`). A cached summary that counts the turns it covers but has no content
+//! hash is a miss: it is written again from every turn.
 
 use super::adapters::{
     log_row, Answer, ChatAdapter, ChatGptAdapter, ChatTransport, ClaudeApiAdapter, DeepSeekAdapter,
@@ -533,7 +543,8 @@ fn rewrite_summary(
 /// Store a move: the rolling summary (replaced, never stacked), the move row, and on a thumbs
 /// down the rating's `moved` (FD-10). The move row is the move's line in the work tree (FD-5,
 /// REP-2): the packet as its text, where the chat went as its `lane` and `model` (`to`: the
-/// incoming service and model, `CLAUDE_LANE` with no model, or `FLEET_JOB_LANE` and the kind),
+/// incoming service and model, `CLAUDE_LANE` with the Claude model when one was chosen, or
+/// `FLEET_JOB_LANE` and the kind),
 /// the model it left as `moved_from` and why as `moved_why`.
 fn record_move(
     store: &ThreadStore,
@@ -593,7 +604,7 @@ fn mark_rating(
 }
 
 /// FD-3 (#377): every queued ask still waiting: the threads whose last turn is a user turn
-/// marked `queued`, as (handoff id, the ask's row), threads in id order.
+/// marked `queued`, as (handoff id, the ask's row), threads in id order. Only tests call it.
 pub fn queued_asks(data_dir: &Path) -> Result<Vec<(String, JobRow)>, CoreError> {
     let store = ThreadStore::new(data_dir);
     let mut out = Vec::new();
@@ -609,7 +620,8 @@ pub fn queued_asks(data_dir: &Path) -> Result<Vec<(String, JobRow)>, CoreError> 
 
 /// #427: a thumbs down on an answer the local Qwen lane gave as a fallback holds the same ask
 /// for Claude: the question before turn `answer_turn` is queued again at the thread's end (the
-/// held queue, `queued_asks`), unless it is already the thread's last turn, held. True when it
+/// held queue, `queued_asks`), unless it is already the thread's last turn, held
+/// (`ThreadStore::append_if`, so two presses queue it once). True when it
 /// was queued. Sending it stays manual; the chat is not moved.
 pub fn hold_fallback_ask(
     store: &ThreadStore,

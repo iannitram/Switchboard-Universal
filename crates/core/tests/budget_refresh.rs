@@ -135,11 +135,3 @@ fn a_clock_that_moves_back_is_not_due() {
     assert!(t.tick(&fleet, &clock).is_some());
     assert!(!t.due(T0 - 5000));
 }
-
-#[test]
-fn the_code_map_marks_the_refresh_present() {
-    let map = std::fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains(
-        "- BUD-3 refresh (`refresh`, `RefreshTimer`, `budget_rows`, `budget_refresh`): present."
-    ));
-}

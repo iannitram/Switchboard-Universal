@@ -3,7 +3,6 @@
 // the builder never edits this file.
 import { act, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import notice from "../../../NOTICE?raw";
 import entrySource from "../brocrew/ReportEntry.tsx?raw";
 import { call } from "../core";
@@ -206,8 +205,4 @@ test("the ported entry carries its notice and is listed in NOTICE", () => {
   expect(head).toContain("Lifted from BroCrew apps/desktop/src/renderer/src/components/WorkReportEntry.vue");
   expect(head).toContain("Changed: ");
   expect(notice.split("\n")).toContain("- app/src/brocrew/ReportEntry.tsx");
-});
-
-test("the code map marks the view present", () => {
-  expect(codeMap).toContain("- REP-1 view (`ReportEntry`, `ReportList`, `Reports`): present.");
 });

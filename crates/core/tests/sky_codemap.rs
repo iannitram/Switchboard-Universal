@@ -66,13 +66,6 @@ fn an_indented_or_longer_reuses_line_does_not_start_the_block() {
 }
 
 #[test]
-fn the_repo_code_map_names_brocrew() {
-    let text = include_str!("../../../docs/code-map.md");
-    let found = reuses(text);
-    assert!(found.iter().any(|r| r.repo == "brocrew"), "{found:?}");
-}
-
-#[test]
 fn an_archived_repo_is_a_warning() {
     assert!(is_warning(true, None));
     assert!(is_warning(true, Some("Dev Loop")));

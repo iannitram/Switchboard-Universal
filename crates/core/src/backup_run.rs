@@ -1,7 +1,11 @@
 //! BAK-W: back up one repo or every repo from the app (the Sky's buttons, through the
-//! `backup_repo` and `backup_all` commands) and from the CLI. It runs `backup::backup_repo` /
-//! `backup::backup_all`, turns a refused backup into its Waiting on you item (BAK-2), and
-//! answers one `BackupRow` per repo.
+//! `backup_repo` and `backup_all` commands) and from the CLI. The app's `run_one` and
+//! `run_all` run `backup::backup_repo` / `backup::backup_all`; the CLI's `backup` command runs
+//! `backup::backup_repo` once per repo. Both pass each outcome to `record`, which answers its
+//! `BackupRow`: a refused backup adds its Waiting on you item (BAK-2) and a written one clears
+//! it. "All" is every repo in the snapshot store (`repos`), each into its
+//! `folder`. In `run_all` a repo whose backup failed is a row with outcome `failed`
+//! (`failed_row`).
 
 use crate::backup::{self, BackupOutcome, Manifest};
 use crate::clock::UnixSeconds;

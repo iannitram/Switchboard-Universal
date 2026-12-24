@@ -3,7 +3,6 @@
 // never edits this file.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import { call } from "../core";
 import { FilterBar, NO_FILTER, Reports, type Filter, type Report } from "./Reports";
 
@@ -163,8 +162,4 @@ test("a core error while filtering shows in place", async () => {
   const alert = screen.getByRole("alert");
   expect(within(alert).getByText("reports failed")).toBeTruthy();
   expect(within(alert).getByText("bad filter")).toBeTruthy();
-});
-
-test("the code map marks the filter bar present", () => {
-  expect(codeMap).toContain("- REP-3 filter bar (`FilterBar`, `Reports`): present.");
 });

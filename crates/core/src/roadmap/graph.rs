@@ -12,6 +12,11 @@
 //! ```
 //!
 //! `kind` is optional. A block ends at the first line that does not start with `- `.
+//!
+//! `check` reports, by id: a duplicate or invalid id, an unknown feature, an unknown `after` or
+//! `waits on` id, a dependency cycle (with the loop), a node with no spec file or one that does
+//! not match it, and a build node missing `verify`, `files_allowed`, `test_files` or
+//! `code_map_entries`. A feature with no node is a warning.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;

@@ -783,6 +783,9 @@ mod confirm_guarded_tests;
 mod it_tickets_tests;
 
 #[cfg(test)]
+#[path = "code_map_tests.rs"]
+mod code_map_tests;
+#[cfg(test)]
 #[path = "loadout_tests.rs"]
 mod loadout_tests;
 #[cfg(test)]

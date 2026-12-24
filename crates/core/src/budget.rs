@@ -1,6 +1,8 @@
 //! `budget`: each pool against its pace line (BUD-1), edited in place (BUD-2), read on a timer
 //! (BUD-3), and Claude's pool from its newest recorded reading plus a marked estimate (BUD-4).
 //! All numbers come from `fleet budget --json`; the core never works pace out itself.
+//! The faces that call this module are the `budget_rows`, `budget_refresh` and `pool_edit` rows
+//! of `faces::REGISTRY` (crates/core/src/faces.rs).
 
 use crate::clock::{Clock, UnixSeconds};
 use crate::fleet::FleetBridge;

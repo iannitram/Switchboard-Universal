@@ -66,7 +66,7 @@ fn repo_roadmap_parses_nodes_and_unspecified() {
         .find(|n| n.id == "fleet-state-write")
         .unwrap();
     assert_eq!(fleet.node_type, roadmap::graph::NodeType::Research);
-    assert_eq!(graph.unspecified.len(), 16);
+    assert_eq!(graph.unspecified.len(), 25);
     assert_eq!(graph.unspecified[0].id, "approval-lines");
     assert_eq!(
         graph.unspecified[0].waits_on,

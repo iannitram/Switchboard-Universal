@@ -2,13 +2,8 @@
 //! this file.
 
 use serde_json::json;
-use std::path::PathBuf;
 use switchboard_core::joblog::JobRow;
 use switchboard_core::reports::{from_card, from_thread, moves, Move};
-
-fn manifest() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
 
 fn turn(lane: &str, model: &str, outcome: Option<&str>, mode: Option<&str>) -> JobRow {
     JobRow {
@@ -129,10 +124,4 @@ fn a_card_report_carries_the_moves_of_its_own_rows_only() {
     assert!(from_card(&json!({"outcome": "passed"}), &rows)
         .moves
         .is_empty());
-}
-
-#[test]
-fn the_code_map_marks_the_moves_present() {
-    let map = std::fs::read_to_string(manifest().join("../../docs/code-map.md")).unwrap();
-    assert!(map.contains("- REP-2 moves (`moves`): present."));
 }

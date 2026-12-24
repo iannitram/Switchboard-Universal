@@ -4,7 +4,6 @@
 // and the views ask through `call`, which answers settings_get and settings_save here.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import { call } from "../core";
 import { App } from "../App";
 import { VIEWS } from "./index";
@@ -143,12 +142,4 @@ test("the window has a Settings tab that opens the view and asks for the setting
   expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
   await waitFor(() => expect(mockCall).toHaveBeenCalledWith("settings_get"));
   expect(await screen.findByText("Not set: Pipeline repo clone, NextCloud backups folder, Vault agents folder")).toBeTruthy();
-});
-
-test("the code map shows core-settings present", () => {
-  const lines = codeMap.split("\n");
-  const at = lines.indexOf("### core-settings");
-  expect(at).toBeGreaterThanOrEqual(0);
-  expect(lines[at + 1]).toContain("· present.");
-  expect(lines[at + 1]).toContain("(`app/src/views/Settings.tsx`, present)");
 });

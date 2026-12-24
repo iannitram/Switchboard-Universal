@@ -61,14 +61,3 @@ fn the_home_passed_in_is_not_changed() {
     let _ = default_nextcloud_dir(Os::Linux, &h);
     assert_eq!(h, before);
 }
-
-#[test]
-fn the_code_map_shows_core_platform_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### core-platform")
-        .nth(1)
-        .unwrap();
-    assert!(line.contains("· present."), "{line}");
-}

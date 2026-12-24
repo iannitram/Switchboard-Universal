@@ -1,7 +1,15 @@
-//! AUTO-3: the autopilot's passes after each poll. `after_poll` loads the snapshots and the
-//! autopilot's state file, runs each pass, saves the state and answers the job ids started.
-//! A pass reaches the fleet only through a `JobStarter`: the app's is `FleetStarter`, the
-//! tests' a fake.
+//! AUTO-3: the autopilot's passes after each poll. `after_poll_with` loads the snapshots and the
+//! autopilot's state file, runs the review and roadmap passes, saves the state (not on a dry run)
+//! and answers the job ids started; `after_poll` runs both and only tests call it. The window's
+//! poll thread and the headless faces call them through `run::run_poll_passes`, which also runs
+//! `merge_pass` and the weekly check (`weekly_run_with`; `weekly_run` is only for tests). The
+//! review and Project Manager passes start jobs only through a `JobStarter`: `FleetStarter` in
+//! the app and CLI, a fake in the tests.
+//!
+//! AUTO-5: `FleetStarter` removes the worktree and branch of a Project Manager job that ended
+//! `infra` with nothing pushed. A Project Manager launcher that exits 75 with no output is
+//! started once more after `FleetStarter::retry_wait` (`PM_RETRY_WAIT` in the app and CLI); the
+//! `<job id>.retry` file beside the job marks it, and a second 75 is a fleet error that says so.
 
 use super::review::{first_rung, review_job, Rung};
 use super::weekly::{roadmap_changed, weekly_due};
@@ -48,26 +56,14 @@ pub struct AutopilotState {
 impl AutopilotState {
     /// Read `<data_dir>/autopilot.json`; a missing file is the default state.
     pub fn load(data_dir: &Path) -> Result<Self, CoreError> {
-        let path = data_dir.join(STATE_FILE);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+        crate::state_file::load(&data_dir.join(STATE_FILE))
     }
 
     /// Write `<data_dir>/autopilot.json` as pretty JSON, making the folder. Written whole
-    /// (`lock::write_whole`, #431): the status read, which takes no lock, finds the old state
+    /// (`state_file::save`, #431): the status read, which takes no lock, finds the old state
     /// or the new one, never half of one.
     pub fn save(&self, data_dir: &Path) -> Result<(), CoreError> {
-        std::fs::create_dir_all(data_dir)
-            .map_err(|e| CoreError::Io(format!("{}: {e}", data_dir.display())))?;
-        let path = data_dir.join(STATE_FILE);
-        let text =
-            serde_json::to_string_pretty(self).map_err(|e| CoreError::Parse(e.to_string()))?;
-        crate::lock::write_whole(&path, text.as_bytes())
+        crate::state_file::save(&data_dir.join(STATE_FILE), self)
     }
 }
 
@@ -1073,7 +1069,8 @@ pub fn http_qwen_probe(url: &str) -> bool {
 }
 
 /// Does the local model server of `machine` answer? `false` when the fleet config has no
-/// `qwen_server_url` for it.
+/// `qwen_server_url` for it (`FleetModels::read_qwen_server_url`), so `FleetStarter` refuses the
+/// `qwen` lane and a Project Manager job takes the next one.
 pub fn qwen_server_up(fleet: &FleetBridge, machine: Option<&str>, probe: &QwenProbe) -> bool {
     FleetModels::read_qwen_server_url(fleet, machine).is_some_and(|url| probe(&url))
 }
@@ -1220,5 +1217,33 @@ impl FleetStarter {
             .and_then(|t| t.elapsed().ok())
             .map_or(0, |d| d.as_secs());
         Ok(job_timed_out(age))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_state_ends_in_a_newline_and_reads_back() {
+        let dir = std::env::temp_dir().join(format!("sb-544-{}", crate::lock::run_tag()));
+        assert_eq!(
+            AutopilotState::load(&dir).unwrap(),
+            AutopilotState::default()
+        );
+        let state = AutopilotState {
+            reviews_started: vec!["owner/demo#1".into()],
+            ..Default::default()
+        };
+        state.save(&dir).unwrap();
+        let text = std::fs::read_to_string(dir.join(STATE_FILE)).unwrap();
+        assert!(text.ends_with("}\n"), "{text}");
+        assert_eq!(AutopilotState::load(&dir).unwrap(), state);
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, [STATE_FILE]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

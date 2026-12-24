@@ -9,7 +9,9 @@
 //!   its issue is closed), so it can be specified now. `ref` is the item id.
 //!
 //! `find` is pure: it reads no file and runs no command. The caller passes the roadmap text,
-//! the repo's issues and today's date (`YYYY-MM-DD`).
+//! the repo's issues and today's date (`YYYY-MM-DD`). A `DriftItem` serializes as `kind`, `ref`
+//! and `message`. The `switchboard roadmap drift <repo> --json` face is not wired yet, and the
+//! sky's drift list comes from `sky::drift`, not from here.
 
 use std::collections::{HashMap, HashSet};
 

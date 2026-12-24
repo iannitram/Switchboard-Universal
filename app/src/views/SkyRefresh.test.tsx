@@ -4,7 +4,6 @@
 // builder never edits this file.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import type { Constellation, SkyModel } from "../sky/model";
 import { Sky } from "./Sky";
 
@@ -161,14 +160,4 @@ test("without the Tauri runtime listen rejects and the view still paints with it
   render(<Sky />);
   expect(await screen.findAllByTestId("constellation")).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
-});
-
-test("the code map has github-poll present, with live.rs", () => {
-  const start = codeMap.indexOf("### github-poll");
-  expect(start).toBeGreaterThan(-1);
-  const end = codeMap.indexOf("\n### ", start + 1);
-  const section = codeMap.slice(start, end);
-  expect(section).toContain("`crates/core/src/github/live.rs`");
-  expect(section).toContain("· present.");
-  expect(section).not.toContain("planned");
 });

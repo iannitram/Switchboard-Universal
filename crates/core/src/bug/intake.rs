@@ -1,6 +1,10 @@
 //! Bug intake (bug-intake, #408): `bug scan`, `capture`, `validate`, `owner`, `dedupe`, `record`
 //! and `archive`. Each step is a plain function over files and rows the caller names; none of
 //! them starts a process or touches GitHub.
+//!
+//! A repeat of an open bug adds the report's id to that bug (`link_duplicate`) instead of filing a
+//! new issue. Reports from GitHub issues and the private-word list's source are not read here. No
+//! CLI command calls these steps yet.
 
 use super::{Bug, OwnerRow};
 use crate::lock::{self, FileLock};

@@ -1,6 +1,13 @@
 //! `waiting`: Waiting on you. One list of everything that needs me, each item with what, why,
 //! where it came from, and one action (WAIT-1); ticking a CalDAV task marks it done (WAIT-2);
 //! an item whose source clears drops at the next read (WAIT-3).
+//!
+//! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
+//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy and pool edit
+//! (U5). `load` merges, newest first, the snapshot's items, the local ones and the priority
+//! copy's. Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
+//! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
+//! handoff or IT ticket items yet, and only tests call `carry`, `tick_caldav` and `from_caldav`.
 
 use std::path::{Path, PathBuf};
 
@@ -284,13 +291,7 @@ impl LocalItems {
 
     /// No file is no items; a file that does not parse is a `CoreError::Parse` naming it.
     pub fn load(&self) -> Result<Vec<Item>, CoreError> {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", self.path.display()))),
-        };
-        serde_json::from_str(&text)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))
+        crate::state_file::load(&self.path)
     }
 
     /// Replace the item with the same `source` in place, or push it at the end.
@@ -347,26 +348,10 @@ impl LocalItems {
     /// writer of `local.json` goes through here, in every face, so a writer that read the file
     /// before another's write never writes over that write: it waits, then reads it.
     pub fn change(&self, change: impl FnOnce(&mut Vec<Item>) -> bool) -> Result<bool, CoreError> {
-        let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", self.path.display()));
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let _held = crate::lock::FileLock::take_for(&self.path, self.wait, LOCAL_HOLDER)?;
-        let mut items = self.load()?;
-        if !change(&mut items) {
-            return Ok(false);
-        }
-        self.write(&items)?;
-        Ok(true)
-    }
-
-    /// Pretty JSON replaces `local.json` whole through `lock::write_whole` (the temp file of this
-    /// run's own, #416; the Windows rename retry). Only under the lock (`change`).
-    fn write(&self, items: &[Item]) -> Result<(), CoreError> {
-        let mut text = serde_json::to_string_pretty(items)
-            .map_err(|e| CoreError::Parse(format!("{}: {e}", self.path.display())))?;
-        text.push('\n');
-        crate::lock::write_whole(&self.path, text.as_bytes())
+        crate::state_file::change(&self.path, self.wait, Some(LOCAL_HOLDER), |items| {
+            let changed = change(items);
+            Ok((changed, changed))
+        })
     }
 }
 

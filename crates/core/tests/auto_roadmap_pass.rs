@@ -3,7 +3,7 @@
 //! fake starter stands in for the fleet.
 
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use switchboard_core::autopilot::passes::{
     pm_brief, pm_job, roadmap_pass, AutopilotState, JobStarter, PM_LANES, ROADMAP_TASK,
 };
@@ -282,15 +282,4 @@ fn after_poll_runs_the_roadmap_pass_and_saves_what_it_acted_on() {
         AutopilotState::load(&data).unwrap().roadmaps,
         vec![("iannitram/demo".to_string(), Some("v2".to_string()))]
     );
-}
-
-#[test]
-fn the_code_map_names_the_roadmap_pass_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- AUTO-2 roadmap pass (`roadmap_pass`, `pm_job` in `passes.rs`; run by `after_poll`): present."
-    ));
 }

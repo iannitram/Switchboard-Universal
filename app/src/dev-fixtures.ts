@@ -1,7 +1,7 @@
-// DEV only (never active in tests or production builds): VITE_FIXTURE=1 in the git-ignored
-// .env.development.local answers the core commands a view asks for with sample data, so the
-// populated states can be looked at without a pipeline repo. VITE_VIEW=<view name> picks the
-// first view. The call sites are guarded by import.meta.env.DEV, so a build drops them.
+// DEV only (never active in production builds): the sample data of the face. The answers are the
+// `populated` scene (scenes.ts). VITE_FIXTURE=1 in the git-ignored .env.development.local seeds a
+// scene in a plain browser, so the populated states can be looked at without a pipeline repo, and
+// starts the Chat thread with the sample turns below. VITE_VIEW=<view name> picks the first view.
 
 const NOW = Math.floor(Date.now() / 1000);
 const hoursAgo = (h: number) => NOW - h * 3600;
@@ -57,7 +57,8 @@ const SETTINGS = {
   missing: ["nextcloud_backups", "vault_agents"],
 };
 
-const ANSWERS: Record<string, unknown> = {
+/** The answers of the `populated` scene. */
+export const POPULATED_ANSWERS: Record<string, unknown> = {
   waiting: WAITING,
   reports: REPORTS,
   budget_rows: BUDGET,
@@ -66,9 +67,6 @@ const ANSWERS: Record<string, unknown> = {
   settings_missing: ["nextcloud_backups", "vault_agents"],
   fleet_errors: [],
 };
-
-/** The sample answer for a command, or undefined to go to the real core. */
-export const fixtureAnswer = (cmd: string): { answer: unknown } | undefined => (cmd in ANSWERS ? { answer: ANSWERS[cmd] } : undefined);
 
 export const DEV_CHAT_TURNS = [
   { role: "user" as const, text: "Summarise what is waiting on me and what the budget says." },

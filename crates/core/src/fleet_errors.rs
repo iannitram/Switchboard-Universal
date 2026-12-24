@@ -7,6 +7,9 @@
 //! `FLEET_ERROR_LOG_CAP` lines, as the session log is. A line that does not read (cut short,
 //! not UTF-8, not a record) is skipped and counted, never a panic. The app's list and the CLI's
 //! both read through `load`, so the two faces agree.
+//!
+//! The app records its fleet errors, and so do the autopilot passes the CLI and MCP run
+//! (`Headless::run_pass`). Other failures in the CLI and MCP are not recorded.
 
 use crate::fleet::{FleetError, FleetErrorReason, FLEET_ERROR_LOG_CAP};
 use crate::lock::FileLock;

@@ -1,9 +1,9 @@
 //! Switchboard core: the one library every face (the GUI, the `switchboard` CLI and
 //! `switchboard mcp`) calls. The core owns every rule; faces hold none of their own.
 //!
-//! This is the Roadmap skeleton: each module names the Musts it owns (SPEC.md) and carries the
-//! signatures its issues fill in. A stub body is `todo!("<Must id>")`. The code map
-//! (`docs/code-map.md`) lists each module's status; an issue moves it from planned to present.
+//! Each module's header says what it owns, with its Musts (SPEC.md) where it has any. The code
+//! map (`docs/code-map.md`) gives each source file one line with its status, and an issue that
+//! fills a module moves it from planned to present.
 
 // Skeleton only: stubs take arguments they don't read yet. Remove once the last stub is filled.
 #![allow(unused_variables, dead_code)]
@@ -34,6 +34,7 @@ pub mod rules;
 pub mod runner;
 pub mod settings;
 pub mod sky;
+pub mod state_file;
 pub mod unit;
 pub mod waiting;
 

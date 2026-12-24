@@ -431,14 +431,3 @@ fn write_job_puts_the_job_and_its_brief_side_by_side() {
         Err(CoreError::Refused(_))
     ));
 }
-
-#[test]
-fn the_code_map_names_the_review_start_present() {
-    let map = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- AUTO-3 review start (`after_poll`, `review_pass` in `passes.rs`; the app's poll thread starts it): present."
-    ));
-}

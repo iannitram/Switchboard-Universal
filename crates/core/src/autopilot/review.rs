@@ -1,6 +1,13 @@
 //! AUTO-3: the one R25 review of a PR this machine's satellite opened, as a state machine over
 //! R25's ladder. Sizes climb Easy -> Medium -> Hard -> Opus -> Fable; each fixer gets up to 3
 //! tries; Fable only after Opus has failed its 3.
+//!
+//! The reviewer is given the diff and the issue as its brief. A fix the reviewer makes is
+//! labelled `fixed-in-review` and marked `FIX ATTEMPT <n>`; the builder's model is recorded
+//! failed with `fleet ledger --review-failed`; a PR that passes gets `VERDICT: PASS`.
+//!
+//! Only the first try is wired: `passes::review_pass` starts try 1 at `first_rung`. `step`, which
+//! climbs the ladder, has no caller outside tests.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rung {
@@ -111,8 +118,8 @@ pub fn rung_label(rung: Rung) -> &'static str {
 }
 
 /// AUTO-3: the fleet job that runs one review try of `pr` at `rung`. The reviewer runs on a
-/// service other than the builder's (R25), and its brief is the PR diff and the issue. The
-/// caller starts it with `step`.
+/// service other than the builder's (R25), and its brief is the PR diff and the issue.
+/// `passes::review_fleet_job` builds the full job on it.
 pub fn review_job(
     repo: &str,
     pr: u64,

@@ -204,14 +204,3 @@ fn session_log_paths_of_a_missing_folder_is_empty() {
     let d = dir("nofolder").join("projects");
     assert_eq!(session_log_paths(&d).unwrap(), Vec::<PathBuf>::new());
 }
-
-#[test]
-fn the_code_map_marks_the_claude_pool_present() {
-    let map = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"),
-    )
-    .unwrap();
-    assert!(map.contains(
-        "- BUD-4 Claude pool (`claude_pool`, `session_log_paths`, `parse_utc`): present."
-    ));
-}

@@ -1,6 +1,7 @@
 //! AUTO-6: the satellite's script loops. One `fleet run --next <lane>` per service lane, at most
 //! Qwen plus one service job at once (R10). No model is in the loop: a failed card is classed by
-//! AUTO-9's `classify`.
+//! AUTO-9's `classify`. The window's satellite thread and the headless satellite tick run them
+//! through `run::SatelliteSession`, when `satellite.json` switches the satellite on.
 
 use super::classify::{classify, FailureClass};
 use super::loops::{self, LoopRecord};
@@ -73,7 +74,8 @@ pub fn run_args(lane: &str) -> Vec<String> {
         .collect()
 }
 
-/// The command a loop runs for a lane: `fleet run --next <lane>`.
+/// The command a loop runs for a lane: `fleet run --next <lane>`. Only tests call it;
+/// `ChildRunner` builds its command line from `run_args`.
 pub fn next_command(lane: &str) -> Vec<String> {
     let mut command = vec!["fleet".to_string()];
     command.extend(run_args(lane));

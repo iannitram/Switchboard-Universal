@@ -1,6 +1,8 @@
 //! AUTO-7, AUTO-8: a job worktree gets the instruction file its CLI reads, written from the one
 //! instruction source at the sha the job was claimed at, untracked and listed in
 //! `.git/info/exclude`, never over a tracked file. A hand-kept copy that differs is drift.
+//!
+//! Not wired yet: `place` and `drifted` have no caller outside tests.
 
 use crate::CoreError;
 use std::path::{Component, Path, PathBuf};

@@ -1,6 +1,20 @@
 //! FD-1 for the Chat composer (#177): route one message and say which step picked; FD-5: in an
 //! open thread, keep the chat on its model until a signal moves it. The labeller may call a
 //! model for the kind; no answer is sent, nothing is logged and no thread is stored.
+//!
+//! FD-3: a dry run (`switchboard ask --dry-run`) never asks `fleet budget allow`, which may refresh
+//! a stale paid pool's reading: it routes over the budget snapshot (`fleet budget --json`) and, when
+//! a reading in it is stale, says which and how old. The local Qwen lane is let through as
+//! `fleet budget allow qwen` lets it (every Qwen machine busy brakes only a job placed on a
+//! machine). For a stale auto-read pool (`gemini`, `chatgpt`, `deepseek`, `agy-claude`) the route
+//! used, which a real ask would refresh first, it says
+//! `a real ask would refresh <pool> first; this answer uses the reading from N min ago`.
+//! When Qwen passes the probe but fails mid-answer, the ask goes to the held queue just as if
+//! Qwen were down, and the chat says Qwen failed mid-answer and the ask is held for Claude. A
+//! thumbs down on a fallback answer puts the same ask in that queue.
+//!
+//! The `chat_route` command answers through `ask::ask`, which routes with `route_in_thread_on`.
+//! `route_message`, `route_message_with` and `route_in_thread` have no caller outside tests.
 
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::autopilot::may_spend;
@@ -331,7 +345,8 @@ impl BudgetGate for SnapshotGate {
 }
 
 /// FD-5 (#428, #433): the label a Claude handoff's model shows as, in the CLI's text, the reply
-/// and the app: `Claude <model>`, or this when Switchboard chose none.
+/// and the app: `Claude <model>`, or this when Switchboard chose none. The work tree's move line
+/// (`reports::moves`) says the same with `reports::CLAUDE_MODEL_UNCHOSEN`.
 pub const CLAUDE_MODEL_NOT_CHOSEN: &str = "Claude (model not chosen by Switchboard)";
 
 /// #433: how a Claude handoff to `model` is shown.

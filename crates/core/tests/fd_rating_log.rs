@@ -448,21 +448,3 @@ fn the_chat_rate_command_sits_after_record_fleet_error_with_no_new_use_line() {
         "a `use` line for rating_log"
     );
 }
-
-#[test]
-fn the_code_map_marks_the_command_present() {
-    let map =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/code-map.md"))
-            .unwrap();
-    let frontdoor = map
-        .split("### frontdoor")
-        .nth(1)
-        .and_then(|rest| rest.split("\n### ").next())
-        .expect("a `### frontdoor` section in docs/code-map.md");
-    assert!(
-        frontdoor.contains(
-            "- FD-9 thumbs rating log (`thumbs_from_name`, `rating_entry`, `log_rating`, `chat_rate`): present."
-        ),
-        "{frontdoor}"
-    );
-}

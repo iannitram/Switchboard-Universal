@@ -1,5 +1,10 @@
 //! The step engine: runs one step of a loaded spec for one unit and moves its saved run state.
 //!
+//! Exit 75 is not now: the state is unchanged and the note says "not now". Exit 0 with every
+//! done_when check holding moves to `to_state_ok`. Any other result moves to `to_state_fail` and
+//! counts a failure: while the count is within `on_fail.retry` the next call runs the same step
+//! again, then `on_fail.then` halts the run (`escalate`, `park`, `ask-owner`, else fail).
+//!
 //! A step whose home is the pipeline and that has a command goes through the fleet bridge, whatever
 //! its kind. Every other step goes to the `StepRunner` the caller gives; the engine starts no
 //! process of its own. A placeholder such as `<repo>` or `<issue>` in a pipeline command reaches

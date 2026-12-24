@@ -10,11 +10,17 @@
 //! died, and is taken over.
 //!
 //! #431: the lock file names its holder: a token no other holder has, the holder's process (id,
-//! start time, and the machine, boot and pid namespace the id belongs to) and what it is doing. A holder refreshes and removes the file only while it
+//! start time, and the machine, boot and pid namespace the id belongs to) and what it is doing,
+//! as `token=`, `place=`, `pid=`, `start=` and `holder=` lines. A holder refreshes and removes the file only while it
 //! still holds its token, so one frozen past the takeover time never touches the lock another
 //! run took over. A lock whose holder's process is provably gone is taken over at once; one
 //! whose holder may be alive (an old lock file with no process in it, a process list that could
 //! not be read) waits for `STALE_LOCK` as before.
+//!
+//! The window and a headless run can work at once. Every change to `<data>/waiting/local.json`
+//! (core, CLI, app, MCP) is one read, change and write under this lock. Snapshots,
+//! `autopilot.json` and the backup's restore marks are written whole, through a temp file of each
+//! save's own renamed over the file.
 
 use crate::CoreError;
 use std::io::Write;

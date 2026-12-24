@@ -11,8 +11,10 @@ function heading({ layer, stage }: RoadmapColumn): string {
 
 /**
  * The project Roadmap lens: the same stars and blocked-by links, in development order. With a
- * nodes: block (`nodeLayers`) the columns are dependency layers, then the stages; without one, the
- * stages alone.
+ * nodes: block (`nodeLayers`) the columns are dependency layers, each headed `Layer n`, then the
+ * stages with the core's issue counts and completion, then Unstaged; without one, the stages and
+ * Unstaged alone. A project with neither a nodes: block nor a stages table says so. It is drawn in
+ * place of the 3D sky, which another lens brings back.
  */
 export function RoadmapView({ c, picked, onPick }: { c: Constellation; picked: Star | null; onPick: (star: Star | null) => void }) {
   const at = layoutRoadmap(c);

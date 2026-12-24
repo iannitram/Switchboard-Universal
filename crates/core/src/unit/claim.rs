@@ -3,7 +3,8 @@
 //! transaction (research/fleet-state-write.md: check the path absent in base B, build a commit
 //! whose only parent is B, push it with an explicit lease on B), then mirrors the claim to the
 //! assignee and the in-progress label. `release` clears the mirror before deleting the same
-//! token's file; `reap` releases stale claims with no running job or open PR.
+//! token's file; `reap` releases stale claims with no running job or open PR. Repository arguments
+//! are `owner/name`. The `switchboard unit claim` and `unit release` faces are not wired yet.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -13,7 +14,7 @@ use crate::clock::{Clock, UnixSeconds};
 use crate::error::CoreError;
 use crate::lock::run_tag;
 
-/// The exit code of `switchboard unit claim` when the unit is taken or blocked: not now.
+/// The exit code for a unit that is taken or blocked: not now.
 pub const NOT_NOW_EXIT: i32 = 75;
 
 /// The label that mirrors a claim.
@@ -481,6 +482,8 @@ impl Store {
 /// original error. The file stays locked so cleanup can be retried even if GitHub remains
 /// unavailable: call `release(store, mirror, repo, issue, &claim.token)` with the returned
 /// claim, retrying release on cleanup errors. `base_sha` is the project revision to build.
+/// A claim this worker already holds is answered `Claimed` with its first token and time, and
+/// nothing is written; after a lost push reply, a file carrying this attempt's token is ours.
 pub fn claim(
     store: &Store,
     mirror: &dyn Mirror,

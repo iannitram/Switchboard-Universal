@@ -93,15 +93,10 @@ impl SnapshotStore {
     }
 
     /// Write one repo's snapshot, replacing the old one: to a temp file of this save's own,
-    /// then renamed over it (`lock::write_whole`, #431), so two processes saving one repo's
+    /// then renamed over it (`state_file::save`, #431), so two processes saving one repo's
     /// snapshot at once never share a temp file. The last rename wins; each is a whole read.
     pub fn save(&self, snap: &RepoSnapshot) -> Result<(), CoreError> {
-        std::fs::create_dir_all(&self.dir)
-            .map_err(|e| CoreError::Io(format!("{}: {e}", self.dir.display())))?;
-        let target = self.path_for(&snap.repo);
-        let text =
-            serde_json::to_string_pretty(snap).map_err(|e| CoreError::Parse(e.to_string()))?;
-        crate::lock::write_whole(&target, text.as_bytes())
+        crate::state_file::save(&self.path_for(&snap.repo), snap)
     }
 
     /// Read one repo's snapshot; `Ok(None)` when there is none yet.
@@ -170,18 +165,66 @@ fn repo_of(path: &Path) -> String {
     stem.replacen("__", "/", 1)
 }
 
+/// What `state_file::load` reads for this store. No file is `Saved(None)`: no snapshot yet.
+/// A file must hold a whole `RepoSnapshot`; one holding only `null` is a parse error.
+#[derive(Default)]
+struct Saved(Option<RepoSnapshot>);
+
+impl<'de> Deserialize<'de> for Saved {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        RepoSnapshot::deserialize(from).map(|snap| Saved(Some(snap)))
+    }
+}
+
 fn read_one(path: &Path) -> Result<Option<RepoSnapshot>, CoreError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(CoreError::Io(format!("{}: {e}", path.display()))),
-    };
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+    crate::state_file::load::<Saved>(path).map(|saved| saved.0)
 }
 
 /// The snapshot's age in whole minutes at `now` (each view shows it).
 pub fn age_minutes(snap: &RepoSnapshot, now: UnixSeconds) -> i64 {
     (now - snap.read_at).max(0) / 60
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch() -> PathBuf {
+        std::env::temp_dir().join(format!("sb-543-{}", crate::lock::run_tag()))
+    }
+
+    #[test]
+    fn a_saved_snapshot_ends_in_a_newline_and_reads_back() {
+        let dir = scratch();
+        let store = SnapshotStore::new(&dir);
+        let snap = RepoSnapshot {
+            repo: "owner/demo".into(),
+            ..Default::default()
+        };
+        store.save(&snap).unwrap();
+        let text = std::fs::read_to_string(store.path_for("owner/demo")).unwrap();
+        assert!(text.ends_with("}\n"), "{text}");
+        assert_eq!(store.load("owner/demo").unwrap(), Some(snap));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_holding_null_is_a_parse_error_and_is_named() {
+        let dir = scratch();
+        let store = SnapshotStore::new(&dir);
+        std::fs::create_dir_all(dir.join("snapshot")).unwrap();
+        let file = store.path_for("owner/demo");
+        std::fs::write(&file, "null").unwrap();
+        match store.load("owner/demo") {
+            Err(CoreError::Parse(text)) => {
+                assert!(text.contains(&file.display().to_string()), "{text}")
+            }
+            other => panic!("not a parse error: {other:?}"),
+        }
+        let (snaps, unreadable) = store.load_each().unwrap();
+        assert!(snaps.is_empty());
+        assert_eq!(unreadable.len(), 1);
+        assert_eq!(unreadable[0].repo, "owner/demo");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

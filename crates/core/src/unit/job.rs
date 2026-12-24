@@ -1,7 +1,13 @@
 //! unit-job (#404): the fleet job and its brief for a claimed unit, written from the unit's node
 //! spec file. The job carries the node's files, locked tests and verify commands; the brief
 //! carries its what, its expectations and the code map lines of its entries, and nothing else.
-//! A unit with no claim is refused.
+//! A unit with no claim is refused, and so is a claim for another repository or issue.
+//!
+//! The job is `unit-<issue>-<node>`, kind `small-code-change-exact-brief`, size S, M or L from the
+//! roadmap size, with the claim's issue, a null `lane`, the node's `verify`, `files_allowed` and
+//! `test_files`, and brief `exact`; it follows `validate_job` in the dev repo's
+//! `tools/fleet/run.py`. The `switchboard unit job` face is not wired yet; reading the claim for
+//! an issue needs a read in `claim.rs` that the face will add.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

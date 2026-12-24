@@ -20,9 +20,9 @@ export type RoadmapColumn = {
 /**
  * The Roadmap's columns: one per dependency layer when the core sends `nodeLayers` (#413), then
  * one per development stage, then Unstaged when a feature not in any stage holds a star or a dark
- * star. A star joins the column of its `nodeLayer`; a star without one goes in its feature's stage
- * column (Unstaged when no stage holds it), so no star disappears. The ported barycenter pass
- * orders each column.
+ * star. A star joins the column of its `nodeLayer`; a star with no node or an unknown one goes in
+ * its feature's stage column (Unstaged when no stage holds it), so no star disappears. Unlisted
+ * features and their dark stars go in Unstaged. The ported barycenter pass orders each column.
  */
 export function layoutRoadmap(c: Constellation) {
   const stages = c.stages ?? [];

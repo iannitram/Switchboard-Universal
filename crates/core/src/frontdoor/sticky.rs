@@ -1,5 +1,10 @@
 //! FD-5, FD-9, FD-10: a chat stays on its model until a signal moves it; ratings and implicit
 //! signals are logged as their own rows.
+//!
+//! FD-5: the model's handoff marker is `[[handoff: <reason>]]`. A Claude handoff takes its model
+//! from the tier named right after "Claude" in the message (`ask Claude Opus`) or from the kind's
+//! `ok.claude` row. With neither, the CLI, the reply JSON (`claude_label`) and the app show
+//! "Claude (model not chosen by Switchboard)".
 
 use super::adapters::{split_handoff, Answer};
 use super::rating_log::rating_id;
@@ -139,6 +144,7 @@ pub fn with_move(row: JobRow, moved: bool) -> JobRow {
 }
 
 /// FD-10: over the rows, (thumbs-downs that did not move the chat, thumbs-downs that did). Rows with `implicit` true, thumbs-ups and rows with `moved` None are not counted.
+/// Only tests call it.
 pub fn thumbs_down_counts(rows: &[JobRow]) -> (usize, usize) {
     rows.iter()
         .filter(|row| !row.implicit && row.rating.as_deref() == Some("down"))

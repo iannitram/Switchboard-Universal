@@ -1,5 +1,8 @@
 //! FD-2: the labeller names a message's request kind. Rules first, then the local model.
-//! A failed local request tries the smallest paid model with a key and budget (#330).
+//! A failed local request tries the first paid service in the router's cheapest-first order that
+//! has a key and budget, with its first model row in id order (as the router's small-request rule
+//! picks; not a verified smallest model) (#330). A failure there, or no such service, leaves the
+//! rules-only result. A dry run uses the local model alone (`chat::local_labeller`).
 //! It labels; it never answers.
 
 use super::adapters::{ChatAdapter, ChatTransport};

@@ -251,17 +251,3 @@ fn file_tickets_with_an_empty_log_runs_nothing() {
     );
     assert!(calls(&root).is_empty());
 }
-
-#[test]
-fn the_code_map_marks_it_present() {
-    let code_map = include_str!("../../../docs/code-map.md");
-    let it = code_map
-        .split("\n### ")
-        .find(|section| section.starts_with("it\n"))
-        .expect("the code map has an `### it` section");
-    assert!(
-        it.lines().any(|line| line
-            == "- IT-2 tickets for the app's fleet errors (`file_tickets`, `record_fleet_error`): present."),
-        "the it section lists IT-2's wiring as present"
-    );
-}

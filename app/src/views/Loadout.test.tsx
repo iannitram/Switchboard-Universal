@@ -4,7 +4,6 @@
 // command returns and what the core's minute timer pushes on the `loadout` event.
 import { act, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import codeMap from "../../../docs/code-map.md?raw";
 import { listen } from "@tauri-apps/api/event";
 import { call } from "../core";
 import { Loadout, LoadoutPanel, ageText, type Loadout as LoadoutData } from "./Loadout";
@@ -232,14 +231,6 @@ test("without the Tauri runtime listen rejects and the view still shows its read
   mockCall.mockResolvedValue({ ok: FULL });
   render(<Loadout />);
   expect(await screen.findByRole("listitem", { name: "gh" })).toBeTruthy();
-});
-
-test("the code map marks IT-1's timer present", () => {
-  const it = codeMap.split("\n### ").find((s) => s.startsWith("it\n"));
-  expect(it).toBeDefined();
-  expect(it!.split("\n")).toContain(
-    "- IT-1 loadout every minute (`read_and_store`, `latest_loadout`, `current_loadout`, the `loadout` event): present.",
-  );
 });
 
 test("gemini is the Antigravity CLI: a missing agy is not found, never not signed in", () => {

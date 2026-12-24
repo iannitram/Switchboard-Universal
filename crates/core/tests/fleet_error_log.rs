@@ -66,14 +66,3 @@ fn the_log_keeps_at_most_50_and_drops_the_oldest() {
     assert_eq!(log.errors[49].exit_code, Some(55));
     assert_eq!(log.latest().unwrap().exit_code, Some(55));
 }
-
-#[test]
-fn the_code_map_shows_core_fleet_present() {
-    let map = include_str!("../../../docs/code-map.md");
-    let line = map
-        .lines()
-        .skip_while(|l| *l != "### core-fleet")
-        .nth(1)
-        .unwrap();
-    assert!(line.contains("· present."), "{line}");
-}
