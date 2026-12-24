@@ -50,6 +50,7 @@ use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
+use switchboard_core::read::budget::BudgetAnswer;
 use switchboard_core::read::reports::ReportsRead;
 use switchboard_core::read::sky::{SkyAnswer, SkyRow};
 use switchboard_core::read::star::StarFacts;
@@ -1585,13 +1586,13 @@ fn data_or_fail() -> Result<PathBuf, Fail> {
 /// `BudgetSnapshot` JSON (`--json`). `--refresh` (BUD-3, #374) re-reads every pool that has a
 /// reader first, as the app's timer does (`budget::refresh_with_claude`).
 fn budget(json: bool, refresh: bool) -> ExitCode {
-    let snapshot = if refresh {
+    let answer = if refresh {
         budget_refreshed_rows()
     } else {
         budget_rows()
     };
-    let snapshot = match snapshot {
-        Ok(snapshot) => snapshot,
+    let snapshot = match answer {
+        Ok(answer) => answer.snapshot,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -1601,18 +1602,43 @@ fn budget(json: bool, refresh: bool) -> ExitCode {
     }
 }
 
-/// MCP-1 + BUD-4: the pool rows and Claude's estimate `budget` prints.
-pub(crate) fn budget_rows() -> Result<budget::BudgetSnapshot, Fail> {
+/// MCP-1 + BUD-4: the pool rows and Claude's estimate `budget` prints, with the warnings beside
+/// them (`read::budget::load`). Each warning is one stderr line.
+pub(crate) fn budget_rows() -> Result<BudgetAnswer, Fail> {
     let root = pipeline_or_fail()?;
-    budget::read_with_claude(&FleetBridge::new(&root), &SystemClock)
-        .map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))
+    budget_warned(read::budget::load(&FleetBridge::new(&root), &SystemClock))
 }
 
 /// BUD-3 + BUD-4 (#374): the pool rows and Claude's estimate after `fleet budget --refresh`.
-fn budget_refreshed_rows() -> Result<budget::BudgetSnapshot, Fail> {
+fn budget_refreshed_rows() -> Result<BudgetAnswer, Fail> {
     let root = pipeline_or_fail()?;
-    budget::refresh_with_claude(&FleetBridge::new(&root), &SystemClock)
-        .map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))
+    budget_warned(read::budget::refresh(
+        &FleetBridge::new(&root),
+        &SystemClock,
+    ))
+}
+
+/// The read with its warnings said on stderr, or the failure in `budget`'s words.
+fn budget_warned(answer: Result<BudgetAnswer, CoreError>) -> Result<BudgetAnswer, Fail> {
+    let answer = answer.map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))?;
+    for line in budget_lines(&answer.warnings) {
+        eprintln!("{line}");
+    }
+    Ok(answer)
+}
+
+/// One stderr line per warning of a `budget` read.
+fn budget_lines(warnings: &[Warning]) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            format!(
+                "switchboard budget: {}: {}",
+                terminal_safe(&warning.file),
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
 }
 
 /// One line per pool, in row order, with what the budget panel shows (BUD-1, #361):
@@ -2529,6 +2555,29 @@ mod thread_lines_tests {
             )]
         );
         assert!(!thread_lines(&warnings)[0].contains('\u{1b}'));
+    }
+}
+
+#[cfg(test)]
+mod budget_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_warning_is_named_with_its_reason_and_no_ending() {
+        let warnings = [Warning {
+            file: "usage-\u{1b}.jsonl".to_string(),
+            reason: "did not read\u{7}".to_string(),
+        }];
+        assert_eq!(
+            budget_lines(&warnings),
+            [format!(
+                "switchboard budget: {}: {}",
+                terminal_safe("usage-\u{1b}.jsonl"),
+                terminal_safe("did not read\u{7}")
+            )]
+        );
+        assert!(!budget_lines(&warnings)[0].contains(['\u{1b}', '\u{7}']));
+        assert!(budget_lines(&[]).is_empty());
     }
 }
 

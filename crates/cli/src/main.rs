@@ -71,13 +71,11 @@ impl Core {
 impl mcp::ReadCore for Core {
     fn call(&self, tool: &str, args: &serde_json::Value) -> Result<serde_json::Value, ErrorBody> {
         let answer = match tool {
-            "constellation" | "reports" | "sky" | "star" | "waiting" => {
+            "budget" | "constellation" | "reports" | "sky" | "star" | "waiting" => {
                 return self
                     .call_with_warnings(tool, args)
                     .map(|(answer, _)| answer)
             }
-            "budget" => cli::budget_rows()
-                .and_then(|rows| serde_json::to_value(rows).map_err(cli::Fail::from)),
             // #375: the satellite's read tool (`mcp::role_read_tools`).
             "errors" => cli::errors_answer(self.data()?).map(|answer| answer.to_json()),
             other => {
@@ -100,43 +98,46 @@ impl mcp::ReadCore for Core {
             .get("limit")
             .and_then(|v| v.as_u64())
             .map_or(usize::MAX, |n| n as usize);
-        let answer =
-            match tool {
-                "constellation" => {
-                    let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
-                        ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
-                    })?;
-                    cli::constellation_read(self.data()?, repo)
-                }
-                // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
-                "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
-                    project: text("project"),
-                    outcome: text("outcome"),
-                    pool: text("pool"),
-                })
-                .and_then(|mut read| {
-                    read.reports.truncate(limit);
-                    let warnings = read.warnings();
-                    Ok((serde_json::to_value(read.reports)?, warnings))
-                }),
-                "sky" => cli::sky_read(self.data()?)
-                    .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
-                "star" => {
-                    let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
-                        ErrorBody::new(ErrorCode::Usage, "star: repo is required")
-                    })?;
-                    let issue = args.get("issue").and_then(|v| v.as_u64()).ok_or_else(|| {
-                        ErrorBody::new(ErrorCode::Usage, "star: issue is required")
-                    })?;
-                    cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
-                }
-                "waiting" => cli::waiting_items(self.data()?).and_then(|mut answer| {
-                    answer.items.truncate(limit);
-                    let items = serde_json::to_value(answer.items)?;
-                    Ok((items, answer.warnings))
-                }),
-                other => return self.call(other, args).map(|answer| (answer, Vec::new())),
-            };
+        let answer = match tool {
+            "budget" => cli::budget_rows()
+                .and_then(|answer| Ok((serde_json::to_value(answer.snapshot)?, answer.warnings))),
+            "constellation" => {
+                let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
+                    ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
+                })?;
+                cli::constellation_read(self.data()?, repo)
+            }
+            // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
+            "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
+                project: text("project"),
+                outcome: text("outcome"),
+                pool: text("pool"),
+            })
+            .and_then(|mut read| {
+                read.reports.truncate(limit);
+                let warnings = read.warnings();
+                Ok((serde_json::to_value(read.reports)?, warnings))
+            }),
+            "sky" => cli::sky_read(self.data()?)
+                .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
+            "star" => {
+                let repo = args
+                    .get("repo")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: repo is required"))?;
+                let issue = args
+                    .get("issue")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: issue is required"))?;
+                cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
+            }
+            "waiting" => cli::waiting_items(self.data()?).and_then(|mut answer| {
+                answer.items.truncate(limit);
+                let items = serde_json::to_value(answer.items)?;
+                Ok((items, answer.warnings))
+            }),
+            other => return self.call(other, args).map(|answer| (answer, Vec::new())),
+        };
         answer.map_err(|fail: cli::Fail| fail.body)
     }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { call, type CoreError } from "../core";
 import { Empty } from "./Empty";
+import { WarningLine, type Warning } from "../WarningLine";
 
 // BUD-1 (#24): the Budget panel. One row per pool, the JSON of core's PoolRow (#23).
 export type PoolRow = {
@@ -17,12 +18,12 @@ export type ClaudePool = {
   estimate_messages: number;
 };
 
-export type BudgetData = PoolRow[] | { rows: PoolRow[]; claude?: ClaudePool | null };
+export type BudgetData = PoolRow[] | { rows: PoolRow[]; claude?: ClaudePool | null; warnings?: Warning[] };
 
-function unwrapBudget(data: BudgetData): { rows: PoolRow[]; claude: ClaudePool | null } {
+function unwrapBudget(data: BudgetData): { rows: PoolRow[]; claude: ClaudePool | null; warnings: Warning[] } {
   return Array.isArray(data)
-    ? { rows: data, claude: null }
-    : { rows: data.rows, claude: data.claude ?? null };
+    ? { rows: data, claude: null, warnings: [] }
+    : { rows: data.rows, claude: data.claude ?? null, warnings: data.warnings ?? [] };
 }
 
 // BUD-2 (#26): the JSON of core's PoolEdit (#25). A key left out is None there.
@@ -137,11 +138,13 @@ export function BudgetPanel({ rows, claude, onSave }: {
 }
 
 // The Budget view: loads `budget_rows`, takes pushed `budget-rows` events, saves edits through
-// `budget_save_edit`. A core error is shown in place; with rows on the screen they stay.
+// `budget_save_edit`. A core error is shown in place; with rows on the screen they stay. What
+// `budget_rows` left out is named at the top.
 export function Budget() {
   const [rows, setRows] = useState<PoolRow[]>([]);
   const [claude, setClaude] = useState<ClaudePool | null>(null);
   const [error, setError] = useState<CoreError | null>(null);
+  const [warnings, setWarnings] = useState<Warning[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -160,6 +163,7 @@ export function Budget() {
         const next = unwrapBudget(r.ok);
         setRows(next.rows);
         setClaude(next.claude);
+        setWarnings(next.warnings);
         setError(null);
       }
     });
@@ -183,6 +187,7 @@ export function Budget() {
 
   return (
     <>
+      <WarningLine warnings={warnings} />
       {error && (
         <div role="alert">
           <p>{`${error.command} failed`}</p>

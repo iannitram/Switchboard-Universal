@@ -5,13 +5,13 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use switchboard_core::budget::{self, BudgetSnapshot, PoolEdit, PoolRow};
+use switchboard_core::budget::{self, PoolEdit, PoolRow};
 use switchboard_core::clock::{Clock, SystemClock, UnixSeconds};
 use switchboard_core::fleet::{FleetBridge, FleetError, FleetErrorLog};
 use switchboard_core::frontdoor::implicit_log::log_implicit;
 use switchboard_core::it::{self, Loadout, ProbeRunner};
 use switchboard_core::platform::{current_os, loadout_probes, Probe};
-use switchboard_core::read::{sky::SkyAnswer, Warning};
+use switchboard_core::read::{self, budget::BudgetAnswer, sky::SkyAnswer, Warning};
 use switchboard_core::reports::{self, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV};
 use switchboard_core::settings::{self, Settings};
 use switchboard_core::sky::model::SkyModel;
@@ -402,11 +402,11 @@ pub fn chat_rate(
 }
 
 /// BUD-1 + BUD-4: the budget rows as fleet last recorded them (no refresh) plus Claude's
-/// labelled local estimate.
+/// labelled local estimate (`read::budget::load`).
 #[tauri::command]
-pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, FaceError> {
+pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetAnswer, FaceError> {
     bridge(&state.settings_path)
-        .and_then(|fleet| budget::read_with_claude(&fleet, &SystemClock))
+        .and_then(|fleet| read::budget::load(&fleet, &SystemClock))
         .map_err(|e| {
             record_fleet_error(&state, &e);
             FaceError::new("budget_rows", &e)
@@ -415,9 +415,9 @@ pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, 
 
 /// BUD-3 + BUD-4: refresh every pool with a reader, then return the rows and Claude's estimate.
 #[tauri::command]
-pub fn budget_refresh(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, FaceError> {
+pub fn budget_refresh(state: tauri::State<'_, AppState>) -> Result<BudgetAnswer, FaceError> {
     bridge(&state.settings_path)
-        .and_then(|fleet| budget::refresh_with_claude(&fleet, &SystemClock))
+        .and_then(|fleet| read::budget::refresh(&fleet, &SystemClock))
         .map_err(|e| {
             record_fleet_error(&state, &e);
             FaceError::new("budget_refresh", &e)

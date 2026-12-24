@@ -10,6 +10,7 @@ use crate::github::RepoSnapshot;
 use crate::joblog;
 use crate::CoreError;
 
+pub mod budget;
 pub mod constellation;
 pub mod reports;
 pub mod sky;
