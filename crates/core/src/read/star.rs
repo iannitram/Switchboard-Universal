@@ -89,7 +89,7 @@ pub fn load(
             )
         }
         Err(e) => {
-            warnings.push(ledger_warning(files, &e));
+            warnings.push(super::ledger_warning(files, &e));
             None
         }
     });
@@ -121,18 +121,4 @@ pub fn load(
         no_snapshot: false,
         warnings,
     })
-}
-
-/// The warning for `files` that `read_ledger` failed on with `error`, by the Sky read's rule: it
-/// names the first file that fails when read alone (the first listed, should none fail a second
-/// time).
-fn ledger_warning(files: &[PathBuf], error: &CoreError) -> Warning {
-    let bad = files
-        .iter()
-        .find(|file| joblog::read_ledger(std::slice::from_ref(*file)).is_err())
-        .or(files.first());
-    Warning {
-        file: bad.map_or_else(String::new, |file| file.display().to_string()),
-        reason: error.to_string(),
-    }
 }

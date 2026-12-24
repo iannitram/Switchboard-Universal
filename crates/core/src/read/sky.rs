@@ -43,7 +43,7 @@ pub fn load(
     let (snaps, mut warnings) = super::snapshots(data)?;
     let files = ledger.unwrap_or_default();
     let events = joblog::read_ledger(files).unwrap_or_else(|e| {
-        warnings.push(ledger_warning(files, &e));
+        warnings.push(super::ledger_warning(files, &e));
         Vec::new()
     });
     if snaps.is_empty() {
@@ -73,17 +73,4 @@ pub fn load(
         rows,
         warnings,
     })
-}
-
-/// The warning for `files` that `read_ledger` failed on with `error`: it names the first file
-/// that fails when read alone (the first listed, should none fail a second time).
-fn ledger_warning(files: &[PathBuf], error: &CoreError) -> Warning {
-    let bad = files
-        .iter()
-        .find(|file| joblog::read_ledger(std::slice::from_ref(*file)).is_err())
-        .or(files.first());
-    Warning {
-        file: bad.map_or_else(String::new, |file| file.display().to_string()),
-        reason: error.to_string(),
-    }
 }

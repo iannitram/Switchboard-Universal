@@ -1,7 +1,7 @@
-//! MCP `waiting`, `sky` and `constellation` with a snapshot file that does not read: the first
-//! content item stays what the tool answers without it (for a command, what it prints with
+//! MCP `waiting`, `sky`, `constellation` and `star` with a snapshot file that does not read: the
+//! first content item stays what the tool answers without it (for a command, what it prints with
 //! `--json`), the warnings come in a second one. And the CLI names that file before an error from
-//! a file read later. Run against the built binary.
+//! a file read later, or a refusal. Run against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -190,4 +190,55 @@ fn constellation_with_a_corrupt_snapshot_keeps_its_answer_and_names_the_file_sec
     assert_eq!(keys, vec!["warnings"]);
     assert_eq!(second["warnings"].as_array().unwrap().len(), 1);
     assert_eq!(second["warnings"][0]["file"], bad.display().to_string());
+}
+
+#[test]
+fn star_with_a_corrupt_snapshot_keeps_its_facts_and_names_the_file_second() {
+    let data = data_dir("star");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let content = mcp_content(&data, "star", json!({ "repo": "good", "issue": 2 }));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    let output = command(&data)
+        .args(["star", "good#2", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let star: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(star["repo"], "owner/good");
+    assert_eq!(json_of(&content[0]), star);
+    let second = json_of(&content[1]);
+    let keys: Vec<&String> = second.as_object().unwrap().keys().collect();
+    assert_eq!(keys, vec!["warnings"]);
+    assert_eq!(second["warnings"].as_array().unwrap().len(), 1);
+    assert_eq!(second["warnings"][0]["file"], bad.display().to_string());
+}
+
+#[test]
+fn star_names_the_snapshot_file_once_before_the_two_owners_refusal() {
+    let data = data_dir("starowners");
+    let other = RepoSnapshot {
+        repo: "zed/good".to_string(),
+        ..RepoSnapshot::default()
+    };
+    SnapshotStore::new(&data).save(&other).unwrap();
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let output = command(&data).args(["star", "good#2"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 2, "{stderr}");
+    assert!(lines[0].starts_with("switchboard star: "), "{stderr}");
+    assert!(lines[0].contains(&bad.display().to_string()), "{stderr}");
+    assert!(lines[0].ends_with("; skipped, run switchboard refresh"));
+    assert_eq!(
+        lines[1],
+        "switchboard: good matches owner/good and zed/good; name it as <owner>/good"
+    );
 }
