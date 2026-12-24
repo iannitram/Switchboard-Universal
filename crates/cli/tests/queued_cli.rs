@@ -133,3 +133,35 @@ fn queued_takes_no_other_words() {
     assert_eq!(out.status.code(), Some(2), "{:?}", out);
     assert!(stdout(&out).is_empty());
 }
+
+#[test]
+fn a_held_ask_cannot_forge_a_line_or_drive_the_terminal() {
+    let data = folder("escapes");
+    let text = "one\nt-fake | x | two\u{1b}[2J";
+    ThreadStore::new(&data)
+        .append("t-esc", &held("t-esc", Some("a\tb"), text))
+        .unwrap();
+    let out = run(&["queued"], &data);
+    assert_eq!(
+        stdout(&out),
+        "t-esc | a\\tb | one\\nt-fake | x | two\\u{1b}[2J\n"
+    );
+    let out = run(&["queued", "--json"], &data);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(value[0]["text"], text, "--json keeps the text as it is");
+}
+
+#[test]
+fn a_thread_that_does_not_read_is_a_failure_not_an_empty_list() {
+    let data = folder("damaged");
+    let store = ThreadStore::new(&data);
+    store
+        .append("t-bad", &held("t-bad", None, "hello"))
+        .unwrap();
+    let file = data.join("threads").join("t-bad.jsonl");
+    std::fs::write(&file, "not json\n").unwrap();
+    let out = run(&["queued", "--json"], &data);
+    assert_eq!(out.status.code(), Some(1), "{:?}", out);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert!(value["error"]["message"].is_string(), "{value}");
+}
