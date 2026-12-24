@@ -2128,33 +2128,44 @@ pub(crate) fn sky_json(rows: &[SkyRow]) -> Value {
     )
 }
 
-/// MCP-1: one repo's constellation from the sky model, as the window paints it. `<repo>` is
-/// `owner/name` or the bare name.
-pub(crate) fn constellation_answer(data: &Path, repo: &str) -> Result<Value, Fail> {
-    // As `sky` read it before `read::sky`: here a ledger that does not read is still the error.
-    snapshots("sky", data)?;
-    let events = match ledger_files() {
-        Some(files) => joblog::read_ledger(&files)
-            .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?,
-        None => Vec::new(),
-    };
-    let model = sky::model::load_with_ledger(data, &events, SystemClock.now())
-        .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
-    let full = guarded::resolve_repo(repo, model.constellations.iter().map(|c| c.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {}", error_text(&e))))?;
-    let found = full.and_then(|full| model.constellations.iter().find(|c| c.repo == full));
-    match found {
-        Some(c) => {
-            serde_json::to_value(c).map_err(|e| fail(1, format!("switchboard constellation: {e}")))
-        }
-        None => Err(Fail {
+/// MCP-1: one repo's constellation as the window paints it, with the warnings beside it
+/// (`read::constellation::load`, with the ledger files `ledger_files` finds). `repo` is
+/// `owner/name` or the bare name. Each warning is one stderr line; no snapshot, a repo that is
+/// not there and a bare name two owners share are refused.
+pub(crate) fn constellation_read(data: &Path, repo: &str) -> Result<(Value, Vec<Warning>), Fail> {
+    let files = ledger_files();
+    let answer = read::constellation::load(data, files.as_deref(), SystemClock.now(), repo)
+        .map_err(|e| {
+            // The error carries no warnings; the snapshot files that do not read are named first.
+            if let Ok((_, warnings)) = read::snapshots(data) {
+                warn_left_out("sky", &warnings);
+            }
+            match e {
+                CoreError::Refused(_) => fail(1, format!("switchboard: {}", error_text(&e))),
+                _ => fail_core(&e, format!("switchboard sky: {e}")),
+            }
+        })?;
+    warn_left_out_or_unread(
+        "sky",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "jobs in flight not shown",
+    );
+    if answer.no_snapshot {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    let Some(c) = answer.constellation else {
+        return Err(Fail {
             code: 1,
             body: ErrorBody::new(
                 ErrorCode::NotFound,
                 format!("switchboard: no such repo: {repo}"),
             ),
-        }),
-    }
+        });
+    };
+    let value =
+        serde_json::to_value(c).map_err(|e| fail(1, format!("switchboard constellation: {e}")))?;
+    Ok((value, answer.warnings))
 }
 
 /// One line per repo: `<repo>: brightness <b>, <n> open, <d> drifted`, then the priority

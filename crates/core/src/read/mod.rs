@@ -9,6 +9,7 @@ use crate::github::snapshot::{SnapshotStore, Unreadable};
 use crate::github::RepoSnapshot;
 use crate::CoreError;
 
+pub mod constellation;
 pub mod sky;
 pub mod waiting;
 

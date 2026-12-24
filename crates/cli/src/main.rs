@@ -76,12 +76,6 @@ impl mcp::ReadCore for Core {
             .and_then(|v| v.as_u64())
             .map_or(usize::MAX, |n| n as usize);
         let answer = match tool {
-            "constellation" => {
-                let repo = text("repo").ok_or_else(|| {
-                    ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
-                })?;
-                cli::constellation_answer(self.data()?, repo)
-            }
             "star" => {
                 let repo = text("repo")
                     .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: repo is required"))?;
@@ -91,7 +85,7 @@ impl mcp::ReadCore for Core {
                     .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: issue is required"))?;
                 cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
             }
-            "sky" | "waiting" => {
+            "constellation" | "sky" | "waiting" => {
                 return self
                     .call_with_warnings(tool, args)
                     .map(|(answer, _)| answer)
@@ -126,6 +120,12 @@ impl mcp::ReadCore for Core {
         args: &serde_json::Value,
     ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
         let answer = match tool {
+            "constellation" => {
+                let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
+                    ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
+                })?;
+                cli::constellation_read(self.data()?, repo)
+            }
             "sky" => cli::sky_read(self.data()?)
                 .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
             "waiting" => {
