@@ -199,6 +199,20 @@ fn a_merge_records_a_first_item_at_the_re_reads_time() {
 }
 
 #[test]
+fn a_record_that_fails_leaves_the_merge_done() {
+    let (root, _dir, clone) = setup("seen-unwritable");
+    let data = root.join("data");
+    store_at_t0(&data);
+    // `<data>/waiting` is a file, so the seen file cannot be made.
+    std::fs::write(data.join("waiting"), "not a folder").unwrap();
+
+    run(&root, &clone, &data, &passing_pr()).unwrap();
+
+    let stored = SnapshotStore::new(&data).load(REPO).unwrap().unwrap();
+    assert_eq!(stored.read_at, T1);
+}
+
+#[test]
 fn a_merge_that_does_not_happen_records_nothing() {
     let (root, dir, clone) = setup("seen-refused");
     let data = root.join("data");
