@@ -61,8 +61,21 @@ fn the_confirm_command_holds_the_github_lock_and_sends_the_event() {
     let from = source.find("pub fn confirm_guarded(").unwrap();
     let to = source.find("pub fn drop_guarded_at(").unwrap();
     let command = &source[from..to];
-    assert!(command.contains("state.github.lock()"));
-    assert!(command.contains("SNAPSHOT_EVENT"));
+    // The lock is taken before the confirm runs; the event goes out after it.
+    let lock = command.find("let _held = state.github.lock()").unwrap();
+    let confirm = command.find("confirm_guarded_into_at(").unwrap();
+    let event = command.find("SNAPSHOT_EVENT").unwrap();
+    assert!(lock < confirm && confirm < event, "{command}");
+}
+
+#[test]
+fn the_weekly_backup_lets_the_github_lock_go_before_it_starts() {
+    let source = include_str!("main.rs");
+    let from = source.find("backup: &|repos").unwrap();
+    let backup = &source[from..];
+    let release = backup.find("drop(held.take());").unwrap();
+    let start = backup.find("backup_all_recorded(").unwrap();
+    assert!(release < start);
 }
 
 #[test]

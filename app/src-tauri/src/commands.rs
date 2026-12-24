@@ -28,8 +28,8 @@ use tauri::{Emitter, Manager};
 pub struct AppState {
     pub settings_path: PathBuf,
     pub errors: Mutex<FleetErrorLog>,
-    /// GH-1: held while the poll thread or the Refresh button reads GitHub, so two never write
-    /// the snapshot store at once.
+    /// GH-1, GH-3: held while the poll thread or the Refresh button reads GitHub and while a
+    /// confirm writes and re-reads, so two never write the snapshot store at once.
     pub github: Mutex<()>,
     /// IT-1: the newest loadout read, for the panel and the router (FD-12); None before the first read.
     pub loadout: Mutex<Option<Loadout>>,
