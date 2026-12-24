@@ -8,15 +8,20 @@ use serde::Serialize;
 
 use super::Warning;
 use crate::clock::UnixSeconds;
-use crate::waiting::{carry_seen, from_snapshots, merge, priority_items, Item, LocalItems};
+use crate::waiting::{
+    carry_seen, from_snapshots, merge, oldest_age_minutes, priority_items, Item, LocalItems,
+};
 use crate::CoreError;
 
-/// Serializes as `{"items": [...], "warnings": [...]}`.
+/// Serializes as `{"items": [...], "warnings": [...], "ageMinutes": 12}`.
 #[derive(Debug, Serialize)]
 pub struct WaitingAnswer {
     /// Newest first.
     pub items: Vec<Item>,
     pub warnings: Vec<Warning>,
+    /// GH-1: the age in whole minutes of the oldest snapshot read, `null` with none.
+    #[serde(rename = "ageMinutes")]
+    pub age_minutes: Option<i64>,
     /// No snapshot was read and there are no local items. The priority copy's item does not
     /// count: it can be in `items` while this is true.
     #[serde(skip)]
@@ -37,6 +42,7 @@ pub fn load(data: &Path, now: UnixSeconds) -> Result<WaitingAnswer, CoreError> {
             priority_items(data, now),
         ]),
         warnings,
+        age_minutes: oldest_age_minutes(&snaps, now),
         nothing_read,
     })
 }

@@ -10,8 +10,8 @@ export type { WaitingItemData } from "../brocrew/WaitingItem";
 
 export const NOTHING_WAITING = "Nothing is waiting on you.";
 
-// The window's `waiting` answer (app/src-tauri commands.rs `WaitingView`): the read's items and
-// warnings, and the age in minutes of the oldest snapshot (GH-1), `null` with none.
+// core's `read::waiting::WaitingAnswer`; `ageMinutes` is the oldest snapshot's age (GH-1), `null`
+// with none.
 export type WaitingAnswer = { items: WaitingItemData[]; warnings: Warning[]; ageMinutes: number | null };
 
 /** The answer as the core sends it. A bare list has no warnings and no age. */

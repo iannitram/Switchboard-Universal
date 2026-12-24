@@ -106,3 +106,13 @@ test("a snapshot event makes the view call waiting again", async () => {
   await waitFor(() => expect(screen.getByText("snapshot 1 min old")).toBeTruthy());
   expect(waitingCalls()).toBe(2);
 });
+
+test("the view listens once and stops listening when it goes away", async () => {
+  answer([[ITEM]]);
+  const { unmount } = render(<Waiting />);
+  await screen.findByText("owner/repo#7: Needs me");
+  expect(listen).toHaveBeenCalledTimes(1);
+  expect(unlisten).not.toHaveBeenCalled();
+  unmount();
+  await waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+});

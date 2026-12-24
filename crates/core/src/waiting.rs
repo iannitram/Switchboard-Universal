@@ -496,10 +496,12 @@ pub fn assemble(snaps: &[RepoSnapshot], local: &[Item]) -> Vec<Item> {
 /// left out, as `SnapshotStore::load_each` leaves it out.
 pub fn snapshot_age_minutes(data_dir: &Path, now: UnixSeconds) -> Result<Option<i64>, CoreError> {
     let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
-    Ok(snaps
-        .iter()
-        .min_by_key(|snap| snap.read_at)
-        .map(|snap| age_minutes(snap, now)))
+    Ok(oldest_age_minutes(&snaps, now))
+}
+
+/// GH-1: `snapshot_age_minutes` over snapshots already read.
+pub fn oldest_age_minutes(snaps: &[RepoSnapshot], now: UnixSeconds) -> Option<i64> {
+    snaps.iter().map(|snap| age_minutes(snap, now)).max()
 }
 
 /// WAIT-W: `load_at` now.
