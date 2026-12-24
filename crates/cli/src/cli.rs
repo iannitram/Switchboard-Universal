@@ -1585,7 +1585,7 @@ fn data_or_fail() -> Result<PathBuf, Fail> {
 
 /// `switchboard budget`: one line per pool (text, with Claude's labelled estimate) or the
 /// `BudgetSnapshot` JSON (`--json`). `--refresh` (BUD-3, #374) re-reads every pool that has a
-/// reader first, as the app's timer does (`budget::refresh_with_claude`).
+/// reader first (`read::budget::refresh`), as the app's timer does.
 fn budget(json: bool, refresh: bool) -> ExitCode {
     let answer = if refresh {
         budget_refreshed_rows()
