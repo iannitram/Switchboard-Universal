@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::clock::{Clock, SystemClock, UnixSeconds};
-use crate::github::snapshot::SnapshotStore;
+use crate::github::snapshot::{age_minutes, SnapshotStore};
 use crate::github::RepoSnapshot;
 use crate::lock::FileLock;
 use crate::rules::GuardedAction;
@@ -484,6 +484,17 @@ pub trait CalDav: Send + Sync {
 /// merged newest first.
 pub fn assemble(snaps: &[RepoSnapshot], local: &[Item]) -> Vec<Item> {
     merge(vec![from_snapshots(snaps), local.to_vec()])
+}
+
+/// GH-1: the age in whole minutes at `now` of the oldest stored snapshot that reads, `None` with
+/// no snapshot. Each view shows it beside its Refresh button. A snapshot that does not read is
+/// left out, as `SnapshotStore::load_each` leaves it out.
+pub fn snapshot_age_minutes(data_dir: &Path, now: UnixSeconds) -> Result<Option<i64>, CoreError> {
+    let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
+    Ok(snaps
+        .iter()
+        .min_by_key(|snap| snap.read_at)
+        .map(|snap| age_minutes(snap, now)))
 }
 
 /// WAIT-W: `load_at` now.

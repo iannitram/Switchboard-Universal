@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../core";
 import type { CoreError } from "../core";
+import { listen } from "@tauri-apps/api/event";
 import { WaitingItem, type WaitingItemData } from "../brocrew/WaitingItem";
 import { WarningLine, type Warning } from "../WarningLine";
 
@@ -8,13 +9,14 @@ export type { WaitingItemData } from "../brocrew/WaitingItem";
 
 export const NOTHING_WAITING = "Nothing is waiting on you.";
 
-// core's `read::waiting::WaitingAnswer`.
-export type WaitingAnswer = { items: WaitingItemData[]; warnings: Warning[] };
+// The window's `waiting` answer (app/src-tauri commands.rs `WaitingView`): the read's items and
+// warnings, and the age in minutes of the oldest snapshot (GH-1), `null` with none.
+export type WaitingAnswer = { items: WaitingItemData[]; warnings: Warning[]; ageMinutes: number | null };
 
-/** The answer as the core sends it. A bare list has no warnings. */
+/** The answer as the core sends it. A bare list has no warnings and no age. */
 function answerOf(raw: WaitingItemData[] | Partial<WaitingAnswer>): WaitingAnswer {
-  if (Array.isArray(raw)) return { items: raw, warnings: [] };
-  return { items: raw.items ?? [], warnings: raw.warnings ?? [] };
+  if (Array.isArray(raw)) return { items: raw, warnings: [], ageMinutes: null };
+  return { items: raw.items ?? [], warnings: raw.warnings ?? [], ageMinutes: raw.ageMinutes ?? null };
 }
 
 // WAIT-1 (#60): the core's merged items in the order given (the core sorts, newest first), each a
@@ -118,6 +120,9 @@ export function Waiting() {
   const [refused, setRefused] = useState<CoreError | null>(null);
   const [dropped, setDropped] = useState<DropDone | null>(null);
   const [warnings, setWarnings] = useState<Warning[]>([]);
+  const [ageMinutes, setAgeMinutes] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const live = useRef(true);
 
   const read = useCallback(
@@ -130,17 +135,32 @@ export function Waiting() {
           const answer = answerOf(res.ok);
           setItems(answer.items);
           setWarnings(answer.warnings);
+          setAgeMinutes(answer.ageMinutes);
           setError(null);
         }
       }),
     [],
   );
 
+  // GH-1: the Refresh button reads every repo now (`refresh_all`), then asks for the view again;
+  // a refresh that fails shows its error and the items stay.
+  const refresh = async () => {
+    setRefreshing(true);
+    const r = await call<string[]>("refresh_all");
+    if (!live.current) return;
+    setRefreshing(false);
+    setRefreshError("error" in r ? `${r.error.command} failed: ${r.error.lines.join(" / ")}` : null);
+    await read();
+  };
+
   useEffect(() => {
     live.current = true;
     void read();
+    // Without the Tauri runtime listen rejects; the view keeps its list.
+    const stop = listen<string[]>("snapshot", () => void read()).catch(() => () => {});
     return () => {
       live.current = false;
+      stop.then((f) => f());
     };
   }, [read]);
 
@@ -206,6 +226,14 @@ export function Waiting() {
   return (
     <>
       <WarningLine warnings={warnings} />
+      <div data-testid="refresh-line">
+        {ageMinutes !== null && <span>{`snapshot ${ageMinutes} min old`}</span>}
+        <button type="button" disabled={refreshing} onClick={() => void refresh()}>
+          Refresh
+        </button>
+        {refreshing && <p role="status">Refreshing…</p>}
+        {refreshError && <p role="alert">{refreshError}</p>}
+      </div>
       {asking && request && (
         <section role="group" aria-label="Confirm">
           <p data-part="request">{shownItem(asking).what}</p>

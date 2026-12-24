@@ -469,15 +469,33 @@ pub fn loadout(state: tauri::State<'_, AppState>) -> Result<Loadout, FaceError> 
     ))
 }
 
-/// WAIT-W: the Waiting on you items, newest first, and the snapshot files left out.
+/// What the window's `waiting` command answers: the Waiting on you items, newest first, the
+/// snapshot files left out, and the age in minutes of the oldest snapshot (`null` with none).
+#[derive(Serialize)]
+pub struct WaitingView {
+    items: Vec<switchboard_core::waiting::Item>,
+    warnings: Vec<Warning>,
+    #[serde(rename = "ageMinutes")]
+    age_minutes: Option<i64>,
+}
+
+/// WAIT-W, GH-1: the Waiting on you items, newest first, the snapshot files left out, and the
+/// snapshot's age for the view's Refresh line.
 #[tauri::command]
-pub fn waiting(
-    app: tauri::AppHandle,
-) -> Result<switchboard_core::read::waiting::WaitingAnswer, FaceError> {
+pub fn waiting(app: tauri::AppHandle) -> Result<WaitingView, FaceError> {
     app.path()
         .app_data_dir()
         .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
-        .and_then(|data| switchboard_core::read::waiting::load(&data, SystemClock.now()))
+        .and_then(|data| {
+            let now = SystemClock.now();
+            let answer = switchboard_core::read::waiting::load(&data, now)?;
+            let age_minutes = switchboard_core::waiting::snapshot_age_minutes(&data, now)?;
+            Ok(WaitingView {
+                items: answer.items,
+                warnings: answer.warnings,
+                age_minutes,
+            })
+        })
         .map_err(|e| FaceError::new("waiting", &e))
 }
 
