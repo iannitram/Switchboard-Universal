@@ -99,9 +99,11 @@ fn backups_folder(settings: &Settings) -> Result<&Path, CoreError> {
     }
 }
 
-/// BAK-2: records each repo that was backed up, or refused, and passes the list back. A repo
-/// that cannot be recorded gets that error in place of its outcome; an error is passed back as
-/// it came and touches no item. The other repos are still recorded.
+/// BAK-2, AUTO-5 (#585): records each repo that was backed up, or refused, and passes the list
+/// back. A repo whose outcome cannot be recorded gets `CoreError::Io` that says the backup was
+/// written, or refused and why, and that the record in Waiting on you failed with the record's
+/// error. An error that came in is passed back as it came and touches no item. The other repos
+/// are still recorded.
 pub fn record_outcomes(
     data_dir: &Path,
     backups: &Path,
@@ -112,8 +114,17 @@ pub fn record_outcomes(
         .into_iter()
         .map(|(repo, outcome)| {
             let outcome = outcome.and_then(|outcome| {
-                record(data_dir, backups, &repo, &outcome, now)?;
-                Ok(outcome)
+                match record(data_dir, backups, &repo, &outcome, now) {
+                    Ok(_) => Ok(outcome),
+                    Err(e) => Err(CoreError::Io(match &outcome {
+                        BackupOutcome::Written(_) => format!(
+                            "{repo}: the backup was written, but it could not be recorded in Waiting on you: {e}"
+                        ),
+                        BackupOutcome::Refused(why) => format!(
+                            "{repo}: the backup was refused ({why}), and that could not be recorded in Waiting on you: {e}"
+                        ),
+                    })),
+                }
             });
             (repo, outcome)
         })
