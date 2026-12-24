@@ -94,11 +94,14 @@ pub fn current_loadout(
     latest_loadout(state).unwrap_or_else(|| read_and_store(state, probes, runner, now))
 }
 
-/// A core error as the face reads it: the command's name and the first 5 lines of the message.
+/// A core error as the face reads it: the command's name and the first 5 lines of the message,
+/// with what the command's read left out when it has that to say (no `warnings` key when not).
 #[derive(Debug, Serialize)]
 pub struct FaceError {
     pub command: String,
     pub lines: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
 }
 
 impl FaceError {
@@ -111,6 +114,7 @@ impl FaceError {
                 .take(5)
                 .map(str::to_string)
                 .collect(),
+            warnings: Vec::new(),
         }
     }
 }
@@ -222,6 +226,21 @@ pub struct SkyReply {
     warnings: Vec<Warning>,
 }
 
+/// The answer as `sky` sends it: a model with the warnings, or with no model the error
+/// `no snapshot yet`, which keeps the warnings.
+pub fn sky_reply(answer: SkyAnswer) -> Result<SkyReply, FaceError> {
+    match answer.model {
+        Some(model) => Ok(SkyReply {
+            model,
+            warnings: answer.warnings,
+        }),
+        None => Err(FaceError {
+            warnings: answer.warnings,
+            ..FaceError::new("sky", &CoreError::GitHub("no snapshot yet".into()))
+        }),
+    }
+}
+
 /// SKY-W: the sky the Sky view paints (`sky_at` in the app data folder, now). No snapshot is
 /// the error `no snapshot yet`.
 #[tauri::command]
@@ -241,14 +260,8 @@ pub fn sky(
                 SystemClock.now(),
             )
         })
-        .and_then(|answer| match answer.model {
-            Some(model) => Ok(SkyReply {
-                model,
-                warnings: answer.warnings,
-            }),
-            None => Err(CoreError::GitHub("no snapshot yet".into())),
-        })
         .map_err(|e| FaceError::new("sky", &e))
+        .and_then(sky_reply)
 }
 
 /// SKY-W, SKY-4 (#343): the sky read model (`read::sky::load`) over `data`, with the fleet
@@ -962,3 +975,7 @@ pub fn chat_route(
 #[cfg(test)]
 #[path = "snapshot_event_tests.rs"]
 mod snapshot_event_tests;
+
+#[cfg(test)]
+#[path = "sky_refusal_tests.rs"]
+mod sky_refusal_tests;

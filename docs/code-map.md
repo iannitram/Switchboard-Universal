@@ -192,7 +192,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/read/constellation.rs` · present · MCP-1: the Constellation read model (`load`): one repo's constellation from the Sky model, its warnings, and no-snapshot; a bare name two owners share is refused.
 
 ### sky-face
-`app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback, with Refresh and backup buttons (`backupLine`).
+`app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback (or the refusal), what was left out above, with Refresh and backup buttons (`backupLine`).
 `app/src/sky/ConstellationView.tsx` · present · SKY-3, SKY-7: the SVG fallback's one constellation zoomed in (`ConstellationView`): milestone rings, feature clusters, stars, blocked-by lines and the lit chain.
 `app/src/sky/DriftList.tsx` · present · SKY-5: `DriftList`, the drift items the core sent, each linking to the issue or ROADMAP.md that fixes it.
 `app/src/sky/ReuseLines.tsx` · present · SKY-6: the SVG map's dashed line from a project to each one it reuses, amber on a warning (`reuseLines`, `ReuseLines`).
@@ -341,10 +341,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads; a merge by the passes sends `snapshot`.
-`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face; `confirm_guarded` holds the GitHub lock and sends `snapshot`.
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`, `sky`'s refusal with `warnings` (`handoff_opened` takes an opened Claude handoff out of Waiting on you); `views` and `budget_refresh` have no caller in the face; `confirm_guarded` holds the GitHub lock and sends `snapshot`.
 `app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
 `app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
-`app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
+`app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error (with its `warnings`) into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
 `app/src/ErrorBanner.tsx` · present · SHELL-3: `ErrorBanner`, the newest core or fleet error shown in place with the rest behind a button, and `fromFleetError`.
 `app/src/main.tsx` · present · SHELL-1: the face's entry: loads `theme.css` and renders `App`.
 `app/src/views/index.ts` · present · SHELL-1: `VIEWS`, the views by tab name in tab order, and the `ViewName` type.
