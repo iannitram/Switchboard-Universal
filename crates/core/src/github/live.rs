@@ -9,6 +9,7 @@ use super::transport::GitHubTransport;
 use crate::clock::Clock;
 use crate::sky::model::PRIORITY_FILE;
 use crate::sky::priority;
+use crate::waiting;
 use crate::CoreError;
 use std::path::Path;
 
@@ -57,13 +58,23 @@ pub fn tick(
     clock: &dyn Clock,
 ) -> Result<Vec<String>, CoreError> {
     let store = SnapshotStore::new(data_dir);
-    Poller {
-        transport,
-        store: &store,
-        clock,
-        repos: repos(data_dir)?,
-    }
-    .tick()
+    let read = repos(data_dir).and_then(|repos| {
+        Poller {
+            transport,
+            store: &store,
+            clock,
+            repos,
+        }
+        .tick()
+    });
+    record_seen_after_read(data_dir);
+    read
+}
+
+/// WAIT-3: the times items first showed, recorded after each read. A failure here is ignored:
+/// the read it follows still succeeds, and the next read records again.
+fn record_seen_after_read(data_dir: &Path) {
+    let _ = waiting::record_seen(data_dir);
 }
 
 /// GH-1: the Refresh button: read every repo now, whatever its age. Answers the repos read.
@@ -73,13 +84,17 @@ pub fn refresh_all(
     clock: &dyn Clock,
 ) -> Result<Vec<String>, CoreError> {
     let store = SnapshotStore::new(data_dir);
-    Poller {
-        transport,
-        store: &store,
-        clock,
-        repos: repos(data_dir)?,
-    }
-    .refresh_all()
+    let read = repos(data_dir).and_then(|repos| {
+        Poller {
+            transport,
+            store: &store,
+            clock,
+            repos,
+        }
+        .refresh_all()
+    });
+    record_seen_after_read(data_dir);
+    read
 }
 
 /// GH-3: refresh-on-action: a write to `repo` reads that repo once, listed or not.
@@ -90,11 +105,13 @@ pub fn after_write(
     repo: &str,
 ) -> Result<(), CoreError> {
     let store = SnapshotStore::new(data_dir);
-    Poller {
+    let read = Poller {
         transport,
         store: &store,
         clock,
         repos: vec![repo.to_string()],
     }
-    .after_write(repo)
+    .after_write(repo);
+    record_seen_after_read(data_dir);
+    read
 }

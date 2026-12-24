@@ -7,13 +7,17 @@
 //! (U5). `load` merges, newest first, the snapshot's items, the local ones and the priority
 //! copy's. Items no snapshot holds are kept in `<data>/waiting/local.json` (`LocalItems`), and
 //! every change to it is one read, change and write under the file's lock. No face builds CalDAV,
-//! handoff or IT ticket items yet, and only tests call `carry`, `tick_caldav` and `from_caldav`.
+//! handoff or IT ticket items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
+//! `since` is the read that first showed it: `record_seen` keeps those times in
+//! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::clock::{Clock, SystemClock, UnixSeconds};
 use crate::github::snapshot::SnapshotStore;
 use crate::github::RepoSnapshot;
+use crate::lock::FileLock;
 use crate::rules::GuardedAction;
 use crate::sky::model::PRIORITY_FILE;
 use crate::sky::priority::{self, PriorityCopy, STALE_DAYS};
@@ -430,6 +434,46 @@ pub fn tick_caldav(caldav: &dyn CalDav, item: &Item) -> Result<Source, CoreError
     }
 }
 
+/// WAIT-3: the file of the times items first showed at, `<data>/waiting/seen.json`.
+fn seen_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("waiting").join("seen.json")
+}
+
+/// How long a record of the seen times waits for another's lock: as `LOCAL_LOCK_WAIT`.
+pub const SEEN_LOCK_WAIT: Duration = Duration::from_secs(10);
+
+/// What the lock on `seen.json` says holds it.
+const SEEN_HOLDER: &str = "a record of when items were first seen";
+
+/// WAIT-3: record the items the stored snapshots give now, keeping the `since` each already has
+/// in `seen.json` (`carry`); an item no snapshot gives any more is dropped from the file. Under
+/// the file's lock: read the snapshots, carry, write when it changed. A snapshot that does not
+/// read gives no items. A file that does not parse is the error, and is left as it is.
+pub fn record_seen(data_dir: &Path) -> Result<(), CoreError> {
+    let path = seen_file(data_dir);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| CoreError::Io(format!("{}: {e}", dir.display())))?;
+    }
+    let _held = FileLock::take_for(&path, SEEN_LOCK_WAIT, SEEN_HOLDER)?;
+    let (snaps, _unreadable) = SnapshotStore::new(data_dir).load_each()?;
+    let previous: Vec<Item> = crate::state_file::load(&path)?;
+    let next = carry(&previous, from_snapshots(&snaps));
+    if next != previous {
+        crate::state_file::save(&path, &next)?;
+    }
+    Ok(())
+}
+
+/// WAIT-3: `items` with the `since` each has in `seen.json` (`record_seen`). Read only: a missing
+/// or unreadable file changes nothing.
+pub fn carry_seen(data_dir: &Path, items: Vec<Item>) -> Vec<Item> {
+    match crate::state_file::load::<Vec<Item>>(&seen_file(data_dir)) {
+        Ok(seen) => carry(&seen, items),
+        Err(_) => items,
+    }
+}
+
 /// WAIT-1, WAIT-2: my CalDAV tasks (U7: waits for the address and my yes for a credential).
 pub trait CalDav: Send + Sync {
     fn open_tasks(&self) -> Result<Vec<(String, String)>, CoreError>;
@@ -448,12 +492,14 @@ pub fn load(data_dir: &Path) -> Result<Vec<Item>, CoreError> {
 }
 
 /// WAIT-W: `assemble` over the snapshot store and the local items in the app data folder, with
-/// the priority copy's item at `now` (`priority_items`, #344).
+/// the priority copy's item at `now` (`priority_items`, #344). The snapshot's items keep the
+/// `since` `seen.json` gives them (`carry_seen`).
 pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
     let local = LocalItems::new(data_dir).load()?;
     Ok(merge(vec![
-        assemble(&snaps, &local),
+        carry_seen(data_dir, from_snapshots(&snaps)),
+        local,
         priority_items(data_dir, now),
     ]))
 }

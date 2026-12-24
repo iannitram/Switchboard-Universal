@@ -147,7 +147,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### github-poll
 `crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, and each PR comment's review verdict with its sha (`verdict_in`).
-`crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`.
+`crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`, each followed by `waiting::record_seen` (WAIT-3).
 
 ### github-queue
 `crates/core/src/github/queue.rs` · present · GH-4: every create goes through `fleet ghq`: `send`, `send_keyed` (each create's queue key) and `records` (the queue's own record of those items).
@@ -236,9 +236,9 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); `tick_caldav`, `handoff_item` and `carry` have no caller yet, and only tests call `load` and `load_at`.
+`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); the times items first showed (`record_seen`, `carry_seen`); `tick_caldav` and `handoff_item` have no caller yet, and only tests call `load` and `load_at`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
-`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP.
+`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`).
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
