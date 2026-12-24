@@ -109,6 +109,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### core-rules
 `crates/core/src/rules.rs` · present · CORE-3, CLI-3, MCP-3: the one write guard, same verdict from every face: `guard` (merge, archive, restore over live), `guard_restore_new`, `guard_pool_edit`, `guard_autopilot`, `guard_front_door`; refuses in a job worktree.
 
+`crates/core/src/guarded.rs` · present · CORE-3: the guarded-write sequence for the CLI and MCP (resolve the repo, ask the guard, merge or file in Waiting on you), behind the `GuardedWrites` trait.
+
 `crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; `guarded_request`, `confirm`, `confirm_into`, `drop_request`, `drop_requests_for`, `HeldRecords`.
 
 ### core-platform

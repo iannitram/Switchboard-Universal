@@ -22,6 +22,7 @@ pub mod fleet;
 pub mod fleet_errors;
 pub mod frontdoor;
 pub mod github;
+pub mod guarded;
 pub mod it;
 pub mod joblog;
 pub mod lock;
