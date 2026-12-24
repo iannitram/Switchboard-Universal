@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../core";
 import type { CoreError } from "../core";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { WaitingItem, type WaitingItemData } from "../brocrew/WaitingItem";
 import { WarningLine, type Warning } from "../WarningLine";
 
@@ -61,6 +62,15 @@ export function guardedText(item: WaitingItemData): string | null {
 
 // The action the core gives a restore request whose first confirm held something back
 // (confirm.rs `HELD_ACTION`): its confirm only does what was held back.
+/** A web link opens in the system browser; outside Tauri it is a new tab (report-bug.ts). */
+function openLink(url: string): void {
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    void openUrl(url).catch(() => undefined);
+  } else {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
 export const HELD_ACTION = "Queue what the restore held back";
 
 export type GuardedRequest = { kind: "archive" | "restore" | "held"; repo: string };
@@ -123,6 +133,7 @@ export function Waiting() {
   const [ageMinutes, setAgeMinutes] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const live = useRef(true);
 
   const read = useCallback(
@@ -173,6 +184,32 @@ export function Waiting() {
     setToNew(true);
     setNewName(`${guardedRequest(item)?.repo}-restored`);
     setAsking(item);
+  };
+
+  // WAIT-1 (#568): the one action of an item. A guarded request opens its confirm step (`ask`). A
+  // web link opens once in the system browser, as report-bug.ts does. Any other link (a backup
+  // folder, the priority file, `handoff:`) is copied, and a status line says what was copied.
+  const act = (item: WaitingItemData) => {
+    if (guardedText(item) !== null) {
+      ask(item);
+      return;
+    }
+    setCopied(null);
+    if (/^https?:\/\//.test(item.link)) {
+      openLink(item.link);
+    } else {
+      void copyLink(item.link);
+    }
+  };
+
+  const copyLink = async (link: string) => {
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(link);
+      if (live.current) setCopied(`Copied: ${link}`);
+    } catch {
+      if (live.current) setCopied(link);
+    }
   };
 
   const request = asking && guardedRequest(asking);
@@ -226,6 +263,7 @@ export function Waiting() {
   return (
     <>
       <WarningLine warnings={warnings} />
+      {copied && <p role="status">{copied}</p>}
       <div data-testid="refresh-line">
         {ageMinutes !== null && <span>{`snapshot ${ageMinutes} min old`}</span>}
         <button type="button" disabled={refreshing} onClick={() => void refresh()}>
@@ -305,7 +343,7 @@ export function Waiting() {
           ))}
         </div>
       )}
-      <WaitingList items={items} onAction={ask} />
+      <WaitingList items={items} onAction={act} />
     </>
   );
 }
