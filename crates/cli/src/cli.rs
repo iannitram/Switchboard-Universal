@@ -96,7 +96,7 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      <sky | waiting | reports | errors | budget [--refresh] | loadout | settings | \
                      ask \"<text>\" [--dry-run] [--thread <id>] | \
                      ask_as_job <kind> \"<text>\" [--unmet <need>[,<need>]] [--thread <id>] | \
-                     rate <thread> <turn> <up|down> | \
+                     rate <thread> <turn> <up|down> | queued | \
                      star <repo>#<n> | refresh | backup <repo> | backup --all | archive <repo> | \
                      restore <repo> | confirm restore <owner/name> --into <owner/new-name> | \
                      drop <archive | restore> <repo> | merge <repo>#<pr> | set_pool_cap <pool> <cap> | \
@@ -509,7 +509,9 @@ pub fn run_with(
     }
     if matches!(
         command,
-        Some("sky" | "waiting" | "reports" | "errors" | "budget" | "loadout" | "settings")
+        Some(
+            "sky" | "waiting" | "reports" | "errors" | "budget" | "loadout" | "settings" | "queued"
+        )
     ) {
         if let Some(code) = no_more_words(&args) {
             return code;
@@ -560,6 +562,7 @@ pub fn run_with(
             ),
         },
         Some("waiting") => waiting(args.json),
+        Some("queued") => queued_command(args.json),
         Some("reports") => reports(args.json, &filter),
         Some("errors") => errors_command(args.json),
         Some("spec") => spec_command(&args),
@@ -1730,6 +1733,41 @@ fn errors_command(json: bool) -> ExitCode {
         return print_json("errors", serde_json::to_string_pretty(&answer.to_json()));
     }
     emit(&errors_text(&answer))
+}
+
+/// FD-3 (#569): the asks held for the user to send, one line each (`<handoff id> | <kind, or -> |
+/// <text>`), or `--json` as a list. It only lists; nothing is sent.
+fn queued_command(json: bool) -> ExitCode {
+    let data = match data_or_fail() {
+        Ok(data) => data,
+        Err(fail) => return exit_with(fail, json),
+    };
+    let asks = match switchboard_core::frontdoor::answer::queued_asks(&data) {
+        Ok(asks) => asks,
+        Err(e) => {
+            return exit_with(fail_core(&e, format!("switchboard queued: {e}")), json);
+        }
+    };
+    if json {
+        let list: Vec<Value> = asks
+            .iter()
+            .map(|(id, row)| json!({"handoff_id": id, "kind": row.kind, "text": row.text}))
+            .collect();
+        return print_json("queued", serde_json::to_string_pretty(&list));
+    }
+    if asks.is_empty() {
+        return emit("No asks are held.\n");
+    }
+    let mut text = String::new();
+    for (id, row) in &asks {
+        text.push_str(&format!(
+            "{} | {} | {}\n",
+            terminal_safe(id),
+            terminal_safe(row.kind.as_deref().unwrap_or("-")),
+            terminal_safe(row.text.as_deref().unwrap_or("")),
+        ));
+    }
+    emit(&text)
 }
 
 /// Validate a workflow document through the core; JSON failures retain an errors array.

@@ -604,7 +604,7 @@ fn mark_rating(
 }
 
 /// FD-3 (#377): every queued ask still waiting: the threads whose last turn is a user turn
-/// marked `queued`, as (handoff id, the ask's row), threads in id order. Only tests call it.
+/// marked `queued`, as (handoff id, the ask's row), threads in id order. The CLI's `queued` command lists them.
 pub fn queued_asks(data_dir: &Path) -> Result<Vec<(String, JobRow)>, CoreError> {
     let store = ThreadStore::new(data_dir);
     let mut out = Vec::new();

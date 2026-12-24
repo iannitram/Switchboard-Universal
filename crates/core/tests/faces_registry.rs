@@ -117,7 +117,7 @@ fn the_parsers_read_the_real_lists() {
     assert_eq!(names.len(), 21, "generate_handler! names: {names:?}");
     assert!(names.contains(&"views".to_string()) && names.contains(&"drop_guarded".to_string()));
     let words = usage_words();
-    assert_eq!(words.len(), 24, "USAGE words: {words:?}");
+    assert_eq!(words.len(), 25, "USAGE words: {words:?}");
     for w in [
         "sky",
         "ask_as_job",
