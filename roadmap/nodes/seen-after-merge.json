@@ -1,0 +1,40 @@
+{
+  "id": "seen-after-merge",
+  "issue": 576,
+  "what": "WAIT-1, GH-3. `github::merge::merge` (crates/core/src/github/merge.rs) re-reads the repo after the push with `poller.after_write(job.repo)` and never calls `waiting::record_seen`, so after a merge from the CLI, MCP or the autopilot's merge pass that repo's items take the re-read's time until the window's next poll, and where the window never runs they keep moving. (1) crates/core/src/github/snapshot.rs: add to `SnapshotStore` `pub fn data_dir(&self) -> Option<&Path>`, the app data folder the store was made over (the parent of its `snapshot` folder). (2) merge.rs, in `merge`, right after `let _ = poller.after_write(job.repo);`: `if let Some(data) = poller.store.data_dir() { let _ = crate::waiting::record_seen(data); }`. The error is ignored: the merge has happened. Nothing is recorded when the merge is refused or `merge_pr.py` fails, since the function has returned by then. `live::after_write` already records and is not changed. Write the test first in the new file crates/core/tests/gh_merge_seen.rs: copy `STUB`, `setup`, `passing_pr` and the caller `pm` from crates/core/tests/gh_merge.rs (the stub `merge_pr.py` needs python3, as those tests do), and use a fake transport whose `graphql` answers one open issue labelled as needing me (the `answer` helper of crates/core/tests/waiting_since.rs has the shape). Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "`SnapshotStore::new(&data).data_dir()` is `Some` of `data`.",
+    "After a `merge` that pushed, with the clock at T1 and a `seen.json` that already holds the issue's item at T0, `seen.json` still holds it with `since` = T0 and `read::waiting::load` gives T0.",
+    "After a `merge` that pushed into a data folder with no `seen.json`, the file exists and holds the item with the re-read's time.",
+    "A refused merge (no PASS on the PR) and a push that fails leave `seen.json` as it was: absent stays absent.",
+    "`gh_merge.rs`, `gh_after_write.rs`, `auto_merge_pass.rs`, `gh_snapshot_store.rs` and `waiting_since.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/merge.rs",
+    "crates/core/src/github/snapshot.rs",
+    "crates/core/tests/gh_merge_seen.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/gh_merge_seen.rs",
+    "crates/core/tests/gh_merge.rs",
+    "crates/core/tests/auto_merge_pass.rs",
+    "crates/core/tests/waiting_since.rs"
+  ],
+  "verify": [
+    {
+      "name": "gh_merge_seen",
+      "cmd": "cargo test -p switchboard-core --test gh_merge_seen",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/merge.rs",
+    "crates/core/src/github/snapshot.rs"
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "stale-mentions",
+  "issue": 586,
+  "what": "Four places still make room for `app/src/dev-core.ts`, a file that is gone (the face has one core wrapper, `app/src/core.ts`), and one comment calls the core a skeleton. Change exactly these. (1) tools/arch_lint.py, `face_findings`: `if rel in {\"app/src/core.ts\", \"app/src/dev-core.ts\"} or re.search(` becomes `if rel == \"app/src/core.ts\" or re.search(`. (2) tools/test_arch_lint.py, `setUp`: delete the line that writes `app/src/dev-core.ts`. (3) crates/core/src/parity.rs, the doc comment of `face_bypasses`: `Only the core wrappers (core.ts, dev-core.ts) may do any of these.` becomes `Only the core wrapper (core.ts) may do any of these.` (4) crates/core/tests/face_parity.rs, `bypasses_in`: the filter `path != \"app/src/core.ts\" && path != \"app/src/dev-core.ts\"` becomes `path != \"app/src/core.ts\"`, and the comment above the function, `Only the core wrappers may.`, becomes `Only the core wrapper may.`; this is a locked test and nothing else in it changes. (5) crates/core/src/lib.rs: the comment `// Skeleton only: stubs take arguments they don't read yet. Remove once the last stub is filled.` becomes `// No stub is left. The allow stays for the functions that have no caller yet (ROADMAP.md, unspecified:); take it out when clippy passes without it.` and the `#![allow(unused_variables, dead_code)]` line under it stays. First add one test to tools/test_arch_lint.py: a file `app/src/dev-core.ts` that calls `fetch` is a finding like any other face file, and `app/src/core.ts` holding the same line is none (the model is `test_face_io_rule_fails_with_invoke_fix_then_passes`). `settings::temp_path` is its own node, `settings-temp-path`. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "`grep -rn 'dev-core' tools/arch_lint.py crates/core/src crates/core/tests` finds nothing; in tools/test_arch_lint.py only the new test names it.",
+    "The new test: `app/src/dev-core.ts` holding `const answer = await fetch('/data');` gives a finding from `arch_lint.face_findings`; `app/src/core.ts` holding the same line gives none.",
+    "`grep -c 'Skeleton only' crates/core/src/lib.rs` prints 0, and the `#![allow(unused_variables, dead_code)]` line is still there.",
+    "`python3 -I tools/arch_lint.py` passes on the repo; `tools/ci.sh lint` passes.",
+    "`cargo test -p switchboard-core --test face_parity` passes with only the filter and its comment changed."
+  ],
+  "files_allowed": [
+    "tools/arch_lint.py",
+    "tools/test_arch_lint.py",
+    "crates/core/src/parity.rs",
+    "crates/core/tests/face_parity.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "tools/test_arch_lint.py",
+    "crates/core/tests/face_parity.rs"
+  ],
+  "verify": [
+    {
+      "name": "no dev-core",
+      "cmd": "test \"$(grep -rn 'dev-core' tools/arch_lint.py crates/core/src crates/core/tests | wc -l)\" -eq 0",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/parity.rs",
+    "crates/core/src/lib.rs"
+  ]
+}

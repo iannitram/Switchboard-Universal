@@ -1,0 +1,44 @@
+{
+  "id": "view-list",
+  "issue": 588,
+  "what": "SHELL-1: the window has seven views: Sky, Waiting on you, Reports, Budget, Chat, Loadout and Settings (`VIEWS` in app/src/views/index.ts, the tab order). Three places still tell an older list. (1) app/src-tauri/src/commands.rs, `views()`: add `\"Loadout\"` between `\"Chat\"` and `\"Settings\"`, so it answers the seven in tab order. (2) app/src-tauri/src/commands_tests.rs is a locked test that pins that list; change only the test `views_end_with_settings`: its expected `vec!` gains `\"Loadout\"` between `\"Chat\"` and `\"Settings\"`. (3) app/src-tauri/src/main.rs, the file's first comment (it wraps over two lines): `draws the Sky, Waiting on you, Reports, Budget and Chat views` becomes `draws the Sky, Waiting on you, Reports, Budget, Chat, Loadout and Settings views`. (4) app/src/App.tsx, the comment above the window: `SHELL-1: one window with the Sky, Waiting on you, Reports, Budget and Chat views.` becomes `SHELL-1: one window with the Sky, Waiting on you, Reports, Budget, Chat, Loadout and Settings views.` The face does not call `views` (the code map says so), so nothing on screen changes. The command's name and its row in `crates/core/src/faces.rs` stay, and `crates/core/tests/faces_registry.rs` is not touched: it pins the commands' names, not what `views` answers. This node comes after `sky-lost-warnings` only because both change commands.rs. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "`views()` answers `[\"Sky\", \"Waiting on you\", \"Reports\", \"Budget\", \"Chat\", \"Loadout\", \"Settings\"]`, the keys of `VIEWS` in app/src/views/index.ts in their order.",
+    "`commands_tests.rs` differs from before by the one added string.",
+    "`grep -c 'Budget and Chat views' app/src-tauri/src/main.rs app/src/App.tsx` prints 0 for both files.",
+    "`tools/ci.sh app` and `tools/ci.sh face` pass; `faces_registry.rs` and `face_parity.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "app/src-tauri/src/commands.rs",
+    "app/src-tauri/src/commands_tests.rs",
+    "app/src-tauri/src/main.rs",
+    "app/src/App.tsx",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "app/src-tauri/src/commands_tests.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "seven views in the comments",
+      "cmd": "test \"$(cat app/src-tauri/src/main.rs app/src/App.tsx | grep -c 'Budget and Chat views')\" -eq 0",
+      "expect": "fail-before"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src-tauri/src/commands.rs",
+    "app/src-tauri/src/main.rs",
+    "app/src/App.tsx"
+  ]
+}
