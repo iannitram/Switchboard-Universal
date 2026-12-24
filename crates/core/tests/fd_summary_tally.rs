@@ -7,7 +7,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use switchboard_core::frontdoor::adapters::ChatTransport;
-use switchboard_core::frontdoor::answer::{answer_route, AnswerContext, ChatReply};
+use switchboard_core::frontdoor::answer::{
+    answer_route, send_thread_as_job, AnswerContext, ChatReply,
+};
 use switchboard_core::frontdoor::chat::{ChatPick, ChatRoute};
 use switchboard_core::frontdoor::thread::ThreadStore;
 use switchboard_core::joblog::JobRow;
@@ -87,6 +89,11 @@ impl Chat {
     }
 
     fn send(&self, route: ChatRoute, message: &str, id: Option<&str>) -> ChatReply {
+        self.with(|ctx| answer_route(route, message, id, ctx).unwrap())
+    }
+
+    /// Runs `with` over this chat's answer context.
+    fn with<T>(&self, with: impl FnOnce(&AnswerContext) -> T) -> T {
         let env = |name: &str| (name == "DEEPSEEK_API_KEY").then(|| "test-key".to_string());
         let (seen, replies) = (self.seen.clone(), self.replies.clone());
         let transport = move || -> Box<dyn ChatTransport> {
@@ -95,14 +102,13 @@ impl Chat {
                 replies: replies.clone(),
             })
         };
-        let ctx = AnswerContext {
+        with(&AnswerContext {
             data_dir: &self.data,
             qwen_base_url: Some("http://127.0.0.1:8080"),
             env: &env,
             transport: &transport,
             may_spend: &|_| self.may_spend,
-        };
-        answer_route(route, message, id, &ctx).unwrap()
+        })
     }
 }
 
@@ -277,4 +283,45 @@ fn the_threads_report_counts_the_summary_call() {
     assert_eq!(report.cost.tokens, Some(42));
     let usd = report.cost.usd.expect("a cost");
     assert!((usd - 2.0 * DEEPSEEK_CALL_USD).abs() < 1e-12, "{usd}");
+}
+
+/// A move that fails after its summary was written: the call is tallied and the summary kept, no
+/// move or turn is stored, and the next try reuses the summary without a second call.
+#[test]
+fn a_move_that_fails_keeps_the_summary_calls_tally() {
+    for as_job in [false, true] {
+        let data = data_dir(&format!("failed-{as_job}"));
+        let chat = Chat::new(&data);
+        opened_on(&chat, deepseek());
+        let before = ThreadStore::new(&data).read("t").unwrap();
+        let refused = Err(CoreError::Refused("unreachable".to_string()));
+        chat.replies(&["Monads.", DOWN]);
+        if as_job {
+            let sent = chat.with(|ctx| {
+                send_thread_as_job("t", "web-research", "find it", "why", ctx, &mut |_| {
+                    Err(CoreError::Refused("unreachable".to_string()))
+                })
+            });
+            assert_eq!(sent, refused.map(|()| Value::Null));
+        } else {
+            let sent = chat.with(|ctx| answer_route(qwen(), "go on", Some("t"), ctx));
+            assert_eq!(sent.map(|_| ()), refused);
+        }
+        let row = summary(&data);
+        assert_eq!(row.text.as_deref(), Some("Monads."));
+        assert_eq!(row.covers_turns, Some(2));
+        assert_eq!(tally(&row), (Some(10), Some(4), Some(14)));
+        costs(&row, 1.0);
+        let mut rest = ThreadStore::new(&data).read("t").unwrap();
+        rest.retain(|r| r.role.as_deref() != Some("summary"));
+        assert_eq!(rest, before, "no move and no turn is stored");
+
+        let calls = chat.seen.lock().unwrap().len();
+        chat.replies(&["Going on."]);
+        let reply = chat.send(qwen(), "go on", Some("t"));
+        assert_eq!(reply.moved_from.as_deref(), Some("deepseek deepseek-chat"));
+        assert_eq!(chat.seen.lock().unwrap().len(), calls + 1, "the answer");
+        assert_eq!(tally(&summary(&data)), tally(&row));
+        costs(&summary(&data), 1.0);
+    }
 }

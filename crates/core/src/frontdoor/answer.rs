@@ -297,6 +297,13 @@ impl Spent {
             cost_usd: sum(self.cost_usd, other.cost_usd, |a, b| a + b),
         }
     }
+
+    /// Whether there is anything to count: tokens a call reported, or a cost above nothing.
+    fn counts(self) -> bool {
+        self.tokens_in.is_some()
+            || self.tokens_out.is_some()
+            || self.cost_usd.is_some_and(|usd| usd > 0.0)
+    }
 }
 
 /// A chat move about to happen: the packet for the incoming model, and the rows to store once
@@ -312,6 +319,8 @@ struct Move {
     covers_hash: Option<String>,
     /// FD-11: what the thread's summary calls have spent so far, this move's included.
     spent: Spent,
+    /// Whether this move's own summary call spent something to count (`Spent::counts`).
+    called: bool,
 }
 
 /// #433: a stable content hash of `turns` (each one's role, text and outcome), so a cached
@@ -499,6 +508,7 @@ fn plan_move(
     };
     // The model was not asked or could not be reached, or nothing changed: the stored summary
     // is kept as it is.
+    let called = rewritten.as_ref().is_some_and(|(_, spent)| spent.counts());
     let (summary, covers, covers_hash, spent) = match rewritten {
         Some((summary, spent)) => (
             summary,
@@ -515,6 +525,7 @@ fn plan_move(
         covers,
         covers_hash,
         spent,
+        called,
     })
 }
 
@@ -609,19 +620,9 @@ fn rewrite_summary(
     Ok(summary)
 }
 
-/// Store a move: the rolling summary (replaced, never stacked), the move row, and on a thumbs
-/// down the rating's `moved` (FD-10). The move row is the move's line in the work tree (FD-5,
-/// REP-2): the packet as its text, where the chat went as its `lane` and `model` (`to`: the
-/// incoming service and model, `CLAUDE_LANE` with the Claude model when one was chosen, or
-/// `FLEET_JOB_LANE` and the kind),
-/// the model it left as `moved_from` and why as `moved_why`. The summary row also carries the
-/// running total of the summary calls' tokens and cost (FD-11).
-fn record_move(
-    store: &ThreadStore,
-    handoff_id: &str,
-    planned: &Move,
-    to: (&str, Option<&str>),
-) -> Result<(), CoreError> {
+/// Store the rolling summary (replaced, never stacked). The row also carries the running total
+/// of the summary calls' tokens and cost (FD-11).
+fn record_summary(store: &ThreadStore, handoff_id: &str, planned: &Move) -> Result<(), CoreError> {
     let summary = JobRow {
         id: Some(format!("{handoff_id}#summary")),
         role: Some(SUMMARY_ROLE.to_string()),
@@ -641,7 +642,36 @@ fn record_move(
         cost_usd: planned.spent.cost_usd,
         ..JobRow::default()
     };
-    store.upsert(handoff_id, &summary)?;
+    store.upsert(handoff_id, &summary)
+}
+
+/// FD-11: the move failed after its summary was written (the incoming model or the fleet said
+/// no). The call that wrote it was spent all the same, so the summary is stored with its tally
+/// and the next move reuses it (FD-6); no move is stored and the chat stays where it was. A call
+/// with nothing to count stores nothing. The move's own error is the one reported, so a failed
+/// write is one line on stderr.
+fn keep_spent(store: &ThreadStore, handoff_id: &str, planned: &Move) {
+    if !planned.called {
+        return;
+    }
+    if let Err(e) = record_summary(store, handoff_id, planned) {
+        eprintln!("switchboard: this chat's summary call is not tallied: {e}");
+    }
+}
+
+/// Store a move: the rolling summary (`record_summary`), the move row, and on a thumbs
+/// down the rating's `moved` (FD-10). The move row is the move's line in the work tree (FD-5,
+/// REP-2): the packet as its text, where the chat went as its `lane` and `model` (`to`: the
+/// incoming service and model, `CLAUDE_LANE` with the Claude model when one was chosen, or
+/// `FLEET_JOB_LANE` and the kind),
+/// the model it left as `moved_from` and why as `moved_why`.
+fn record_move(
+    store: &ThreadStore,
+    handoff_id: &str,
+    planned: &Move,
+    to: (&str, Option<&str>),
+) -> Result<(), CoreError> {
+    record_summary(store, handoff_id, planned)?;
     let moved = JobRow {
         id: Some(format!("{handoff_id}#move-{}", planned.from.turn)),
         role: Some(MOVE_ROLE.to_string()),
@@ -756,8 +786,8 @@ fn answer_row(answer: &Answer, kind: Option<&str>, handoff_id: &str) -> JobRow {
 /// FD-11: answer `message` for `route`. A service pick is sent through its adapter with the
 /// thread's earlier turns (`handoff_id`, or a new thread when None); then the user turn and the
 /// answer turn are stored. A missing key, a missing qwen URL or a failed call is the error, and
-/// nothing is stored. A wait (nothing in budget and no Qwen fallback, FD-3) queues the ask: the
-/// user turn is stored marked `queued` and the reply carries the thread and the reason (#377);
+/// neither turn is stored (a summary the outgoing model was paid for is: `keep_spent`). A wait
+/// (nothing in budget and no Qwen fallback, FD-3) queues the ask: the user turn is stored marked `queued` and the reply carries the thread and the reason (#377);
 /// a queued ask stays manual: nothing sends it later. A Claude handoff answers nothing: the
 /// reply is the route alone.
 ///
@@ -940,7 +970,12 @@ fn answer(
                 };
                 return hold(waited, why, message, handoff_id, ctx);
             }
-            None => return Err(e),
+            None => {
+                if let Some(planned) = &planned {
+                    keep_spent(&store, &id, planned);
+                }
+                return Err(e);
+            }
         },
     };
     let fallback = fallback.map(|(reason, _)| reason);
@@ -976,7 +1011,8 @@ fn answer(
 /// job's request is the packet (`packet::as_prompt`: the summary, the last 6 turns, the links)
 /// and then the ask, never the full transcript, and once the job is queued the summary and
 /// the move are stored (the move's line in the work tree: to `FLEET_JOB_LANE` and the kind,
-/// why `why`). A thread with no answer yet has nothing to carry: its request goes as it is.
+/// why `why`); a job that is not queued stores no move (`keep_spent`). A
+/// thread with no answer yet has nothing to carry: its request goes as it is.
 /// A thread that is not stored is refused before anything is sent.
 pub fn send_thread_as_job(
     handoff_id: &str,
@@ -995,7 +1031,7 @@ pub fn send_thread_as_job(
     };
     let planned = plan_move(&store, handoff_id, from, request, why.to_string(), ctx)?;
     let text = format!("{}\n\nAsk\n{request}", packet::as_prompt(&planned.packet));
-    let job = send(&text)?;
+    let job = send(&text).inspect_err(|_| keep_spent(&store, handoff_id, &planned))?;
     record_move(&store, handoff_id, &planned, (FLEET_JOB_LANE, Some(kind)))?;
     Ok(job)
 }
