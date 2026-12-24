@@ -630,39 +630,6 @@ pub fn route_in_thread(
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn estimate_complexity_table() {
-        let long = vec!["word"; 61].join(" ");
-        let exactly_sixty = vec!["word"; 60].join(" ");
-        let long_with_tools = format!("{long} then commit it");
-        let rows: Vec<(&str, Complexity)> = vec![
-            (
-                "refactor this module and run the tests",
-                Complexity::BigWithTools,
-            ),
-            ("Please DEBUG the parser.", Complexity::BigWithTools),
-            ("open a PR for this", Complexity::BigWithTools),
-            ("add tests for the router", Complexity::BigWithTools),
-            (long_with_tools.as_str(), Complexity::BigWithTools),
-            (long.as_str(), Complexity::BigNoTools),
-            ("Compare these two approaches", Complexity::BigNoTools),
-            ("explain in detail, how it works", Complexity::BigNoTools),
-            ("hi", Complexity::Small),
-            ("summarize this paragraph", Complexity::Small),
-            (exactly_sixty.as_str(), Complexity::Small),
-            ("our commitment to quality", Complexity::Small),
-            ("", Complexity::Small),
-        ];
-        for (message, want) in rows {
-            assert_eq!(estimate_complexity(message), want, "{message}");
-        }
-    }
-}
-
 /// FD-3 (#377): the local Qwen lane's answer to a wait.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fallback {
@@ -747,3 +714,36 @@ pub fn qwen_failed_line(waited: &str) -> String {
 
 /// The local lane's service name.
 const QWEN: &str = "qwen";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estimate_complexity_table() {
+        let long = vec!["word"; 61].join(" ");
+        let exactly_sixty = vec!["word"; 60].join(" ");
+        let long_with_tools = format!("{long} then commit it");
+        let rows: Vec<(&str, Complexity)> = vec![
+            (
+                "refactor this module and run the tests",
+                Complexity::BigWithTools,
+            ),
+            ("Please DEBUG the parser.", Complexity::BigWithTools),
+            ("open a PR for this", Complexity::BigWithTools),
+            ("add tests for the router", Complexity::BigWithTools),
+            (long_with_tools.as_str(), Complexity::BigWithTools),
+            (long.as_str(), Complexity::BigNoTools),
+            ("Compare these two approaches", Complexity::BigNoTools),
+            ("explain in detail, how it works", Complexity::BigNoTools),
+            ("hi", Complexity::Small),
+            ("summarize this paragraph", Complexity::Small),
+            (exactly_sixty.as_str(), Complexity::Small),
+            ("our commitment to quality", Complexity::Small),
+            ("", Complexity::Small),
+        ];
+        for (message, want) in rows {
+            assert_eq!(estimate_complexity(message), want, "{message}");
+        }
+    }
+}
