@@ -172,14 +172,21 @@ pub fn parse_repo(
 /// The R25 verdict in a PR comment body, the same rule as `merge_pr.py`: the last line that,
 /// without whitespace and the `*`, `_`, backtick markup and in any case, is exactly
 /// `VERDICT: PASS` or `VERDICT: FAIL`; `None` when there is none.
+/// A line may also end with one extra word after the verdict, the head sha the review was of
+/// (7 to 40 hexadecimal characters): that word is dropped before the rule is applied, so
+/// `VERDICT: PASS 0123abc` is a PASS. Any other extra word makes the line no verdict.
 pub fn verdict_in(body: &str) -> Option<&'static str> {
     let mut found = None;
     for line in body.lines() {
-        let cleaned: String = line
+        let marked: String = line
             .chars()
-            .filter(|c| !c.is_whitespace() && *c != '*' && *c != '_' && *c != '`')
-            .collect::<String>()
-            .to_uppercase();
+            .filter(|c| *c != '*' && *c != '_' && *c != '`')
+            .collect();
+        let mut words: Vec<&str> = marked.split_whitespace().collect();
+        if words.len() >= 2 && is_head_sha(words[words.len() - 1]) {
+            words.pop();
+        }
+        let cleaned: String = words.concat().to_uppercase();
         if let Some(v) = match cleaned.as_str() {
             "VERDICT:PASS" => Some("PASS"),
             "VERDICT:FAIL" => Some("FAIL"),
@@ -189,6 +196,11 @@ pub fn verdict_in(body: &str) -> Option<&'static str> {
         }
     }
     found
+}
+
+/// A word that is a head sha: 7 to 40 hexadecimal characters.
+fn is_head_sha(word: &str) -> bool {
+    (7..=40).contains(&word.len()) && word.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// `obj[key].totalCount`, 0 when missing.
