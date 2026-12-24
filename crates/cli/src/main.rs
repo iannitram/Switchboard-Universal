@@ -70,22 +70,8 @@ impl Core {
 
 impl mcp::ReadCore for Core {
     fn call(&self, tool: &str, args: &serde_json::Value) -> Result<serde_json::Value, ErrorBody> {
-        let answer = match tool {
-            "budget" | "constellation" | "reports" | "sky" | "star" | "waiting" => {
-                return self
-                    .call_with_warnings(tool, args)
-                    .map(|(answer, _)| answer)
-            }
-            // #375: the satellite's read tool (`mcp::role_read_tools`).
-            "errors" => cli::errors_answer(self.data()?).map(|answer| answer.to_json()),
-            other => {
-                return Err(ErrorBody::new(
-                    ErrorCode::Usage,
-                    format!("unknown tool: {other}"),
-                ))
-            }
-        };
-        answer.map_err(|fail| fail.body)
+        self.call_with_warnings(tool, args)
+            .map(|(answer, _)| answer)
     }
 
     fn call_with_warnings(
@@ -136,7 +122,16 @@ impl mcp::ReadCore for Core {
                 let items = serde_json::to_value(answer.items)?;
                 Ok((items, answer.warnings))
             }),
-            other => return self.call(other, args).map(|answer| (answer, Vec::new())),
+            // #375: the satellite's read tool (`mcp::role_read_tools`).
+            "errors" => {
+                cli::errors_read(self.data()?).map(|answer| (answer.to_json(), answer.warnings))
+            }
+            other => {
+                return Err(ErrorBody::new(
+                    ErrorCode::Usage,
+                    format!("unknown tool: {other}"),
+                ))
+            }
         };
         answer.map_err(|fail: cli::Fail| fail.body)
     }

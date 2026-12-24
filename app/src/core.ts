@@ -1,6 +1,7 @@
 // The face's only door into the core: Tauri commands (app/src-tauri/src/commands.rs). A core
 // error comes back as { error: { command, lines } } and is shown in place (SHELL-3).
 import { invoke } from "@tauri-apps/api/core";
+import type { Warning } from "./WarningLine";
 
 export type CoreError = { command: string; lines: string[] };
 export type CoreResult<T> = { ok: T } | { error: CoreError };
@@ -21,5 +22,20 @@ export type FleetErrorRow = { command: string[]; exit_code: number | null; stder
 // CORE-5: the names of the settings not set (`settings_missing`).
 export const settingsMissing = () => call<string[]>("settings_missing");
 
-// CORE-2: the fleet errors the core recorded this session (`fleet_errors`).
-export const fleetErrors = () => call<FleetErrorRow[]>("fleet_errors");
+// What `fleet_errors` answers (commands.rs `FleetErrorsReply`).
+type FleetErrorsReply = { errors: FleetErrorRow[]; warnings: Warning[] };
+
+/** The answer as the core sends it. A bare list has no warnings. */
+function fleetErrorsOf(raw: FleetErrorRow[] | Partial<FleetErrorsReply>): FleetErrorsReply {
+  if (Array.isArray(raw)) return { errors: raw, warnings: [] };
+  return { errors: raw.errors ?? [], warnings: raw.warnings ?? [] };
+}
+
+// CORE-2: the recorded fleet errors (`fleet_errors`), with what their read left out beside them;
+// no `warnings` key when nothing was.
+export async function fleetErrors(): Promise<CoreResult<FleetErrorRow[]> & { warnings?: Warning[] }> {
+  const result = await call<FleetErrorRow[] | Partial<FleetErrorsReply>>("fleet_errors");
+  if ("error" in result) return result;
+  const { errors, warnings } = fleetErrorsOf(result.ok);
+  return warnings.length > 0 ? { ok: errors, warnings } : { ok: errors };
+}

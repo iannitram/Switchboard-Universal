@@ -12,6 +12,7 @@ use crate::CoreError;
 
 pub mod budget;
 pub mod constellation;
+pub mod errors;
 pub mod reports;
 pub mod sky;
 pub mod star;

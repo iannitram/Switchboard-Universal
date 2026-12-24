@@ -1,4 +1,4 @@
-//! MCP `waiting`, `sky`, `constellation` and `star` with a snapshot file that does not read, and
+//! MCP `waiting`, `sky`, `constellation`, `star` and `errors` with a snapshot file that does not read, and
 //! `reports` with a chat thread that does not: the first content item stays what the tool answers
 //! without it (for a command, what it prints with `--json`), the warnings come in a second one.
 //! And the CLI names a snapshot file before an error from a file read later, or a refusal. Run
@@ -288,4 +288,49 @@ fn reports_with_a_damaged_thread_keeps_its_reports_and_names_the_thread_second()
     assert_eq!(limited.len(), 2);
     assert_eq!(json_of(&limited[0]), json!([listed[0]]));
     assert_eq!(json_of(&limited[1]), second);
+}
+
+#[test]
+fn errors_with_a_corrupt_snapshot_keeps_its_answer_and_names_the_file_second() {
+    let data = data_dir("errors");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+    let mut server = command(&data);
+    server.args(["--role", "satellite"]);
+
+    let content = content_from(server, "errors", json!({}));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    let output = command(&data).args(["errors", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json_of(&content[0]), printed);
+    let second = json_of(&content[1]);
+    let keys: Vec<&String> = second.as_object().unwrap().keys().collect();
+    assert_eq!(keys, vec!["warnings"]);
+    assert_eq!(second["warnings"].as_array().unwrap().len(), 1);
+    assert_eq!(second["warnings"][0]["file"], bad.display().to_string());
+}
+
+#[test]
+fn errors_names_the_skipped_lines_once_before_a_snapshot_folder_error() {
+    let dir = std::env::temp_dir().join(format!("sb-mcpw-errfolder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("fleet-errors.jsonl"), "{ not a record\n").unwrap();
+    std::fs::write(dir.join("snapshot"), "a file where the folder should be").unwrap();
+
+    let output = command(&dir).arg("errors").output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 2, "{stderr}");
+    assert_eq!(
+        lines[0],
+        "switchboard errors: 1 line(s) of fleet-errors.jsonl did not read; skipped"
+    );
+    assert!(lines[1].starts_with("switchboard errors: "), "{stderr}");
+    assert!(lines[1].contains("snapshot"), "{stderr}");
 }

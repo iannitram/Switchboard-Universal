@@ -40,7 +40,7 @@ use switchboard_core::clock::{Clock, SystemClock, UnixSeconds};
 use switchboard_core::confirm;
 use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
 use switchboard_core::fleet::FleetBridge;
-use switchboard_core::fleet_errors::{self, FleetErrorRecord};
+use switchboard_core::fleet_errors;
 use switchboard_core::github::live;
 use switchboard_core::github::merge::{self as gh_merge, MergeJob};
 use switchboard_core::github::poll::{self, Poller};
@@ -51,6 +51,7 @@ use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
 use switchboard_core::read::budget::BudgetAnswer;
+use switchboard_core::read::errors::ErrorsAnswer;
 use switchboard_core::read::reports::ReportsRead;
 use switchboard_core::read::sky::{SkyAnswer, SkyRow};
 use switchboard_core::read::star::StarFacts;
@@ -1679,65 +1680,49 @@ fn budget_text(snapshot: &budget::BudgetSnapshot) -> String {
     out
 }
 
-/// GH-1 (#350): name each snapshot file that does not read on stderr; the views show the rest.
-fn warn_unreadable(command: &str, bad: &[switchboard_core::github::snapshot::Unreadable]) {
-    for file in bad {
-        eprintln!(
-            "switchboard {command}: {}; skipped, run switchboard refresh",
-            terminal_safe(&file.error)
-        );
+/// #375: what `errors` prints and the MCP `errors` tool returns, with the warnings beside it
+/// (`read::errors::load`). Skipped lines of the errors file and each snapshot file left out are
+/// one stderr line each.
+pub(crate) fn errors_read(data: &Path) -> Result<ErrorsAnswer, Fail> {
+    let answer = read::errors::load(data).map_err(|e| {
+        // The error carries no warnings; the skipped lines are said first.
+        if let Ok(recorded) = fleet_errors::load(data) {
+            for line in errors_lines(data, recorded.skipped, &[]) {
+                eprintln!("{line}");
+            }
+        }
+        fail_core(&e, format!("switchboard errors: {e}"))
+    })?;
+    for line in errors_lines(data, answer.skipped_lines, &answer.warnings) {
+        eprintln!("{line}");
     }
+    Ok(answer)
 }
 
-/// #375 (CORE-2, IT-2): what `errors` prints and the MCP `errors` tool returns: the fleet
-/// errors the app recorded (`fleet_errors::load`, the list the app shows), newest first; how
-/// many lines of the file did not read; and the open IT tickets in the stored snapshots.
-#[derive(Debug)]
-pub(crate) struct ErrorsAnswer {
-    pub fleet_errors: Vec<FleetErrorRecord>,
-    pub skipped_lines: usize,
-    pub it_tickets: Vec<it::ItTicket>,
-}
-
-/// #375: the errors and tickets in `data`. A snapshot file that does not read is named on
-/// stderr and the rest are used; no snapshot is no tickets, not a failure. Damaged lines of the
-/// errors file are counted in `skipped_lines` and named on stderr.
-pub(crate) fn errors_answer(data: &Path) -> Result<ErrorsAnswer, Fail> {
-    let recorded =
-        fleet_errors::load(data).map_err(|e| fail_core(&e, format!("switchboard errors: {e}")))?;
-    if recorded.skipped > 0 {
-        eprintln!(
-            "switchboard errors: {} line(s) of {} did not read; skipped",
-            recorded.skipped,
+/// The stderr lines of an `errors` read: the count of skipped lines of the errors file, then one
+/// per warning about another file (the errors file's own warning says the same as the count).
+fn errors_lines(data: &Path, skipped: usize, warnings: &[Warning]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if skipped > 0 {
+        lines.push(format!(
+            "switchboard errors: {skipped} line(s) of {} did not read; skipped",
             fleet_errors::FLEET_ERRORS_FILE
-        );
+        ));
     }
-    let (snaps, bad) = SnapshotStore::new(data)
-        .load_each()
-        .map_err(|e| fail_core(&e, format!("switchboard errors: {e}")))?;
-    warn_unreadable("errors", &bad);
-    Ok(ErrorsAnswer {
-        fleet_errors: recorded.errors.iter().map(FleetErrorRecord::from).collect(),
-        skipped_lines: recorded.skipped,
-        it_tickets: it::open_tickets(&snaps),
-    })
-}
-
-impl ErrorsAnswer {
-    /// `{"fleet_errors": [..], "skipped_lines": n, "it_tickets": [..]}`.
-    pub(crate) fn to_json(&self) -> Value {
-        json!({
-            "fleet_errors": self.fleet_errors,
-            "skipped_lines": self.skipped_lines,
-            "it_tickets": self.it_tickets,
-        })
-    }
+    let errors_file = fleet_errors::path(data).display().to_string();
+    let others: Vec<Warning> = warnings
+        .iter()
+        .filter(|warning| warning.file != errors_file)
+        .cloned()
+        .collect();
+    lines.extend(left_out_lines("errors", &others, &[], ""));
+    lines
 }
 
 /// `switchboard errors`: the recorded fleet errors, newest first, then the open IT tickets
 /// (text), or both as one JSON object (`--json`). Read only.
 fn errors_command(json: bool) -> ExitCode {
-    let answer = match data_or_fail().and_then(|data| errors_answer(&data)) {
+    let answer = match data_or_fail().and_then(|data| errors_read(&data)) {
         Ok(answer) => answer,
         Err(fail) => return exit_with(fail, json),
     };
@@ -1921,7 +1906,7 @@ pub(crate) fn waiting_items(data: &Path) -> Result<WaitingAnswer, Fail> {
     Ok(answer)
 }
 
-/// A read model's warnings, one stderr line each, in `warn_unreadable`'s words.
+/// A read model's warnings, one stderr line each: `<reason>; skipped, run switchboard refresh`.
 fn warn_left_out(command: &str, warnings: &[Warning]) {
     warn_left_out_or_unread(command, warnings, &[], "");
 }
@@ -2578,6 +2563,35 @@ mod budget_lines_tests {
         );
         assert!(!budget_lines(&warnings)[0].contains(['\u{1b}', '\u{7}']));
         assert!(budget_lines(&[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod errors_lines_tests {
+    use super::*;
+
+    #[test]
+    fn the_errors_file_is_said_as_a_count_and_a_snapshot_file_as_skipped() {
+        let data = PathBuf::from("data");
+        let warning = |file: String, reason: &str| Warning {
+            file,
+            reason: reason.to_string(),
+        };
+        let warnings = [
+            warning(
+                fleet_errors::path(&data).display().to_string(),
+                "2 line(s) did not read",
+            ),
+            warning("snapshot/a__b.json".to_string(), "parse: a__b.json: bad"),
+        ];
+        assert_eq!(
+            errors_lines(&data, 2, &warnings),
+            [
+                "switchboard errors: 2 line(s) of fleet-errors.jsonl did not read; skipped",
+                "switchboard errors: parse: a__b.json: bad; skipped, run switchboard refresh",
+            ]
+        );
+        assert!(errors_lines(&data, 0, &[]).is_empty());
     }
 }
 

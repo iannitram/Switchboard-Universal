@@ -3,6 +3,7 @@ import { openExternalLinksInBrowser } from "./external-links";
 import { reportBug } from "./report-bug";
 import { VIEWS, type ViewName } from "./views";
 import { ErrorBanner, fromFleetError } from "./ErrorBanner";
+import { WarningLine, type Warning } from "./WarningLine";
 import { call, fleetErrors, settingsMissing, type CoreError, type CoreResult } from "./core";
 import { Chat, type ChatRoute, type ChatSend, type Held } from "./views/Chat";
 
@@ -43,6 +44,7 @@ export function App() {
   const [held, setHeld] = useState<Held | null>(null);
   const [settingsStatus, setSettingsStatus] = useState<string | null>(null);
   const [errors, setErrors] = useState<CoreError[]>([]);
+  const [warnings, setWarnings] = useState<Warning[]>([]);
   const View = VIEWS[view];
 
   // Links to other sites open in the system browser, not in this window.
@@ -63,6 +65,7 @@ export function App() {
     let live = true;
     fleetErrors().then((result) => {
       if (!live) return;
+      setWarnings(result.warnings ?? []);
       if ("error" in result) setErrors([result.error]);
       else setErrors(result.ok.map(fromFleetError));
     });
@@ -112,6 +115,7 @@ export function App() {
           </button>
         </div>
         <div className="console-readouts">
+          <WarningLine warnings={warnings} />
           <ErrorBanner errors={errors} />
           {settingsStatus && <p role="status" className="readout">{settingsStatus}</p>}
         </div>

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use switchboard_core::budget::{self, PoolEdit, PoolRow};
 use switchboard_core::clock::{Clock, SystemClock, UnixSeconds};
 use switchboard_core::fleet::{FleetBridge, FleetError, FleetErrorLog};
+use switchboard_core::fleet_errors::FleetErrorRecord;
 use switchboard_core::frontdoor::implicit_log::log_implicit;
 use switchboard_core::it::{self, Loadout, ProbeRunner};
 use switchboard_core::platform::{current_os, loadout_probes, Probe};
@@ -131,6 +132,23 @@ impl From<&FleetError> for FleetErrorRow {
     }
 }
 
+impl From<FleetErrorRecord> for FleetErrorRow {
+    fn from(record: FleetErrorRecord) -> Self {
+        Self {
+            command: record.command,
+            exit_code: record.exit_code,
+            stderr: record.stderr,
+        }
+    }
+}
+
+/// What `fleet_errors` answers: the rows for the banner, and what their read left out.
+#[derive(Debug, Serialize)]
+pub struct FleetErrorsReply {
+    pub errors: Vec<FleetErrorRow>,
+    pub warnings: Vec<Warning>,
+}
+
 /// SHELL-1: the views the window shows, in tab order.
 #[tauri::command]
 pub fn views() -> Vec<&'static str> {
@@ -188,10 +206,11 @@ pub fn settings_save(
 }
 
 /// CORE-2: the recorded fleet errors, newest first: the ones kept in the app data folder
-/// (#375, the list the CLI's `errors` prints), or this session's while none can be read.
+/// (#375, the list the CLI's `errors` prints), or this session's while none can be read. With
+/// them, what that read left out.
 #[tauri::command]
-pub fn fleet_errors(state: tauri::State<'_, AppState>) -> Vec<FleetErrorRow> {
-    fleet_error_rows(&state)
+pub fn fleet_errors(state: tauri::State<'_, AppState>) -> FleetErrorsReply {
+    fleet_errors_reply(&state)
 }
 
 /// What `sky` answers: the model's own fields, with the read's warnings beside them.
@@ -340,31 +359,45 @@ fn keep_on_disk(state: &AppState, err: &FleetError) {
     }
 }
 
-/// #375: the rows `fleet_errors` answers, newest first: the errors kept on disk, read as the
-/// CLI reads them; this session's log while no folder is set, a keep has failed, or the file
-/// does not read.
+/// #375: the rows `fleet_errors` answers (`fleet_errors_reply`), as its tests read them.
+#[cfg(test)]
 pub fn fleet_error_rows(state: &AppState) -> Vec<FleetErrorRow> {
+    fleet_errors_reply(state).errors
+}
+
+/// #375: the errors kept on disk, newest first, read as the CLI reads them
+/// (`read::errors::load`), with its warnings; this session's log, and no warnings, while no
+/// folder is set, a keep has failed, or the errors file does not read.
+pub fn fleet_errors_reply(state: &AppState) -> FleetErrorsReply {
     let behind = state
         .errors_disk
         .behind
         .load(std::sync::atomic::Ordering::Relaxed);
     if let Some(data) = state.errors_disk.dir.get().filter(|_| !behind) {
-        match switchboard_core::fleet_errors::load(data) {
-            Ok(kept) => {
-                if kept.skipped > 0 {
-                    eprintln!(
-                        "fleet errors: {} line(s) of {} did not read; skipped",
-                        kept.skipped,
-                        switchboard_core::fleet_errors::FLEET_ERRORS_FILE
-                    );
+        match read::errors::load(data) {
+            Ok(answer) => {
+                return FleetErrorsReply {
+                    errors: answer.fleet_errors.into_iter().map(Into::into).collect(),
+                    warnings: answer.warnings,
                 }
-                return kept.errors.iter().map(FleetErrorRow::from).collect();
             }
-            Err(e) => eprintln!("fleet errors: {e}; showing this session's"),
+            // That read also lists the snapshots; the errors file alone decides the rows.
+            Err(e) => match switchboard_core::fleet_errors::load(data) {
+                Ok(kept) => {
+                    return FleetErrorsReply {
+                        errors: kept.errors.iter().map(FleetErrorRow::from).collect(),
+                        warnings: Vec::new(),
+                    }
+                }
+                Err(_) => eprintln!("fleet errors: {e}; showing this session's"),
+            },
         }
     }
     let log = state.errors.lock().unwrap_or_else(|p| p.into_inner());
-    log.errors.iter().rev().map(FleetErrorRow::from).collect()
+    FleetErrorsReply {
+        errors: log.errors.iter().rev().map(FleetErrorRow::from).collect(),
+        warnings: Vec::new(),
+    }
 }
 
 #[cfg(test)]

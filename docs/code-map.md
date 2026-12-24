@@ -99,6 +99,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-fleet-errors
 `crates/core/src/fleet_errors.rs` · present · CORE-2, IT-2: the recorded fleet errors in `<data>/fleet-errors.jsonl`, the last 50; `record` appends one, `load` reads newest first and counts unreadable lines in `Recorded`.
+`crates/core/src/read/errors.rs` · present · CORE-2, IT-2: the errors read model the window, `errors` and MCP share (`load`): the recorded fleet errors and the open IT tickets (`ErrorsAnswer`), with a warning for damaged lines and each snapshot file left out.
 
 ### core-abilities
 `crates/core/src/abilities.rs` · present · FD-1, FD-3, FD-12: the abilities index from `fleet actions --json`: each action and request kind, its `needs`, and the model per service; `AbilitiesIndex::load_with`, `model`, `FleetModels`.
@@ -340,8 +341,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
 `app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`; `views` and `budget_refresh` have no caller in the face.
-`app/src/WarningLine.tsx` · present · The quiet line at the top of a view naming the files a read model left out; no element when there are none.
-`app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner, the Report bug button and the held Chat request.
+`app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
+`app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
 `app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
 `app/src/ErrorBanner.tsx` · present · SHELL-3: `ErrorBanner`, the newest core or fleet error shown in place with the rest behind a button, and `fromFleetError`.
 `app/src/main.tsx` · present · SHELL-1: the face's entry: loads `theme.css` and renders `App`.
