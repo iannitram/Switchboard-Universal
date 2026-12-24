@@ -195,6 +195,17 @@ pub fn load_with_ledger(
     now: UnixSeconds,
 ) -> Result<SkyModel, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
+    build_from(data_dir, &snaps, events, now)
+}
+
+/// The priority copy in the app data folder and the jobs in `events`, then `build`, over
+/// snapshots already read (`load_with_ledger`, `read::sky::load`).
+pub(crate) fn build_from(
+    data_dir: &Path,
+    snaps: &[RepoSnapshot],
+    events: &[serde_json::Value],
+    now: UnixSeconds,
+) -> Result<SkyModel, CoreError> {
     let path = data_dir.join(PRIORITY_FILE);
     let copy = match std::fs::read_to_string(&path) {
         Ok(text) => Some(priority::parse(&text)?),
@@ -203,7 +214,7 @@ pub fn load_with_ledger(
     };
     let repos: Vec<String> = snaps.iter().map(|snap| snap.repo.clone()).collect();
     let jobs = jobs::in_flight(events, &repos);
-    build(&snaps, copy.as_ref(), &jobs, now)
+    build(snaps, copy.as_ref(), &jobs, now)
 }
 
 /// The dependency layers of a ROADMAP's `nodes:` block (#413): layer 0 is a node with no `after`,

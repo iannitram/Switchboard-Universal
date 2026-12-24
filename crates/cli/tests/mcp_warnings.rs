@@ -1,5 +1,5 @@
-//! MCP `waiting` with a snapshot file that does not read: the first content item stays what
-//! `waiting --json` prints, the warnings come in a second one. And the CLI names that file before
+//! MCP `waiting` and `sky` with a snapshot file that does not read: the first content item stays
+//! what the command prints with `--json`, the warnings come in a second one. And the CLI names that file before
 //! a local items error. Run against the built binary.
 
 use std::io::Write;
@@ -38,6 +38,11 @@ fn command(data: &Path) -> Command {
 
 /// The `content` of the MCP `waiting` reply.
 fn mcp_waiting(data: &Path, arguments: Value) -> Vec<Value> {
+    mcp_content(data, "waiting", arguments)
+}
+
+/// The `content` of the MCP reply to `tool`.
+fn mcp_content(data: &Path, tool: &str, arguments: Value) -> Vec<Value> {
     let mut server = command(data)
         .arg("mcp")
         .stdin(Stdio::piped())
@@ -47,7 +52,7 @@ fn mcp_waiting(data: &Path, arguments: Value) -> Vec<Value> {
         .unwrap();
     let request = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "waiting", "arguments": arguments }
+        "params": { "name": tool, "arguments": arguments }
     });
     writeln!(server.stdin.take().unwrap(), "{request}").unwrap();
     let output = server.wait_with_output().unwrap();
@@ -124,4 +129,23 @@ fn waiting_names_the_snapshot_file_once_before_a_local_items_error() {
     assert!(lines[0].contains(&bad.display().to_string()), "{stderr}");
     assert!(lines[0].ends_with("; skipped, run switchboard refresh"));
     assert!(lines[1].contains(&local.display().to_string()), "{stderr}");
+}
+
+#[test]
+fn sky_with_a_corrupt_snapshot_keeps_its_rows_and_names_the_file_second() {
+    let data = data_dir("sky");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let content = mcp_content(&data, "sky", json!({}));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    let output = command(&data).args(["sky", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let rows: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(json_of(&content[0]), rows);
+    let warnings = json_of(&content[1])["warnings"].clone();
+    assert_eq!(warnings.as_array().unwrap().len(), 1);
+    assert_eq!(warnings[0]["file"], bad.display().to_string());
 }

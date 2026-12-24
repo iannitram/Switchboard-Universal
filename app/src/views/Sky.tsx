@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { listen } from "@tauri-apps/api/event";
 import { call, type CoreResult } from "../core";
 import { Empty } from "./Empty";
+import { WarningLine, type Warning } from "../WarningLine";
 import { ConstellationView } from "../sky/ConstellationView";
 import { SkyMap } from "../sky/SkyMap";
 import { DriftList } from "../sky/DriftList";
@@ -129,17 +130,20 @@ function Refresh({ onDone }: { onDone: () => void }) {
   );
 }
 
+// What `sky` answers: the model, and what the read left out (a bare model means nothing).
+type SkyAnswer = SkyModel & { warnings?: Warning[] };
+
 // The Sky view (feature:sky, SPEC.md). Asks the core for the sky and paints what it answers.
 // It asks again on each `snapshot` event from the poll thread and after a Refresh (GH-1).
 export function Sky() {
-  const [answer, setAnswer] = useState<CoreResult<SkyModel> | null>(null);
+  const [answer, setAnswer] = useState<CoreResult<SkyAnswer> | null>(null);
   const [open, setOpen] = useState<string | null>(() => devSkyStart().open);
   const [picked, setPicked] = useState<Star | null>(null);
   const [webgl, setWebgl] = useState(hasWebGL);
   const devStar = useRef(devSkyStart().star);
   const alive = useRef(true);
   const load = useCallback(() => {
-    call<SkyModel>("sky").then((r) => {
+    call<SkyAnswer>("sky").then((r) => {
       if (alive.current) setAnswer(r);
     });
   }, []);
@@ -175,9 +179,11 @@ export function Sky() {
   }
 
   const sky = answer?.ok;
+  const leftOut = <WarningLine warnings={sky?.warnings ?? []} />;
   if (!sky?.constellations?.length) {
     return (
       <>
+        {leftOut}
         <Empty view="Sky" />
         {answer && <Refresh onDone={load} />}
       </>
@@ -200,58 +206,65 @@ export function Sky() {
       setPicked(null);
     };
     return (
-      <Suspense fallback={<p role="status">Drawing the sky…</p>}>
-        <Sky3D
-          sky={sky}
-          open={zoomed ? zoomed.repo : null}
-          onOpen={(repo) => {
-            setPicked(null);
-            setOpen(repo);
-          }}
-          onBack={back}
-          picked={picked}
-          onPick={setPicked}
-          onFail={() => setWebgl(false)}
-          toolbar={
-            zoomed ? (
-              <BackUp key={zoomed.repo} repo={zoomed.repo} />
-            ) : (
-              <>
-                <Refresh onDone={load} />
-                <BackUp />
-              </>
-            )
-          }
-        />
-      </Suspense>
+      <>
+        {leftOut}
+        <Suspense fallback={<p role="status">Drawing the sky…</p>}>
+          <Sky3D
+            sky={sky}
+            open={zoomed ? zoomed.repo : null}
+            onOpen={(repo) => {
+              setPicked(null);
+              setOpen(repo);
+            }}
+            onBack={back}
+            picked={picked}
+            onPick={setPicked}
+            onFail={() => setWebgl(false)}
+            toolbar={
+              zoomed ? (
+                <BackUp key={zoomed.repo} repo={zoomed.repo} />
+              ) : (
+                <>
+                  <Refresh onDone={load} />
+                  <BackUp />
+                </>
+              )
+            }
+          />
+        </Suspense>
+      </>
     );
   }
 
   if (zoomed) {
     return (
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "1em", alignItems: "flex-start" }}>
-        <div style={{ flex: "1 1 0", minWidth: 0 }}>
-          <ConstellationView
-            c={zoomed}
-            onBack={() => {
-              setOpen(null);
-              setPicked(null);
-            }}
-            onStar={setPicked}
-          />
-          <BackUp key={zoomed.repo} repo={zoomed.repo} />
-        </div>
-        {picked && (
-          <div ref={panel} style={{ flex: "0 0 22em" }}>
-            <StarPanel star={picked} onClose={() => setPicked(null)} />
+      <>
+        {leftOut}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "1em", alignItems: "flex-start" }}>
+          <div style={{ flex: "1 1 0", minWidth: 0 }}>
+            <ConstellationView
+              c={zoomed}
+              onBack={() => {
+                setOpen(null);
+                setPicked(null);
+              }}
+              onStar={setPicked}
+            />
+            <BackUp key={zoomed.repo} repo={zoomed.repo} />
           </div>
-        )}
-      </div>
+          {picked && (
+            <div ref={panel} style={{ flex: "0 0 22em" }}>
+              <StarPanel star={picked} onClose={() => setPicked(null)} />
+            </div>
+          )}
+        </div>
+      </>
     );
   }
 
   return (
     <section aria-label="Sky">
+      {leftOut}
       <Refresh onDone={load} />
       <BackUp />
       <SkyMap sky={sky} onOpen={setOpen} />

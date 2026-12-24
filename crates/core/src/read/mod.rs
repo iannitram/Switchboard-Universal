@@ -9,6 +9,7 @@ use crate::github::snapshot::{SnapshotStore, Unreadable};
 use crate::github::RepoSnapshot;
 use crate::CoreError;
 
+pub mod sky;
 pub mod waiting;
 
 /// Something an answer leaves out: the file, and why it did not read (`reason` names the file).

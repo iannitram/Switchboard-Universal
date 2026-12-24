@@ -51,6 +51,7 @@ use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
+use switchboard_core::read::sky::{SkyAnswer, SkyRow};
 use switchboard_core::read::waiting::WaitingAnswer;
 use switchboard_core::read::{self, Warning};
 use switchboard_core::reports::{self, Filter, Report};
@@ -1910,9 +1911,23 @@ pub(crate) fn waiting_items(data: &Path) -> Result<WaitingAnswer, Fail> {
 
 /// A read model's warnings, one stderr line each, in `warn_unreadable`'s words.
 fn warn_left_out(command: &str, warnings: &[Warning]) {
+    warn_left_out_or_unread(command, warnings, &[], "");
+}
+
+/// `warn_left_out`, but a warning that names one of the ledger `files` ends in `unread`, what
+/// the answer goes without.
+fn warn_left_out_or_unread(command: &str, warnings: &[Warning], files: &[PathBuf], unread: &str) {
     for warning in warnings {
+        let ledger = files
+            .iter()
+            .any(|file| file.display().to_string() == warning.file);
+        let ending = if ledger {
+            unread
+        } else {
+            "skipped, run switchboard refresh"
+        };
         eprintln!(
-            "switchboard {command}: {}; skipped, run switchboard refresh",
+            "switchboard {command}: {}; {ending}",
             terminal_safe(&warning.reason)
         );
     }
@@ -2059,21 +2074,11 @@ fn print_json(command: &str, json: serde_json::Result<String>) -> ExitCode {
     }
 }
 
-/// One constellation as `sky` prints it.
-struct SkyRow {
-    repo: String,
-    brightness: f64,
-    open: usize,
-    drifted: usize,
-    /// The priority copy's age in days, the same on every row (SKY-9, #345).
-    priority_age_days: Option<i64>,
-}
-
-/// `switchboard sky`: one row per repo in the Sky view's placement order, from the same
-/// `sky::model` the window paints.
+/// `switchboard sky`: one row per repo in the Sky view's placement order, from the read model the
+/// window reads (`read::sky`).
 fn sky_command(json: bool) -> ExitCode {
-    let rows = match data_or_fail().and_then(|data| sky_rows(&data)) {
-        Ok(rows) => rows,
+    let rows = match data_or_fail().and_then(|data| sky_read(&data)) {
+        Ok(answer) => answer.rows,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -2083,36 +2088,31 @@ fn sky_command(json: bool) -> ExitCode {
     }
 }
 
-/// The sky model and the snapshots it was built from.
-fn sky_model(data: &Path) -> Result<(sky::model::SkyModel, Vec<RepoSnapshot>), Fail> {
-    let snaps = snapshots("sky", data)?;
-    let events = ledger_events().map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
-    let model = sky::model::load_with_ledger(data, &events.unwrap_or_default(), SystemClock.now())
-        .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
-    Ok((model, snaps))
-}
-
-/// MCP-1: the rows `sky` prints.
-fn sky_rows(data: &Path) -> Result<Vec<SkyRow>, Fail> {
-    let (model, snaps) = sky_model(data)?;
-    Ok(model
-        .constellations
-        .iter()
-        .map(|c| SkyRow {
-            repo: c.repo.clone(),
-            brightness: c.brightness,
-            open: snaps
-                .iter()
-                .find(|s| s.repo == c.repo)
-                .map_or(0, |s| s.issues.iter().filter(|i| i.state == "open").count()),
-            drifted: c.drift.len(),
-            priority_age_days: model.priority_age_days,
-        })
-        .collect())
+/// MCP-1: what `sky` prints and the warnings beside it (`read::sky::load`, with the ledger
+/// files `ledger_files` finds). Each warning is one stderr line; no snapshot is refused.
+pub(crate) fn sky_read(data: &Path) -> Result<SkyAnswer, Fail> {
+    let files = ledger_files();
+    let answer = read::sky::load(data, files.as_deref(), SystemClock.now()).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("sky", &warnings);
+        }
+        fail_core(&e, format!("switchboard sky: {e}"))
+    })?;
+    warn_left_out_or_unread(
+        "sky",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "jobs in flight not shown",
+    );
+    if answer.model.is_none() {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    Ok(answer)
 }
 
 /// The rows as `sky --json` prints them.
-fn sky_json(rows: &[SkyRow]) -> Value {
+pub(crate) fn sky_json(rows: &[SkyRow]) -> Value {
     Value::Array(
         rows.iter()
             .map(|row| {
@@ -2128,15 +2128,18 @@ fn sky_json(rows: &[SkyRow]) -> Value {
     )
 }
 
-/// MCP-1: the sky rows as `sky --json` prints them.
-pub(crate) fn sky_answer(data: &Path) -> Result<Value, Fail> {
-    sky_rows(data).map(|rows| sky_json(&rows))
-}
-
 /// MCP-1: one repo's constellation from the sky model, as the window paints it. `<repo>` is
 /// `owner/name` or the bare name.
 pub(crate) fn constellation_answer(data: &Path, repo: &str) -> Result<Value, Fail> {
-    let (model, _) = sky_model(data)?;
+    // As `sky` read it before `read::sky`: here a ledger that does not read is still the error.
+    snapshots("sky", data)?;
+    let events = match ledger_files() {
+        Some(files) => joblog::read_ledger(&files)
+            .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?,
+        None => Vec::new(),
+    };
+    let model = sky::model::load_with_ledger(data, &events, SystemClock.now())
+        .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
     let full = guarded::resolve_repo(repo, model.constellations.iter().map(|c| c.repo.as_str()))
         .map_err(|e| fail(1, format!("switchboard: {}", error_text(&e))))?;
     let found = full.and_then(|full| model.constellations.iter().find(|c| c.repo == full));
@@ -2334,28 +2337,27 @@ fn star_text(star: &Star) -> String {
     )
 }
 
-/// The fleet ledger's events; `Ok(None)` when the pipeline checkout is not set
-/// (`pipeline_dir`: `SWITCHBOARD_PIPELINE`, else `pipeline_repo` in settings.json, #359).
+/// The fleet ledger's files (`joblog::ledger_files`); `None` when the pipeline checkout is not
+/// set (`pipeline_dir`: `SWITCHBOARD_PIPELINE`, else `pipeline_repo` in settings.json, #359).
 /// The fleet state folder is `SWITCHBOARD_STATE` when set, else the one `reports` and the app
 /// read (`reports::state_dir`: `FLEET_STATE_DIR`, then the pipeline checkout's rule).
-fn ledger_events() -> Result<Option<Vec<Value>>, CoreError> {
-    let Some(pipeline) = pipeline_dir() else {
-        return Ok(None);
-    };
+fn ledger_files() -> Option<Vec<PathBuf>> {
+    let pipeline = pipeline_dir()?;
     let state = env_path(STATE_ENV).unwrap_or_else(|| {
         let env = std::env::var_os(reports::FLEET_STATE_DIR_ENV);
         reports::state_dir(&pipeline, env.as_deref())
     });
-    joblog::read_ledger(&joblog::ledger_files(&pipeline, &state)).map(Some)
+    Some(joblog::ledger_files(&pipeline, &state))
 }
 
 /// The fleet job running on `repo#number`: the last ledger `start` event for it with no `end`
 /// after it, as `<lane> <model> on <machine>, attempt <n>`. `Ok(None)` when the pipeline
 /// checkout is not set, so the job log cannot be read.
 fn running_job(repo: &str, number: u64) -> Result<Option<Option<String>>, CoreError> {
-    let Some(events) = ledger_events()? else {
+    let Some(files) = ledger_files() else {
         return Ok(None);
     };
+    let events = joblog::read_ledger(&files)?;
     let short = repo.rsplit('/').next().unwrap_or(repo);
     let ids = [format!("{repo}#{number}"), format!("{short}#{number}")];
     let field = |event: &Value, key: &str| -> Option<String> {

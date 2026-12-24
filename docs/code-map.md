@@ -185,6 +185,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### sky-model
 `crates/core/src/sky/model.rs` · present · SKY-1 to SKY-9: the `SkyModel` the `sky` command answers, assembled from the snapshot store, the priority copy and the jobs in flight (`build`, `load`, `load_with_ledger`).
+`crates/core/src/read/sky.rs` · present · SKY-1 to SKY-9: the Sky read model (`load`) for the window, the CLI and MCP: the `SkyModel`, the rows `sky` prints, and warnings for snapshot files and a fleet ledger that do not read.
 
 ### sky-face
 `app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback, with Refresh and backup buttons (`backupLine`).

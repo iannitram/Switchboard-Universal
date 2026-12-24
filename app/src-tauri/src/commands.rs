@@ -11,10 +11,12 @@ use switchboard_core::fleet::{FleetBridge, FleetError, FleetErrorLog};
 use switchboard_core::frontdoor::implicit_log::log_implicit;
 use switchboard_core::it::{self, Loadout, ProbeRunner};
 use switchboard_core::platform::{current_os, loadout_probes, Probe};
+use switchboard_core::read::{sky::SkyAnswer, Warning};
 use switchboard_core::reports::{
     self, thread_rows_checked, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV,
 };
 use switchboard_core::settings::{self, Settings};
+use switchboard_core::sky::model::SkyModel;
 // The test modules (`confirm_guarded_tests.rs`, `pool_edit_tests.rs`) take it in through `super::*`.
 #[cfg(test)]
 use switchboard_core::waiting::LocalItems;
@@ -194,13 +196,21 @@ pub fn fleet_errors(state: tauri::State<'_, AppState>) -> Vec<FleetErrorRow> {
     fleet_error_rows(&state)
 }
 
-/// SKY-W: the sky the Sky view paints (`sky_at` in the app data folder, now). A ledger or
-/// settings file that does not read is named on stderr; the sky shows without jobs.
+/// What `sky` answers: the model's own fields, with the read's warnings beside them.
+#[derive(Serialize)]
+pub struct SkyReply {
+    #[serde(flatten)]
+    model: SkyModel,
+    warnings: Vec<Warning>,
+}
+
+/// SKY-W: the sky the Sky view paints (`sky_at` in the app data folder, now). No snapshot is
+/// the error `no snapshot yet`.
 #[tauri::command]
 pub fn sky(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-) -> Result<switchboard_core::sky::model::SkyModel, FaceError> {
+) -> Result<SkyReply, FaceError> {
     let env = std::env::var_os(FLEET_STATE_DIR_ENV);
     app.path()
         .app_data_dir()
@@ -213,44 +223,45 @@ pub fn sky(
                 SystemClock.now(),
             )
         })
-        .map(|(model, jobs_error)| {
-            if let Some(e) = jobs_error {
-                eprintln!("sky: the jobs in flight could not be read, so none are shown: {e}");
-            }
-            model
+        .and_then(|answer| match answer.model {
+            Some(model) => Ok(SkyReply {
+                model,
+                warnings: answer.warnings,
+            }),
+            None => Err(CoreError::GitHub("no snapshot yet".into())),
         })
         .map_err(|e| FaceError::new("sky", &e))
 }
 
-/// SKY-W, SKY-4 (#343): the sky from the snapshot in `data`, with the jobs in flight from the
-/// fleet ledger (`ledger_events`). A ledger or settings file that does not read leaves the sky
-/// without jobs, and its error comes back beside the sky; only the sky's own read fails it.
+/// SKY-W, SKY-4 (#343): the sky read model (`read::sky::load`) over `data`, with the fleet
+/// ledger's files found from the fleet state `reports` reads; none while the settings name no
+/// pipeline repo, as the CLI has none without its pipeline checkout. A settings file that does
+/// not read leaves the sky without jobs, with a warning naming it.
 pub fn sky_at(
     settings_path: &Path,
     env: Option<&std::ffi::OsStr>,
     data: &Path,
     now: UnixSeconds,
-) -> Result<(switchboard_core::sky::model::SkyModel, Option<CoreError>), CoreError> {
-    let (events, jobs_error) = match ledger_events(settings_path, env) {
-        Ok(events) => (events, None),
-        Err(e) => (Vec::new(), Some(e)),
+) -> Result<SkyAnswer, CoreError> {
+    let (ledger, unread) = match settings::load(settings_path) {
+        Ok(settings) => {
+            let ledger = settings.pipeline_repo().ok().map(|root| {
+                let state = reports::state_dir(root, env);
+                switchboard_core::joblog::ledger_files(root, &state)
+            });
+            (ledger, None)
+        }
+        Err(e) => (
+            None,
+            Some(Warning {
+                file: settings_path.display().to_string(),
+                reason: e.to_string(),
+            }),
+        ),
     };
-    let model = switchboard_core::sky::model::load_with_ledger(data, &events, now)?;
-    Ok((model, jobs_error))
-}
-
-/// SKY-4 (#343): the fleet ledger's events, from the fleet state `reports` reads; none while
-/// the settings name no pipeline repo, as the CLI has none without its pipeline checkout.
-pub fn ledger_events(
-    settings_path: &Path,
-    env: Option<&std::ffi::OsStr>,
-) -> Result<Vec<serde_json::Value>, CoreError> {
-    let settings = settings::load(settings_path)?;
-    let Ok(root) = settings.pipeline_repo() else {
-        return Ok(Vec::new());
-    };
-    let state = reports::state_dir(root, env);
-    switchboard_core::joblog::read_ledger(&switchboard_core::joblog::ledger_files(root, &state))
+    let mut answer = switchboard_core::read::sky::load(data, ledger.as_deref(), now)?;
+    answer.warnings.extend(unread);
+    Ok(answer)
 }
 
 /// The fleet bridge over the pipeline repo the settings file names.
