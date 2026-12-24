@@ -253,6 +253,21 @@ fn next_cursor(data: &Value) -> Option<String> {
     }
 }
 
+/// Drop every issue node whose number comes again later in the list, keeping the order of the
+/// rest. A node without a number is kept.
+fn keep_last_of_each_number(issues: &mut Vec<Value>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept: Vec<Value> = Vec::with_capacity(issues.len());
+    for node in issues.drain(..).rev() {
+        match node.get("number").and_then(Value::as_u64) {
+            Some(number) if !seen.insert(number) => {}
+            _ => kept.push(node),
+        }
+    }
+    kept.reverse();
+    *issues = kept;
+}
+
 /// `obj[key].totalCount`, 0 when missing.
 fn count_at(obj: &Value, key: &str) -> u64 {
     obj.get(key)
@@ -448,7 +463,8 @@ impl Poller<'_> {
 
     /// GH-1: while the answer says there are more issues, read the next page and append its
     /// issues to the first answer's, up to `MAX_ISSUE_PAGES` pages in all. A page without an
-    /// issue list is an error.
+    /// issue list is an error. An issue met on two pages (the list moves when an issue is
+    /// updated between two reads) is kept once, as last read, so no view counts it twice.
     fn read_more_issues(
         &self,
         repo: &str,
@@ -457,6 +473,7 @@ impl Poller<'_> {
         data: &mut Value,
     ) -> Result<(), CoreError> {
         let mut after = next_cursor(data);
+        let mut paged = false;
         for _ in 1..MAX_ISSUE_PAGES {
             let Some(cursor) = after else {
                 break;
@@ -473,6 +490,12 @@ impl Poller<'_> {
                 )));
             };
             all.append(more);
+            paged = true;
+        }
+        if paged {
+            if let Some(Value::Array(all)) = data.pointer_mut("/repository/issues/nodes") {
+                keep_last_of_each_number(all);
+            }
         }
         Ok(())
     }

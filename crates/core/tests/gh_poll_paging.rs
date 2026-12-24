@@ -145,7 +145,35 @@ fn a_repo_that_always_has_more_is_asked_max_issue_pages_times() {
     read(&t, &store).unwrap();
     assert_eq!(MAX_ISSUE_PAGES, 10);
     assert_eq!(t.log.lock().unwrap().len(), MAX_ISSUE_PAGES);
-    assert_eq!(numbers(&store), vec![1; MAX_ISSUE_PAGES]);
+    // Every page held the same issue: it is stored once.
+    assert_eq!(numbers(&store), vec![1]);
+}
+
+#[test]
+fn an_issue_met_on_two_pages_is_stored_once_as_last_read() {
+    // Issue 3 was updated between the two reads, so the list moved and 2 came again.
+    let mut second = page(1..=2, last());
+    second["repository"]["issues"]["nodes"][1]["title"] = json!("read again");
+    let t = fake(vec![Ok(page(2..=4, more("c1"))), Ok(second)]);
+    let store = SnapshotStore::new(&temp_dir("twice"));
+    read(&t, &store).unwrap();
+    assert_eq!(numbers(&store), vec![1, 2, 3, 4]);
+    let snap = store.load("o/a").unwrap().unwrap();
+    assert_eq!(snap.issues[1].title, "read again");
+}
+
+#[test]
+fn more_pages_named_without_a_cursor_stop_the_read_and_store_what_was_read() {
+    for (tag, info) in [
+        ("null", json!({ "hasNextPage": true, "endCursor": null })),
+        ("none", json!({ "hasNextPage": true })),
+    ] {
+        let t = fake(vec![Ok(page(1..=100, info))]);
+        let store = SnapshotStore::new(&temp_dir(tag));
+        read(&t, &store).unwrap();
+        assert_eq!(t.log.lock().unwrap().len(), 1, "{tag}");
+        assert_eq!(numbers(&store).len(), 100, "{tag}");
+    }
 }
 
 #[test]
