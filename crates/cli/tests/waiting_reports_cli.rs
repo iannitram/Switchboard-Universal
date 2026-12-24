@@ -276,3 +276,24 @@ fn a_filter_flag_without_a_value_exits_2() {
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).contains("--project needs a value"));
 }
+
+#[test]
+fn reports_names_a_damaged_thread_on_stderr_and_lists_the_others() {
+    let data = reports_data("reports-thread");
+    std::fs::create_dir_all(data.join("threads")).unwrap();
+    std::fs::write(data.join("threads").join("chat-bad.jsonl"), "not a row\n").unwrap();
+
+    let out = switchboard(&["reports"], &data);
+
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+    assert_eq!(stdout(&out), REPORTS_TEXT);
+    let err = stderr(&out);
+    let lines: Vec<&str> = err.lines().collect();
+    assert_eq!(lines.len(), 1, "{err}");
+    assert!(
+        lines[0].starts_with("switchboard reports: chat thread chat-bad: "),
+        "{err}"
+    );
+    assert!(lines[0].contains("line 1"), "{err}");
+    assert!(lines[0].ends_with("; left out"), "{err}");
+}

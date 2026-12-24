@@ -1,7 +1,8 @@
-//! MCP `waiting`, `sky`, `constellation` and `star` with a snapshot file that does not read: the
-//! first content item stays what the tool answers without it (for a command, what it prints with
-//! `--json`), the warnings come in a second one. And the CLI names that file before an error from
-//! a file read later, or a refusal. Run against the built binary.
+//! MCP `waiting`, `sky`, `constellation` and `star` with a snapshot file that does not read, and
+//! `reports` with a chat thread that does not: the first content item stays what the tool answers
+//! without it (for a command, what it prints with `--json`), the warnings come in a second one.
+//! And the CLI names a snapshot file before an error from a file read later, or a refusal. Run
+//! against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -44,7 +45,12 @@ fn mcp_waiting(data: &Path, arguments: Value) -> Vec<Value> {
 
 /// The `content` of the MCP reply to `tool`.
 fn mcp_content(data: &Path, tool: &str, arguments: Value) -> Vec<Value> {
-    let mut server = command(data)
+    content_from(command(data), tool, arguments)
+}
+
+/// The `content` of the reply to `tool` from the server `command` starts.
+fn content_from(mut command: Command, tool: &str, arguments: Value) -> Vec<Value> {
+    let mut server = command
         .arg("mcp")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -241,4 +247,45 @@ fn star_names_the_snapshot_file_once_before_the_two_owners_refusal() {
         lines[1],
         "switchboard: good matches owner/good and zed/good; name it as <owner>/good"
     );
+}
+
+#[test]
+fn reports_with_a_damaged_thread_keeps_its_reports_and_names_the_thread_second() {
+    let data = data_dir("reports");
+    let done = data.join("fleet-state").join("jobs").join("done");
+    std::fs::create_dir_all(&done).unwrap();
+    for id in ["job-a", "job-b"] {
+        let card = json!({ "id": id, "outcome": "passed" }).to_string();
+        std::fs::write(done.join(format!("{id}.json")), card).unwrap();
+    }
+    std::fs::create_dir_all(data.join("threads")).unwrap();
+    std::fs::write(data.join("threads").join("chat-bad.jsonl"), "not a row\n").unwrap();
+    let pipeline = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/fleet-stub");
+    let reports = || {
+        let mut command = command(&data);
+        command
+            .env("SWITCHBOARD_PIPELINE", &pipeline)
+            .env("FLEET_STATE_DIR", data.join("fleet-state"));
+        command
+    };
+
+    let content = content_from(reports(), "reports", json!({}));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    let output = reports().args(["reports", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert_eq!(json_of(&content[0]), listed);
+    let second = json_of(&content[1]);
+    let keys: Vec<&String> = second.as_object().unwrap().keys().collect();
+    assert_eq!(keys, vec!["warnings"]);
+    assert_eq!(second["warnings"].as_array().unwrap().len(), 1);
+    assert_eq!(second["warnings"][0]["file"], "chat thread chat-bad");
+
+    // `limit` cuts the reports, not the warnings.
+    let limited = content_from(reports(), "reports", json!({ "limit": 1 }));
+    assert_eq!(limited.len(), 2);
+    assert_eq!(json_of(&limited[0]), json!([listed[0]]));
+    assert_eq!(json_of(&limited[1]), second);
 }

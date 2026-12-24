@@ -11,6 +11,7 @@ use crate::joblog;
 use crate::CoreError;
 
 pub mod constellation;
+pub mod reports;
 pub mod sky;
 pub mod star;
 pub mod waiting;

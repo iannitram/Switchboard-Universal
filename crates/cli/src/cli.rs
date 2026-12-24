@@ -50,6 +50,7 @@ use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
+use switchboard_core::read::reports::ReportsRead;
 use switchboard_core::read::sky::{SkyAnswer, SkyRow};
 use switchboard_core::read::star::StarFacts;
 use switchboard_core::read::waiting::WaitingAnswer;
@@ -1972,23 +1973,44 @@ fn reports(json: bool, filter: &Filter) -> ExitCode {
             );
         }
     };
+    warn_threads(&shown.warnings());
     if json {
-        return print_json("reports", serde_json::to_string_pretty(&shown));
+        return print_json("reports", serde_json::to_string_pretty(&shown.reports));
     }
-    let refs: Vec<&Report> = shown.iter().collect();
+    let refs: Vec<&Report> = shown.reports.iter().collect();
     emit(&reports_text(&refs))
 }
 
-/// The reports on disk for the pipeline checkout at `root`, newest first, narrowed by `filter`.
+/// The chat threads a `reports` read left out, one stderr line each.
+fn warn_threads(warnings: &[Warning]) {
+    for line in thread_lines(warnings) {
+        eprintln!("{line}");
+    }
+}
+
+/// The stderr lines of `warn_threads`, one per warning.
+fn thread_lines(warnings: &[Warning]) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            format!(
+                "switchboard reports: {}: {}; left out",
+                terminal_safe(&warning.file),
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
+}
+
+/// The reports for the pipeline checkout at `root` (`read::reports::load`), narrowed by `filter`.
 /// `state` is the `FLEET_STATE_DIR` value; when it is not set the fleet's own state folder is used.
 fn load_reports(
     root: &Path,
     state: Option<&std::ffi::OsStr>,
     data: Option<&Path>,
     filter: &Filter,
-) -> Result<Vec<Report>, CoreError> {
-    let threads = data.map(reports::thread_rows).unwrap_or_default();
-    reports::load(&FleetBridge::new(root), state, &threads, Some(filter))
+) -> Result<ReportsRead, CoreError> {
+    read::reports::load(&FleetBridge::new(root), state, data, Some(filter))
 }
 
 /// Each report in list order with the five parts the Reports view shows (REP-1, #361): the head
@@ -2278,12 +2300,15 @@ pub(crate) fn star_answer(data: &Path, target: &str) -> Result<(Value, Vec<Warni
 }
 
 /// MCP-1, REP-3 (#358): the reports as `reports --json` prints them, narrowed by `filter`, read
-/// the way the CLI and the app read them (`load_reports`).
-pub(crate) fn reports_answer(filter: &Filter) -> Result<Vec<Report>, Fail> {
+/// the way the CLI and the app read them (`load_reports`). Each chat thread left out is one
+/// stderr line.
+pub(crate) fn reports_answer(filter: &Filter) -> Result<ReportsRead, Fail> {
     let root = pipeline_or_fail()?;
     let env = std::env::var_os(reports::FLEET_STATE_DIR_ENV);
-    load_reports(&root, env.as_deref(), data_dir().as_deref(), filter)
-        .map_err(|e| fail_core(&e, format!("switchboard reports: {e}")))
+    let read = load_reports(&root, env.as_deref(), data_dir().as_deref(), filter)
+        .map_err(|e| fail_core(&e, format!("switchboard reports: {e}")))?;
+    warn_threads(&read.warnings());
+    Ok(read)
 }
 
 /// One fact per line, the issue first.
@@ -2450,8 +2475,8 @@ mod load_reports_tests {
             load_reports(&pipeline, Some(state.as_os_str()), None, &Filter::default()).unwrap();
         let _ = std::fs::remove_dir_all(&base);
 
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].id, "card-1");
+        assert_eq!(found.reports.len(), 1);
+        assert_eq!(found.reports[0].id, "card-1");
     }
 }
 
@@ -2483,6 +2508,27 @@ mod left_out_lines_tests {
             left_out_lines("star", &warnings[1..], &files, "job not shown"),
             ["switchboard star: file: m1.jsonl: denied; job not shown"]
         );
+    }
+}
+
+#[cfg(test)]
+mod thread_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_left_out_thread_is_named_with_its_reason() {
+        let warnings = [Warning {
+            file: "chat thread chat-\u{1b}".to_string(),
+            reason: "parse: chat.jsonl: line 1: bad".to_string(),
+        }];
+        assert_eq!(
+            thread_lines(&warnings),
+            [format!(
+                "switchboard reports: {}: parse: chat.jsonl: line 1: bad; left out",
+                terminal_safe("chat thread chat-\u{1b}")
+            )]
+        );
+        assert!(!thread_lines(&warnings)[0].contains('\u{1b}'));
     }
 }
 

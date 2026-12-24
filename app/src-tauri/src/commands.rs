@@ -12,9 +12,7 @@ use switchboard_core::frontdoor::implicit_log::log_implicit;
 use switchboard_core::it::{self, Loadout, ProbeRunner};
 use switchboard_core::platform::{current_os, loadout_probes, Probe};
 use switchboard_core::read::{sky::SkyAnswer, Warning};
-use switchboard_core::reports::{
-    self, thread_rows_checked, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV,
-};
+use switchboard_core::reports::{self, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV};
 use switchboard_core::settings::{self, Settings};
 use switchboard_core::sky::model::SkyModel;
 // The test modules (`confirm_guarded_tests.rs`, `pool_edit_tests.rs`) take it in through `super::*`.
@@ -504,9 +502,16 @@ pub fn reports(
                 .app_data_dir()
                 .map_err(|e| CoreError::Io(format!("app data dir: {e}")))?;
             // #331: a thread that cannot be read is skipped and named in the answer's warnings.
-            let (threads, warnings) = thread_rows_checked(&data);
-            let reports = reports::load(&fleet, env.as_deref(), &threads, filter.as_ref())?;
-            Ok(ReportsAnswer { reports, warnings })
+            let read = switchboard_core::read::reports::load(
+                &fleet,
+                env.as_deref(),
+                Some(&data),
+                filter.as_ref(),
+            )?;
+            Ok(ReportsAnswer {
+                reports: read.reports,
+                warnings: read.threads,
+            })
         })
         .map_err(|e| {
             record_fleet_error(&state, &e);

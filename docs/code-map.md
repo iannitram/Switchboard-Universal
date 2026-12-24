@@ -240,7 +240,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
-`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`).
+`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
+`crates/core/src/read/reports.rs` · present · REP-1, REP-3: the Reports read model the window, `reports` and MCP share (`load`): the reports and the chat threads left out, each also as a `Warning` (`ReportsRead::warnings`).
 `app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`) and filter bar (`FilterBar`).
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 

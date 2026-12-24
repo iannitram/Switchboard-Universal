@@ -70,27 +70,12 @@ impl Core {
 
 impl mcp::ReadCore for Core {
     fn call(&self, tool: &str, args: &serde_json::Value) -> Result<serde_json::Value, ErrorBody> {
-        let text = |key: &str| args.get(key).and_then(|v| v.as_str());
-        let limit = args
-            .get("limit")
-            .and_then(|v| v.as_u64())
-            .map_or(usize::MAX, |n| n as usize);
         let answer = match tool {
-            "constellation" | "sky" | "star" | "waiting" => {
+            "constellation" | "reports" | "sky" | "star" | "waiting" => {
                 return self
                     .call_with_warnings(tool, args)
                     .map(|(answer, _)| answer)
             }
-            // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
-            "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
-                project: text("project").map(str::to_string),
-                outcome: text("outcome").map(str::to_string),
-                pool: text("pool").map(str::to_string),
-            })
-            .and_then(|mut reports| {
-                reports.truncate(limit);
-                serde_json::to_value(reports).map_err(cli::Fail::from)
-            }),
             "budget" => cli::budget_rows()
                 .and_then(|rows| serde_json::to_value(rows).map_err(cli::Fail::from)),
             // #375: the satellite's read tool (`mcp::role_read_tools`).
@@ -110,6 +95,11 @@ impl mcp::ReadCore for Core {
         tool: &str,
         args: &serde_json::Value,
     ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
+        let text = |key: &str| args.get(key).and_then(|v| v.as_str()).map(str::to_string);
+        let limit = args
+            .get("limit")
+            .and_then(|v| v.as_u64())
+            .map_or(usize::MAX, |n| n as usize);
         let answer =
             match tool {
                 "constellation" => {
@@ -118,6 +108,17 @@ impl mcp::ReadCore for Core {
                     })?;
                     cli::constellation_read(self.data()?, repo)
                 }
+                // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
+                "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
+                    project: text("project"),
+                    outcome: text("outcome"),
+                    pool: text("pool"),
+                })
+                .and_then(|mut read| {
+                    read.reports.truncate(limit);
+                    let warnings = read.warnings();
+                    Ok((serde_json::to_value(read.reports)?, warnings))
+                }),
                 "sky" => cli::sky_read(self.data()?)
                     .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
                 "star" => {
@@ -129,17 +130,11 @@ impl mcp::ReadCore for Core {
                     })?;
                     cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
                 }
-                "waiting" => {
-                    let limit = args
-                        .get("limit")
-                        .and_then(|v| v.as_u64())
-                        .map_or(usize::MAX, |n| n as usize);
-                    cli::waiting_items(self.data()?).and_then(|mut answer| {
-                        answer.items.truncate(limit);
-                        let items = serde_json::to_value(answer.items)?;
-                        Ok((items, answer.warnings))
-                    })
-                }
+                "waiting" => cli::waiting_items(self.data()?).and_then(|mut answer| {
+                    answer.items.truncate(limit);
+                    let items = serde_json::to_value(answer.items)?;
+                    Ok((items, answer.warnings))
+                }),
                 other => return self.call(other, args).map(|answer| (answer, Vec::new())),
             };
         answer.map_err(|fail: cli::Fail| fail.body)
