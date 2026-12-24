@@ -11,6 +11,7 @@ use crate::CoreError;
 
 pub mod constellation;
 pub mod sky;
+pub mod star;
 pub mod waiting;
 
 /// Something an answer leaves out: the file, and why it did not read (`reason` names the file).

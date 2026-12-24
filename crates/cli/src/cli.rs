@@ -46,12 +46,12 @@ use switchboard_core::github::merge::{self as gh_merge, MergeJob};
 use switchboard_core::github::poll::{self, Poller};
 use switchboard_core::github::snapshot::SnapshotStore;
 use switchboard_core::github::transport::{GitHubTransport, HttpTransport};
-use switchboard_core::github::RepoSnapshot;
 use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
 use switchboard_core::read::sky::{SkyAnswer, SkyRow};
+use switchboard_core::read::star::StarFacts;
 use switchboard_core::read::waiting::WaitingAnswer;
 use switchboard_core::read::{self, Warning};
 use switchboard_core::reports::{self, Filter, Report};
@@ -1652,21 +1652,6 @@ fn budget_text(snapshot: &budget::BudgetSnapshot) -> String {
     out
 }
 
-/// Every stored snapshot in the data folder, or the failure saying why there is none.
-fn snapshots(command: &str, data: &Path) -> Result<Vec<RepoSnapshot>, Fail> {
-    match SnapshotStore::new(data).load_each() {
-        Ok((snaps, bad)) if snaps.is_empty() => {
-            warn_unreadable(command, &bad);
-            Err(fail(1, NO_SNAPSHOT.to_string()))
-        }
-        Ok((snaps, bad)) => {
-            warn_unreadable(command, &bad);
-            Ok(snaps)
-        }
-        Err(e) => Err(fail_core(&e, format!("switchboard {command}: {e}"))),
-    }
-}
-
 /// GH-1 (#350): name each snapshot file that does not read on stderr; the views show the rest.
 fn warn_unreadable(command: &str, bad: &[switchboard_core::github::snapshot::Unreadable]) {
     for file in bad {
@@ -2189,35 +2174,11 @@ fn sky_text(rows: &[SkyRow]) -> String {
     text
 }
 
-/// The PR that closes a star, as `star` prints it.
-struct StarPr {
-    number: u64,
-    state: String,
-    /// The last R25 verdict, `PASS` or `FAIL`, marked when not on the head (`review_text`).
-    review: Option<String>,
-    /// The combined check state on the head.
-    ci: String,
-}
-
-/// One issue as `star` prints it.
-struct Star {
-    repo: String,
-    number: u64,
-    title: String,
-    state: String,
-    labels: Vec<String>,
-    size: Option<String>,
-    pr: Option<StarPr>,
-    /// The fleet job running on it; `None` inside `Some` when the job log holds none, and the
-    /// outer `None` when the job log was not read (no pipeline checkout set).
-    job: Option<Option<String>>,
-}
-
 /// `switchboard star <repo>#<n>`: the facts the Sky view's star card shows. `<repo>` is
 /// `owner/name` or the bare name.
 fn star_command(target: &str, json: bool) -> ExitCode {
-    let star = match data_or_fail().and_then(|data| star_facts(&data, target)) {
-        Ok(star) => star,
+    let star = match data_or_fail().and_then(|data| star_read(&data, target)) {
+        Ok((star, _)) => star,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -2227,8 +2188,10 @@ fn star_command(target: &str, json: bool) -> ExitCode {
     }
 }
 
-/// MCP-1: the facts `star` prints for `<repo>#<n>`.
-fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
+/// MCP-1: the facts `star` prints for `<repo>#<n>` and the warnings beside them
+/// (`read::star::load`, with the ledger files `ledger_files` finds). Each warning is one stderr
+/// line; no snapshot, a star that is not there and a bare name two owners share are refused.
+fn star_read(data: &Path, target: &str) -> Result<(StarFacts, Vec<Warning>), Fail> {
     let Some((repo, number)) = target
         .rsplit_once('#')
         .and_then(|(repo, n)| Some((repo, n.parse::<u64>().ok()?)))
@@ -2239,13 +2202,27 @@ fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
             format!("switchboard: star needs <repo>#<n>, got {target}"),
         ));
     };
-    let snaps = snapshots("star", data)?;
-    let full = guarded::resolve_repo(repo, snaps.iter().map(|s| s.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {}", error_text(&e))))?;
-    let snap = full.and_then(|full| snaps.iter().find(|s| s.repo == full));
-    let Some((snap, issue)) =
-        snap.and_then(|s| Some((s, s.issues.iter().find(|i| i.number == number)?)))
-    else {
+    let files = ledger_files();
+    let answer = read::star::load(data, files.as_deref(), repo, number).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("star", &warnings);
+        }
+        match e {
+            CoreError::Refused(_) => fail(1, format!("switchboard: {}", error_text(&e))),
+            _ => fail_core(&e, format!("switchboard star: {e}")),
+        }
+    })?;
+    warn_left_out_or_unread(
+        "star",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "job not shown",
+    );
+    if answer.no_snapshot {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    let Some(star) = answer.star else {
         return Err(Fail {
             code: 1,
             body: ErrorBody::new(
@@ -2254,35 +2231,11 @@ fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
             ),
         });
     };
-    let job = running_job(&snap.repo, number)
-        .map_err(|e| fail_core(&e, format!("switchboard star: {e}")))?;
-    Ok(Star {
-        repo: snap.repo.clone(),
-        number,
-        title: issue.title.clone(),
-        state: issue.state.clone(),
-        labels: issue.labels.clone(),
-        size: issue
-            .labels
-            .iter()
-            .find_map(|label| label.strip_prefix("size:"))
-            .map(str::to_string),
-        pr: snap
-            .pulls
-            .iter()
-            .find(|pr| pr.closes.contains(&number))
-            .map(|pr| StarPr {
-                number: pr.number,
-                state: pr.state.clone(),
-                review: gh_merge::review_text(pr),
-                ci: pr.ci_on_head.clone(),
-            }),
-        job,
-    })
+    Ok((star, answer.warnings))
 }
 
 /// The star as `star --json` prints it.
-fn star_json(star: &Star) -> Value {
+fn star_json(star: &StarFacts) -> Value {
     let job = match &star.job {
         Some(job) => json!(job),
         None => json!(NOT_RECORDED),
@@ -2304,9 +2257,9 @@ fn star_json(star: &Star) -> Value {
     })
 }
 
-/// MCP-1: the star as `star --json` prints it.
-pub(crate) fn star_answer(data: &Path, target: &str) -> Result<Value, Fail> {
-    star_facts(data, target).map(|star| star_json(&star))
+/// MCP-1: the star as `star --json` prints it, and the warnings beside it (`star_read`).
+pub(crate) fn star_answer(data: &Path, target: &str) -> Result<(Value, Vec<Warning>), Fail> {
+    star_read(data, target).map(|(star, warnings)| (star_json(&star), warnings))
 }
 
 /// MCP-1, REP-3 (#358): the reports as `reports --json` prints them, narrowed by `filter`, read
@@ -2319,7 +2272,7 @@ pub(crate) fn reports_answer(filter: &Filter) -> Result<Vec<Report>, Fail> {
 }
 
 /// One fact per line, the issue first.
-fn star_text(star: &Star) -> String {
+fn star_text(star: &StarFacts) -> String {
     let or_none = |value: Option<&str>| terminal_safe(value.unwrap_or("none"));
     let labels = if star.labels.is_empty() {
         "none".to_string()
@@ -2359,62 +2312,6 @@ fn ledger_files() -> Option<Vec<PathBuf>> {
         reports::state_dir(&pipeline, env.as_deref())
     });
     Some(joblog::ledger_files(&pipeline, &state))
-}
-
-/// The fleet job running on `repo#number`: the last ledger `start` event for it with no `end`
-/// after it, as `<lane> <model> on <machine>, attempt <n>`. `Ok(None)` when the pipeline
-/// checkout is not set, so the job log cannot be read.
-fn running_job(repo: &str, number: u64) -> Result<Option<Option<String>>, CoreError> {
-    let Some(files) = ledger_files() else {
-        return Ok(None);
-    };
-    let events = joblog::read_ledger(&files)?;
-    let short = repo.rsplit('/').next().unwrap_or(repo);
-    let ids = [format!("{repo}#{number}"), format!("{short}#{number}")];
-    let field = |event: &Value, key: &str| -> Option<String> {
-        match event.get(key)? {
-            Value::String(s) => Some(s.clone()),
-            Value::Number(n) => Some(n.to_string()),
-            _ => None,
-        }
-    };
-    let mut running: Option<&Value> = None;
-    for event in &events {
-        if !field(event, "id").is_some_and(|id| ids.contains(&id)) {
-            continue;
-        }
-        match event.get("event").and_then(Value::as_str) {
-            Some("start") => running = Some(event),
-            Some("end") => {
-                let same_machine = running.is_some_and(|start| {
-                    field(start, "machine").is_none()
-                        || field(event, "machine").is_none()
-                        || field(start, "machine") == field(event, "machine")
-                });
-                if same_machine {
-                    running = None;
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(Some(running.map(|start| {
-        let mut text = [field(start, "lane"), field(start, "model")]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if text.is_empty() {
-            text = "a job".to_string();
-        }
-        if let Some(machine) = field(start, "machine") {
-            text.push_str(&format!(" on {machine}"));
-        }
-        if let Some(attempt) = field(start, "attempt") {
-            text.push_str(&format!(", attempt {attempt}"));
-        }
-        text
-    })))
 }
 
 /// The toolchains the core probes, in the Loadout panel's order (`it.rs` `LOADOUT_TOOLCHAINS`).

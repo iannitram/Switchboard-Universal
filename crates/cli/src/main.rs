@@ -76,16 +76,7 @@ impl mcp::ReadCore for Core {
             .and_then(|v| v.as_u64())
             .map_or(usize::MAX, |n| n as usize);
         let answer = match tool {
-            "star" => {
-                let repo = text("repo")
-                    .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: repo is required"))?;
-                let issue = args
-                    .get("issue")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: issue is required"))?;
-                cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
-            }
-            "constellation" | "sky" | "waiting" => {
+            "constellation" | "sky" | "star" | "waiting" => {
                 return self
                     .call_with_warnings(tool, args)
                     .map(|(answer, _)| answer)
@@ -119,28 +110,38 @@ impl mcp::ReadCore for Core {
         tool: &str,
         args: &serde_json::Value,
     ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
-        let answer = match tool {
-            "constellation" => {
-                let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
-                    ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
-                })?;
-                cli::constellation_read(self.data()?, repo)
-            }
-            "sky" => cli::sky_read(self.data()?)
-                .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
-            "waiting" => {
-                let limit = args
-                    .get("limit")
-                    .and_then(|v| v.as_u64())
-                    .map_or(usize::MAX, |n| n as usize);
-                cli::waiting_items(self.data()?).and_then(|mut answer| {
-                    answer.items.truncate(limit);
-                    let items = serde_json::to_value(answer.items)?;
-                    Ok((items, answer.warnings))
-                })
-            }
-            other => return self.call(other, args).map(|answer| (answer, Vec::new())),
-        };
+        let answer =
+            match tool {
+                "constellation" => {
+                    let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
+                        ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
+                    })?;
+                    cli::constellation_read(self.data()?, repo)
+                }
+                "sky" => cli::sky_read(self.data()?)
+                    .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
+                "star" => {
+                    let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
+                        ErrorBody::new(ErrorCode::Usage, "star: repo is required")
+                    })?;
+                    let issue = args.get("issue").and_then(|v| v.as_u64()).ok_or_else(|| {
+                        ErrorBody::new(ErrorCode::Usage, "star: issue is required")
+                    })?;
+                    cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
+                }
+                "waiting" => {
+                    let limit = args
+                        .get("limit")
+                        .and_then(|v| v.as_u64())
+                        .map_or(usize::MAX, |n| n as usize);
+                    cli::waiting_items(self.data()?).and_then(|mut answer| {
+                        answer.items.truncate(limit);
+                        let items = serde_json::to_value(answer.items)?;
+                        Ok((items, answer.warnings))
+                    })
+                }
+                other => return self.call(other, args).map(|answer| (answer, Vec::new())),
+            };
         answer.map_err(|fail: cli::Fail| fail.body)
     }
 }
