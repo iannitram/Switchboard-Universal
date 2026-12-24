@@ -18,8 +18,10 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use cli::{repo_known, run_with, Writes};
+use cli::run_with;
+use switchboard_core::guarded::{repo_known, GuardedWrites};
 use switchboard_core::waiting::{Item, Source};
+use switchboard_core::CoreError;
 
 const NOW: i64 = 1_700_000_000;
 
@@ -30,28 +32,28 @@ struct Fake {
     refuse: Option<&'static str>,
     merged: RefCell<Vec<(String, u64)>>,
     waiting: RefCell<Vec<Item>>,
-    /// `knows_repo` answers false when set; `asked` records each repo it was asked about.
+    /// `full_repo` finds no repo when set; `asked` records each repo it was asked about.
     unknown: bool,
     asked: RefCell<Vec<String>>,
 }
 
-impl Writes for Fake {
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String> {
+impl GuardedWrites for Fake {
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
         if let Some(text) = self.refuse {
-            return Err(text.to_string());
+            return Err(CoreError::Refused(text.to_string()));
         }
         self.merged.borrow_mut().push((repo.to_string(), pr));
         Ok(())
     }
 
-    fn waiting(&self, item: &Item) -> Result<(), String> {
-        self.waiting.borrow_mut().push(item.clone());
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        self.waiting.borrow_mut().push(item);
         Ok(())
     }
 
-    fn knows_repo(&self, repo: &str) -> Result<bool, String> {
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
         self.asked.borrow_mut().push(repo.to_string());
-        Ok(!self.unknown)
+        Ok((!self.unknown).then(|| repo.to_string()))
     }
 }
 

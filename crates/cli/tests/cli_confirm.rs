@@ -16,9 +16,11 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use cli::{run_with, CliWrites, Writes};
+use cli::{run_with, CliWrites};
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::rules::{Caller, Face, Role};
 use switchboard_core::waiting::Item;
+use switchboard_core::CoreError;
 
 const NOW: i64 = 1_700_000_000;
 
@@ -28,28 +30,29 @@ struct Fake {
     answer: Option<Result<Vec<String>, String>>,
 }
 
-impl Writes for Fake {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
-        Err("no merge here".to_string())
+impl GuardedWrites for Fake {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
+        Err(CoreError::Refused("no merge here".to_string()))
     }
-    fn waiting(&self, _: &Item) -> Result<(), String> {
+    fn file(&self, _: Item) -> Result<(), CoreError> {
         Ok(())
     }
-    fn knows_repo(&self, _: &str) -> Result<bool, String> {
-        Ok(true)
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+        Ok(Some(repo.to_string()))
     }
     fn confirm_restore_new(
         &self,
         typed: &str,
         into: &str,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Vec<String>, CoreError> {
         self.confirmed
             .borrow_mut()
             .push((typed.to_string(), into.to_string(), caller.clone()));
         self.answer
             .clone()
             .unwrap_or_else(|| Ok(vec!["restore: done".to_string()]))
+            .map_err(CoreError::Refused)
     }
 }
 
@@ -64,7 +67,7 @@ fn folder(name: &str, job_worktree: bool) -> PathBuf {
     dir
 }
 
-fn run(argv: &[&str], cwd: &Path, writes: &dyn Writes) -> (ExitCode, String) {
+fn run(argv: &[&str], cwd: &Path, writes: &dyn GuardedWrites) -> (ExitCode, String) {
     let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
     let mut err: Vec<u8> = Vec::new();
     let code = run_with(&argv, cwd, NOW, writes, &mut err);

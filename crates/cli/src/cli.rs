@@ -4,9 +4,14 @@
 //! CLI-2: `switchboard refresh | backup <repo> | backup --all`, the GUI buttons.
 //! CLI-3: a repo archive (`archive <repo>`; nothing is ever deleted) or a restore over a live repo is refused and becomes a Waiting on you
 //! item; `--role <role> merge <repo>#<pr>` goes through CORE-3; inside a job worktree no role
-//! gives write actions. `--role budget-manager set_pool_cap <pool> <cap>` and `pool_edit <pool>
-//! [--plan <p>] [--cap <n>] [--reset <day time>] [--cost <n>]` edit a pool through
-//! `rules::guard_pool_edit` and `budget::save_pool_edit`, as MCP's tools do (#357, #374).
+//! gives write actions. These writes, with `drop` and `confirm restore`, go through
+//! `switchboard_core::guarded` with `CliWrites` as the adapter: the rules are there, and here are
+//! only the CLI's wording and exit codes. Under `--json` a guarded write gives the Error code of
+//! the core's error (`setting_missing` for an unset data or config folder); a `merge` failure is
+//! always `refused` or `in_job_worktree`.
+//! `--role budget-manager set_pool_cap <pool> <cap>` and `pool_edit <pool> [--plan <p>]
+//! [--cap <n>] [--reset <day time>] [--cost <n>]` edit a pool through `rules::guard_pool_edit`
+//! and `budget::save_pool_edit`, as MCP's tools do (#357, #374).
 //! `budget --refresh` re-reads the pools first (#374); `settings` prints the settings file (#373).
 //! The front door (#384): `ask`, `ask_as_job` and `rate`, in `cli_frontdoor.rs`.
 //! Workflow documents: `spec validate <file>` checks the core's typed spec without running it;
@@ -35,21 +40,28 @@ use switchboard_core::clock::{Clock, SystemClock, UnixSeconds};
 use switchboard_core::confirm;
 use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
 use switchboard_core::fleet::FleetBridge;
-use switchboard_core::fleet_errors::{self, FleetErrorRecord};
+use switchboard_core::fleet_errors;
 use switchboard_core::github::live;
 use switchboard_core::github::merge::{self as gh_merge, MergeJob};
 use switchboard_core::github::poll::{self, Poller};
 use switchboard_core::github::snapshot::SnapshotStore;
 use switchboard_core::github::transport::{GitHubTransport, HttpTransport};
-use switchboard_core::github::RepoSnapshot;
+use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
+use switchboard_core::read::budget::BudgetAnswer;
+use switchboard_core::read::errors::ErrorsAnswer;
+use switchboard_core::read::reports::ReportsRead;
+use switchboard_core::read::sky::{SkyAnswer, SkyRow};
+use switchboard_core::read::star::StarFacts;
+use switchboard_core::read::waiting::WaitingAnswer;
+use switchboard_core::read::{self, Warning};
 use switchboard_core::reports::{self, Filter, Report};
 use switchboard_core::rules::{self, Caller, Face, GuardedAction, Role, Verdict};
 use switchboard_core::settings::{self, Settings};
 use switchboard_core::sky;
-use switchboard_core::waiting::{self, guarded_item, Item, LocalItems};
+use switchboard_core::waiting::{self, Item};
 
 #[path = "cli_frontdoor.rs"]
 pub mod frontdoor;
@@ -92,89 +104,9 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      autopilot <roadmap | review | merge | weekly | satellite> [--dry-run] | \
                      autopilot status | spec validate <file> | roadmap lint <clone> | mcp>";
 
-/// The writes a CLI command can reach (CLI-3). The real ones are `CliWrites`; the tests pass
-/// fakes.
-pub trait Writes {
-    /// GH-5: merge only with a PASS on the head and CI green, through `merge_pr.py`. An error
-    /// is the refusal text.
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String>;
-    /// WAIT-1: add one Waiting on you item.
-    fn waiting(&self, item: &Item) -> Result<(), String>;
-    /// Whether Switchboard knows `repo` (a stored snapshot of `owner/name`, or a bare name).
-    /// An error is the reason it cannot tell.
-    fn knows_repo(&self, repo: &str) -> Result<bool, String>;
-    /// The `owner/name` that `repo` names among the repos Switchboard knows (#346): `Ok(None)`
-    /// when it knows none, an error when a bare name matches more than one owner or it cannot
-    /// tell. The default asks `knows_repo` and keeps `repo` as given.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        self.knows_repo(repo)
-            .map(|known| known.then(|| repo.to_string()))
-    }
-    /// #347: turn down every waiting request for `action` (`confirm::drop_requests_for`). `Ok`
-    /// is one line for each request dropped, an error the refusal text. The default has no
-    /// Waiting list to drop from.
-    fn drop_requests(
-        &self,
-        action: &GuardedAction,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let _ = (action, caller);
-        Err("drop: no Waiting on you list here".to_string())
-    }
-    /// #426: confirm the waiting request to restore `typed` (an `owner/name`, as typed) into the
-    /// new private repo `into` (`confirm::confirm_into`). `Ok` is the plain lines of what was
-    /// done, an error the refusal text. The default has no Waiting on you list to confirm from.
-    fn confirm_restore_new(
-        &self,
-        typed: &str,
-        into: &str,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let _ = (typed, into, caller);
-        Err("confirm: no Waiting on you list here".to_string())
-    }
-}
-
-/// Whether `repo` names one of `known` (each `owner/name`): the whole `owner/name`, or, when
-/// `repo` has no `/`, the name part.
-pub fn repo_known(repo: &str, known: &[String]) -> bool {
-    known
-        .iter()
-        .any(|full| full == repo || (!repo.contains('/') && full.rsplit('/').next() == Some(repo)))
-}
-
-/// #346: the one `owner/name` of `known` that `repo` names: the whole `owner/name`, or, when
-/// `repo` has no `/`, the only one whose name part it is. `Ok(None)` when none does; an error
-/// naming the matches when a bare name matches more than one owner.
-pub fn resolve_repo<'a>(
-    repo: &str,
-    known: impl IntoIterator<Item = &'a str>,
-) -> Result<Option<&'a str>, String> {
-    let known: Vec<&'a str> = known.into_iter().collect();
-    if let Some(full) = known.iter().find(|full| **full == repo) {
-        return Ok(Some(full));
-    }
-    if repo.contains('/') {
-        return Ok(None);
-    }
-    let mut matches: Vec<&'a str> = known
-        .into_iter()
-        .filter(|full| full.contains('/') && full.rsplit('/').next() == Some(repo))
-        .collect();
-    matches.sort_unstable();
-    matches.dedup();
-    match matches.as_slice() {
-        [] => Ok(None),
-        [one] => Ok(Some(one)),
-        many => Err(format!(
-            "{repo} matches {}; name it as <owner>/{repo}",
-            many.join(" and ")
-        )),
-    }
-}
-
-/// The real writes (CLI-3): a merge through GH-5 from the stored snapshot, and the Waiting on
-/// you item into the local items. `None` folders are named in the refusal.
+/// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored
+/// snapshot, and the Waiting on you item into the local items. `None` folders are named in the
+/// refusal.
 pub struct CliWrites {
     /// The app data folder: the snapshot store and `waiting/local.json`.
     pub data: Option<PathBuf>,
@@ -210,8 +142,13 @@ impl CliWrites {
             .as_deref()
             .ok_or("set SWITCHBOARD_DATA to the app data folder")?;
         let store = SnapshotStore::new(data);
-        let snaps = readable_snapshots(&store, repo)?;
-        let full = resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))?;
+        // An unreadable snapshot's error names a file: made safe for the terminal.
+        let snaps = guarded::snapshots_for(&store, repo).map_err(|e| match e {
+            CoreError::Refused(why) => terminal_safe(&why),
+            other => other.to_string(),
+        })?;
+        let full = guarded::resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))
+            .map_err(|e| error_text(&e))?;
         let snap = full
             .and_then(|full| snaps.iter().find(|snap| snap.repo == full))
             .ok_or_else(|| format!("no snapshot of {repo}; run switchboard refresh"))?;
@@ -233,8 +170,9 @@ impl CliWrites {
         if !clone.is_dir() {
             return Err(format!("no clone at {}", clone.display()));
         }
-        // Only `--role project-manager` outside a job worktree reaches `Writes::merge` (the
-        // guard in `write_command`), so this is the caller that was allowed.
+        // Only `--role project-manager` outside a job worktree reaches `GuardedWrites::merge`
+        // (`guarded::ask`, here and in MCP's `guarded_merge`), so this is the caller that was
+        // allowed.
         let caller = Caller {
             face: Face::Cli,
             role: Some(Role::ProjectManager),
@@ -270,127 +208,82 @@ impl CliWrites {
     }
 }
 
-impl Writes for CliWrites {
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String> {
+impl GuardedWrites for CliWrites {
+    /// Every failure is `Refused` with the `merge <repo>#<pr>:` prefix, so both faces that run
+    /// this merge answer alike.
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
         self.try_merge(repo, pr)
-            .map_err(|why| format!("merge {repo}#{pr}: {why}"))
+            .map_err(|why| CoreError::Refused(format!("merge {repo}#{pr}: {why}")))
     }
 
     /// WAIT-1: the item goes into the local items; asking twice, from any face, keeps one.
-    fn waiting(&self, item: &Item) -> Result<(), String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("waiting: set SWITCHBOARD_DATA to the app data folder")?;
-        LocalItems::new(data)
-            .add_new(item.clone())
-            .map(|_| ())
-            .map_err(|e| format!("waiting: {e}"))
-    }
-
-    /// The repos of the stored snapshots, from the app data folder.
-    fn knows_repo(&self, repo: &str) -> Result<bool, String> {
-        self.full_repo(repo).map(|full| full.is_some())
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        guarded::file(self.data_folder()?, item)
     }
 
     /// #346: `repo` resolved against the stored snapshots' `owner/name`s.
-    fn full_repo(&self, repo: &str) -> Result<Option<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("set SWITCHBOARD_DATA to the app data folder")?;
-        let snaps = readable_snapshots(&SnapshotStore::new(data), repo)?;
-        resolve_repo(repo, snaps.iter().map(|snap| snap.repo.as_str()))
-            .map(|full| full.map(str::to_string))
-    }
-
-    fn confirm_restore_new(
-        &self,
-        typed: &str,
-        into: &str,
-        caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        self.try_confirm_restore_new(typed, into, caller)
+    fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+        guarded::full_repo(self.data_folder()?, repo)
     }
 
     fn drop_requests(
         &self,
         action: &GuardedAction,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("drop: set SWITCHBOARD_DATA to the app data folder")?;
-        confirm::drop_requests_for(data, action, caller)
-            .map(|dropped| dropped.lines)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => why,
-                other => format!("drop: {other}"),
-            })
+    ) -> Result<Vec<String>, CoreError> {
+        confirm::drop_requests_for(self.data_folder()?, action, caller).map(|dropped| dropped.lines)
     }
-}
 
-impl CliWrites {
-    /// #426: the restore of `typed`'s backup into `into`, through `confirm::confirm_into` as the
-    /// app confirms it, the settings read from the app config folder.
-    fn try_confirm_restore_new(
+    /// #426: the restore of `typed`'s backup into `into`, the settings read from the app config
+    /// folder. They are read only when a request waits: with none, the core says so, whatever
+    /// the config folder holds. Were one filed between the two looks, the default settings name
+    /// no backup folder, so the restore stops before it reads or changes anything.
+    fn confirm_restore_new(
         &self,
         typed: &str,
         into: &str,
         caller: &Caller,
-    ) -> Result<Vec<String>, String> {
-        let data = self
-            .data
-            .as_deref()
-            .ok_or("confirm: set SWITCHBOARD_DATA to the app data folder")?;
+    ) -> Result<Vec<String>, CoreError> {
+        let data = self.data_folder()?;
         let action = GuardedAction::RestoreOverLive {
             repo: typed.to_string(),
         };
-        let text = match confirm::request_text_for(data, &action) {
-            Ok(Some(text)) => text,
-            Ok(None) => {
-                return Err(format!(
-                    "restore over {typed}: no such request is waiting on you; nothing was changed"
-                ))
-            }
-            Err(e) => return Err(format!("confirm: {e}")),
+        let settings = if confirm::request_text_for(data, &action)?.is_some() {
+            let config = config_dir().ok_or(CoreError::MissingPath(guarded::CONFIG_FOLDER))?;
+            settings::load(&config.join("settings.json"))?
+        } else {
+            Settings::default()
         };
-        let config = config_dir()
-            .ok_or_else(|| format!("confirm: set {CONFIG_ENV} to the app config folder"))?;
-        let settings =
-            settings::load(&config.join("settings.json")).map_err(|e| format!("confirm: {e}"))?;
-        confirm::confirm_into(&settings, data, &text, typed, Some(into), caller)
-            .map(|done| {
-                let mut lines = vec![format!("{}: done", done.what)];
-                lines.extend(done.lines);
-                if !done.cleared {
-                    lines.push("The request stays in Waiting on you.".to_string());
-                }
-                lines
-            })
-            .map_err(|e| match e {
-                CoreError::Refused(why) => why,
-                other => format!("confirm: {other}"),
-            })
+        let done = guarded::confirm_restore_new(&settings, data, typed, into, caller)?;
+        let mut lines = vec![format!("{}: done", done.what)];
+        lines.extend(done.lines);
+        if !done.cleared {
+            lines.push("The request stays in Waiting on you.".to_string());
+        }
+        Ok(lines)
     }
 }
 
-/// The stored snapshots for a write on `repo`. A snapshot file that does not read and could be
-/// `repo` (its `owner/name`, or the name part for a bare name) is the error, so `merge` and
-/// `delete` never work from a view missing the repo they name, nor pick another owner's repo of
-/// the same name (#350).
-fn readable_snapshots(store: &SnapshotStore, repo: &str) -> Result<Vec<RepoSnapshot>, String> {
-    let (snaps, bad) = store.load_each().map_err(|e| e.to_string())?;
-    match bad
-        .iter()
-        .find(|file| repo_known(repo, std::slice::from_ref(&file.repo)))
-    {
-        Some(file) => Err(format!(
-            "{}; run switchboard refresh",
-            terminal_safe(&file.error)
-        )),
-        None => Ok(snaps),
+impl CliWrites {
+    /// The app data folder, or the error that names it.
+    fn data_folder(&self) -> Result<&Path, CoreError> {
+        self.data
+            .as_deref()
+            .ok_or(CoreError::MissingPath(guarded::DATA_FOLDER))
+    }
+}
+
+/// A core error as the CLI words it. The command's prefix is the caller's to add.
+fn error_text(error: &CoreError) -> String {
+    match error {
+        CoreError::Refused(why) => why.clone(),
+        CoreError::MissingPath(guarded::DATA_FOLDER) => {
+            format!("set {DATA_ENV} to the app data folder")
+        }
+        CoreError::MissingPath(guarded::CONFIG_FOLDER) => {
+            format!("set {CONFIG_ENV} to the app config folder")
+        }
+        other => other.to_string(),
     }
 }
 
@@ -402,7 +295,9 @@ pub(crate) fn real_merge(repo: &str, pr: u64) -> Result<(), String> {
         // Cannot tell where we are: fail closed, no writes.
         Err(_) => true,
     };
-    CliWrites::from_env(in_job_worktree).merge(repo, pr)
+    CliWrites::from_env(in_job_worktree)
+        .merge(repo, pr)
+        .map_err(|e| error_text(&e))
 }
 
 /// A transport that only answers with why there is no GitHub token.
@@ -524,7 +419,7 @@ pub fn run_with(
     argv: &[String],
     cwd: &Path,
     now: UnixSeconds,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let json_requested = argv.iter().any(|word| word == "--json");
@@ -955,7 +850,7 @@ fn write_command(
     args: &super::Args,
     cwd: &Path,
     now: UnixSeconds,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let command = match args.command.first().map(String::as_str).unwrap_or_default() {
@@ -1009,55 +904,53 @@ fn write_command(
     };
     // `archive` and `restore` of a repo Switchboard does not know write nothing (fail closed
     // when it cannot tell); a bare name is stored as the one `owner/name` it names (#346), so
-    // the item links to the repo and asking with either spelling keeps one item.
-    let mut action = action;
-    match &mut action {
-        GuardedAction::DeleteRepo { repo } | GuardedAction::RestoreOverLive { repo } => {
-            match writes.full_repo(repo) {
-                Ok(Some(full)) => *repo = full,
-                Ok(None) => {
-                    return die(
-                        ErrorCode::NotFound,
-                        1,
-                        format!("switchboard: no such repo: {repo}"),
-                        None,
-                        args.json,
-                        err,
-                    );
-                }
-                Err(e) => {
-                    return die(
-                        ErrorCode::Refused,
-                        1,
-                        format!("switchboard: {command}: {e}"),
-                        None,
-                        args.json,
-                        err,
-                    );
-                }
+    // the item links to the repo and asking with either spelling keeps one item. A merge is left
+    // as typed: `GuardedWrites::merge` resolves it.
+    let action = match resolve_action(command, action, false, args.json, writes, err) {
+        Ok(action) => action,
+        Err(code) => return code,
+    };
+    match guarded::ask(&guard_for(args, cwd), &action, "the CLI", now, writes) {
+        Ok(Asked::Merged) => emit(&format!("{}: done\n", guarded::request_text(&action))),
+        Ok(Asked::Waiting { refusal, filed }) => {
+            if let Err(e) = filed {
+                let _ = writeln!(err, "waiting: {}", error_text(&e));
             }
+            refuse(err, &refusal, args.json)
         }
-        // A merge never asks here: `Writes::merge` resolves the repo itself and refuses a bare
-        // name that matches more than one owner.
-        GuardedAction::Merge { .. } => {}
+        Err(e) => refuse_error(err, &error_text(&e), &e, args.json),
     }
-    match rules::guard(&guard_for(args, cwd), &action) {
-        Verdict::Allow => match &action {
-            GuardedAction::Merge { repo, pr } => match writes.merge(repo, *pr) {
-                Ok(()) => emit(&format!("merge {repo}#{pr}: done\n")),
-                Err(text) => refuse(err, &text, args.json),
-            },
-            // The guard allows only a merge from the CLI (CORE-3).
-            _ => refuse(err, &request_text(&action), args.json),
-        },
-        Verdict::ToWaiting(text) => {
-            let asked = format!("I was asked from the CLI to {}", request_text(&action));
-            if let Err(e) = writes.waiting(&guarded_item(&action, &asked, now)) {
-                let _ = writeln!(err, "{e}");
-            }
-            refuse(err, &text, args.json)
+}
+
+/// `guarded::resolve` for `command`: the action with its repo named in full, or the exit code of
+/// the refusal it has already printed.
+fn resolve_action(
+    command: &str,
+    action: GuardedAction,
+    as_written: bool,
+    json: bool,
+    writes: &dyn GuardedWrites,
+    err: &mut dyn Write,
+) -> Result<GuardedAction, ExitCode> {
+    let typed = match &action {
+        GuardedAction::Merge { repo, .. }
+        | GuardedAction::DeleteRepo { repo }
+        | GuardedAction::RestoreOverLive { repo } => repo.clone(),
+    };
+    match guarded::resolve(action, as_written, writes) {
+        Ok(Some(action)) => Ok(action),
+        Ok(None) => Err(die(
+            ErrorCode::NotFound,
+            1,
+            format!("switchboard: no such repo: {typed}"),
+            None,
+            json,
+            err,
+        )),
+        Err(e) => {
+            let text = format!("switchboard: {command}: {}", terminal_safe(&error_text(&e)));
+            Err(refuse_error(err, &text, &e, json))
         }
-        Verdict::Refuse(text) => refuse(err, &text, args.json),
     }
 }
 
@@ -1071,7 +964,7 @@ fn write_command(
 fn drop_command(
     args: &super::Args,
     cwd: &Path,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let words: Vec<&str> = args.command[1..].iter().map(String::as_str).collect();
@@ -1088,38 +981,19 @@ fn drop_command(
             );
         }
     };
-    let repo = match writes.full_repo(repo) {
-        Ok(Some(full)) => full,
-        Ok(None) if repo.contains('/') => repo.to_string(),
-        Ok(None) => {
-            return die(
-                ErrorCode::NotFound,
-                1,
-                format!("switchboard: no such repo: {repo}"),
-                None,
-                args.json,
-                err,
-            );
-        }
-        Err(e) => {
-            return die(
-                ErrorCode::Refused,
-                1,
-                format!("switchboard: drop: {e}"),
-                None,
-                args.json,
-                err,
-            );
-        }
-    };
+    let repo = repo.to_string();
     let action = if kind != "restore" {
         GuardedAction::DeleteRepo { repo }
     } else {
         GuardedAction::RestoreOverLive { repo }
     };
+    let action = match resolve_action("drop", action, true, args.json, writes, err) {
+        Ok(action) => action,
+        Err(code) => return code,
+    };
     match writes.drop_requests(&action, &guard_for(args, cwd)) {
         Ok(lines) => emit(&format!("{}\n", lines.join("\n"))),
-        Err(text) => refuse(err, &text, args.json),
+        Err(e) => refuse_prefixed(err, "drop", &e, args.json),
     }
 }
 
@@ -1130,13 +1004,13 @@ fn drop_command(
 /// core checks it again. No role is allowed, as the confirm is mine; nothing inside a job
 /// worktree. Only a restore into a new repo is confirmed here: an archive, and a restore over
 /// a live repo, are confirmed in the app (CORE-3).
-/// It goes through `Writes::confirm_restore_new`, `confirm::request_text_for` and
+/// It goes through `GuardedWrites::confirm_restore_new` to `guarded::confirm_restore_new` and
 /// `confirm::confirm_into`, under `rules::guard_restore_new`.
 fn confirm_command(
     args: &super::Args,
     into: Option<&str>,
     cwd: &Path,
-    writes: &dyn Writes,
+    writes: &dyn GuardedWrites,
     err: &mut dyn Write,
 ) -> ExitCode {
     let words: Vec<&str> = args.command[1..].iter().map(String::as_str).collect();
@@ -1173,7 +1047,7 @@ fn confirm_command(
     };
     match writes.confirm_restore_new(typed, into, &caller) {
         Ok(lines) => emit(&format!("{}\n", lines.join("\n"))),
-        Err(text) => refuse(err, &text, args.json),
+        Err(e) => refuse_prefixed(err, "confirm", &e, args.json),
     }
 }
 
@@ -1206,15 +1080,6 @@ fn guard_for(args: &super::Args, cwd: &Path) -> Caller {
     }
 }
 
-/// The action as the guard words it, e.g. `archive owner/switchboard`: `delete` archives.
-fn request_text(action: &GuardedAction) -> String {
-    match action {
-        GuardedAction::Merge { repo, pr } => format!("merge {repo}#{pr}"),
-        GuardedAction::DeleteRepo { repo } => format!("archive {repo}"),
-        GuardedAction::RestoreOverLive { repo } => format!("restore over {repo}"),
-    }
-}
-
 /// A refusal: its text on stderr, exit 1.
 pub(crate) fn refuse(err: &mut dyn Write, text: &str, json: bool) -> ExitCode {
     let code = if rules::is_job_worktree_refusal(text) {
@@ -1223,6 +1088,27 @@ pub(crate) fn refuse(err: &mut dyn Write, text: &str, json: bool) -> ExitCode {
         ErrorCode::Refused
     };
     die(code, 1, text.to_string(), None, json, err)
+}
+
+/// A core error from a guarded write: `text` on stderr, exit 1, with the error's own code under
+/// `--json` unless the text is the job worktree refusal.
+fn refuse_error(err: &mut dyn Write, text: &str, error: &CoreError, json: bool) -> ExitCode {
+    let code = if rules::is_job_worktree_refusal(text) {
+        ErrorCode::InJobWorktree
+    } else {
+        ErrorBody::from(error).code
+    };
+    die(code, 1, text.to_string(), None, json, err)
+}
+
+/// `refuse_error` for `drop` and `confirm`: a refusal is printed as it is, any other error after
+/// the command's name.
+fn refuse_prefixed(err: &mut dyn Write, command: &str, error: &CoreError, json: bool) -> ExitCode {
+    let text = match error {
+        CoreError::Refused(why) => why.clone(),
+        other => format!("{command}: {}", error_text(other)),
+    };
+    refuse_error(err, &text, error, json)
 }
 
 /// `<repo>#<pr>`: a non-empty repo and a PR number from 1.
@@ -1699,15 +1585,15 @@ fn data_or_fail() -> Result<PathBuf, Fail> {
 
 /// `switchboard budget`: one line per pool (text, with Claude's labelled estimate) or the
 /// `BudgetSnapshot` JSON (`--json`). `--refresh` (BUD-3, #374) re-reads every pool that has a
-/// reader first, as the app's timer does (`budget::refresh_with_claude`).
+/// reader first (`read::budget::refresh`), as the app's timer does.
 fn budget(json: bool, refresh: bool) -> ExitCode {
-    let snapshot = if refresh {
+    let answer = if refresh {
         budget_refreshed_rows()
     } else {
         budget_rows()
     };
-    let snapshot = match snapshot {
-        Ok(snapshot) => snapshot,
+    let snapshot = match answer {
+        Ok(answer) => answer.snapshot,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -1717,18 +1603,43 @@ fn budget(json: bool, refresh: bool) -> ExitCode {
     }
 }
 
-/// MCP-1 + BUD-4: the pool rows and Claude's estimate `budget` prints.
-pub(crate) fn budget_rows() -> Result<budget::BudgetSnapshot, Fail> {
+/// MCP-1 + BUD-4: the pool rows and Claude's estimate `budget` prints, with the warnings beside
+/// them (`read::budget::load`). Each warning is one stderr line.
+pub(crate) fn budget_rows() -> Result<BudgetAnswer, Fail> {
     let root = pipeline_or_fail()?;
-    budget::read_with_claude(&FleetBridge::new(&root), &SystemClock)
-        .map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))
+    budget_warned(read::budget::load(&FleetBridge::new(&root), &SystemClock))
 }
 
 /// BUD-3 + BUD-4 (#374): the pool rows and Claude's estimate after `fleet budget --refresh`.
-fn budget_refreshed_rows() -> Result<budget::BudgetSnapshot, Fail> {
+fn budget_refreshed_rows() -> Result<BudgetAnswer, Fail> {
     let root = pipeline_or_fail()?;
-    budget::refresh_with_claude(&FleetBridge::new(&root), &SystemClock)
-        .map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))
+    budget_warned(read::budget::refresh(
+        &FleetBridge::new(&root),
+        &SystemClock,
+    ))
+}
+
+/// The read with its warnings said on stderr, or the failure in `budget`'s words.
+fn budget_warned(answer: Result<BudgetAnswer, CoreError>) -> Result<BudgetAnswer, Fail> {
+    let answer = answer.map_err(|e| fail_core(&e, format!("switchboard budget: {e}")))?;
+    for line in budget_lines(&answer.warnings) {
+        eprintln!("{line}");
+    }
+    Ok(answer)
+}
+
+/// One stderr line per warning of a `budget` read.
+fn budget_lines(warnings: &[Warning]) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            format!(
+                "switchboard budget: {}: {}",
+                terminal_safe(&warning.file),
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
 }
 
 /// One line per pool, in row order, with what the budget panel shows (BUD-1, #361):
@@ -1769,80 +1680,49 @@ fn budget_text(snapshot: &budget::BudgetSnapshot) -> String {
     out
 }
 
-/// Every stored snapshot in the data folder, or the failure saying why there is none.
-fn snapshots(command: &str, data: &Path) -> Result<Vec<RepoSnapshot>, Fail> {
-    match SnapshotStore::new(data).load_each() {
-        Ok((snaps, bad)) if snaps.is_empty() => {
-            warn_unreadable(command, &bad);
-            Err(fail(1, NO_SNAPSHOT.to_string()))
+/// #375: what `errors` prints and the MCP `errors` tool returns, with the warnings beside it
+/// (`read::errors::load`). Skipped lines of the errors file and each snapshot file left out are
+/// one stderr line each.
+pub(crate) fn errors_read(data: &Path) -> Result<ErrorsAnswer, Fail> {
+    let answer = read::errors::load(data).map_err(|e| {
+        // The error carries no warnings; the skipped lines are said first.
+        if let Ok(recorded) = fleet_errors::load(data) {
+            for line in errors_lines(data, recorded.skipped, &[]) {
+                eprintln!("{line}");
+            }
         }
-        Ok((snaps, bad)) => {
-            warn_unreadable(command, &bad);
-            Ok(snaps)
-        }
-        Err(e) => Err(fail_core(&e, format!("switchboard {command}: {e}"))),
+        fail_core(&e, format!("switchboard errors: {e}"))
+    })?;
+    for line in errors_lines(data, answer.skipped_lines, &answer.warnings) {
+        eprintln!("{line}");
     }
+    Ok(answer)
 }
 
-/// GH-1 (#350): name each snapshot file that does not read on stderr; the views show the rest.
-fn warn_unreadable(command: &str, bad: &[switchboard_core::github::snapshot::Unreadable]) {
-    for file in bad {
-        eprintln!(
-            "switchboard {command}: {}; skipped, run switchboard refresh",
-            terminal_safe(&file.error)
-        );
-    }
-}
-
-/// #375 (CORE-2, IT-2): what `errors` prints and the MCP `errors` tool returns: the fleet
-/// errors the app recorded (`fleet_errors::load`, the list the app shows), newest first; how
-/// many lines of the file did not read; and the open IT tickets in the stored snapshots.
-#[derive(Debug)]
-pub(crate) struct ErrorsAnswer {
-    pub fleet_errors: Vec<FleetErrorRecord>,
-    pub skipped_lines: usize,
-    pub it_tickets: Vec<it::ItTicket>,
-}
-
-/// #375: the errors and tickets in `data`. A snapshot file that does not read is named on
-/// stderr and the rest are used; no snapshot is no tickets, not a failure. Damaged lines of the
-/// errors file are counted in `skipped_lines` and named on stderr.
-pub(crate) fn errors_answer(data: &Path) -> Result<ErrorsAnswer, Fail> {
-    let recorded =
-        fleet_errors::load(data).map_err(|e| fail_core(&e, format!("switchboard errors: {e}")))?;
-    if recorded.skipped > 0 {
-        eprintln!(
-            "switchboard errors: {} line(s) of {} did not read; skipped",
-            recorded.skipped,
+/// The stderr lines of an `errors` read: the count of skipped lines of the errors file, then one
+/// per warning about another file (the errors file's own warning says the same as the count).
+fn errors_lines(data: &Path, skipped: usize, warnings: &[Warning]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if skipped > 0 {
+        lines.push(format!(
+            "switchboard errors: {skipped} line(s) of {} did not read; skipped",
             fleet_errors::FLEET_ERRORS_FILE
-        );
+        ));
     }
-    let (snaps, bad) = SnapshotStore::new(data)
-        .load_each()
-        .map_err(|e| fail_core(&e, format!("switchboard errors: {e}")))?;
-    warn_unreadable("errors", &bad);
-    Ok(ErrorsAnswer {
-        fleet_errors: recorded.errors.iter().map(FleetErrorRecord::from).collect(),
-        skipped_lines: recorded.skipped,
-        it_tickets: it::open_tickets(&snaps),
-    })
-}
-
-impl ErrorsAnswer {
-    /// `{"fleet_errors": [..], "skipped_lines": n, "it_tickets": [..]}`.
-    pub(crate) fn to_json(&self) -> Value {
-        json!({
-            "fleet_errors": self.fleet_errors,
-            "skipped_lines": self.skipped_lines,
-            "it_tickets": self.it_tickets,
-        })
-    }
+    let errors_file = fleet_errors::path(data).display().to_string();
+    let others: Vec<Warning> = warnings
+        .iter()
+        .filter(|warning| warning.file != errors_file)
+        .cloned()
+        .collect();
+    lines.extend(left_out_lines("errors", &others, &[], ""));
+    lines
 }
 
 /// `switchboard errors`: the recorded fleet errors, newest first, then the open IT tickets
 /// (text), or both as one JSON object (`--json`). Read only.
 fn errors_command(json: bool) -> ExitCode {
-    let answer = match data_or_fail().and_then(|data| errors_answer(&data)) {
+    let answer = match data_or_fail().and_then(|data| errors_read(&data)) {
         Ok(answer) => answer,
         Err(fail) => return exit_with(fail, json),
     };
@@ -2000,7 +1880,7 @@ fn errors_text(answer: &ErrorsAnswer) -> String {
 /// is not read yet (U7).
 fn waiting(json: bool) -> ExitCode {
     let items = match data_or_fail().and_then(|data| waiting_items(&data)) {
-        Ok(items) => items,
+        Ok(answer) => answer.items,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -2009,23 +1889,60 @@ fn waiting(json: bool) -> ExitCode {
     emit(&waiting_text(&items))
 }
 
-/// MCP-1: the items `waiting` prints, newest first.
-pub(crate) fn waiting_items(data: &Path) -> Result<Vec<Item>, Fail> {
-    let (snaps, bad) = SnapshotStore::new(data)
-        .load_each()
-        .map_err(|e| fail_core(&e, format!("switchboard waiting: {e}")))?;
-    warn_unreadable("waiting", &bad);
-    let local = LocalItems::new(data)
-        .load()
-        .map_err(|e| fail_core(&e, format!("switchboard waiting: {e}")))?;
-    if snaps.is_empty() && local.is_empty() {
+/// MCP-1: what `waiting` prints and the warnings beside it (`read::waiting::load`). Each warning
+/// is one stderr line; nothing read is refused.
+pub(crate) fn waiting_items(data: &Path) -> Result<WaitingAnswer, Fail> {
+    let answer = read::waiting::load(data, SystemClock.now()).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("waiting", &warnings);
+        }
+        fail_core(&e, format!("switchboard waiting: {e}"))
+    })?;
+    warn_left_out("waiting", &answer.warnings);
+    if answer.nothing_read {
         return Err(fail(1, NO_SNAPSHOT.to_string()));
     }
-    let priority = waiting::priority_items(data, SystemClock.now());
-    Ok(waiting::merge(vec![
-        waiting::assemble(&snaps, &local),
-        priority,
-    ]))
+    Ok(answer)
+}
+
+/// A read model's warnings, one stderr line each: `<reason>; skipped, run switchboard refresh`.
+fn warn_left_out(command: &str, warnings: &[Warning]) {
+    warn_left_out_or_unread(command, warnings, &[], "");
+}
+
+/// `warn_left_out`, but a warning that names one of the ledger `files` ends in `unread`, what
+/// the answer goes without.
+fn warn_left_out_or_unread(command: &str, warnings: &[Warning], files: &[PathBuf], unread: &str) {
+    for line in left_out_lines(command, warnings, files, unread) {
+        eprintln!("{line}");
+    }
+}
+
+/// The stderr lines of `warn_left_out_or_unread`, one per warning.
+fn left_out_lines(
+    command: &str,
+    warnings: &[Warning],
+    files: &[PathBuf],
+    unread: &str,
+) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            let ledger = files
+                .iter()
+                .any(|file| file.display().to_string() == warning.file);
+            let ending = if ledger {
+                unread
+            } else {
+                "skipped, run switchboard refresh"
+            };
+            format!(
+                "switchboard {command}: {}; {ending}",
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
 }
 
 /// One line per item, in list order: `<what> | <why> | <action> | <link>`; no items gives the
@@ -2067,23 +1984,44 @@ fn reports(json: bool, filter: &Filter) -> ExitCode {
             );
         }
     };
+    warn_threads(&shown.warnings());
     if json {
-        return print_json("reports", serde_json::to_string_pretty(&shown));
+        return print_json("reports", serde_json::to_string_pretty(&shown.reports));
     }
-    let refs: Vec<&Report> = shown.iter().collect();
+    let refs: Vec<&Report> = shown.reports.iter().collect();
     emit(&reports_text(&refs))
 }
 
-/// The reports on disk for the pipeline checkout at `root`, newest first, narrowed by `filter`.
+/// The chat threads a `reports` read left out, one stderr line each.
+fn warn_threads(warnings: &[Warning]) {
+    for line in thread_lines(warnings) {
+        eprintln!("{line}");
+    }
+}
+
+/// The stderr lines of `warn_threads`, one per warning.
+fn thread_lines(warnings: &[Warning]) -> Vec<String> {
+    warnings
+        .iter()
+        .map(|warning| {
+            format!(
+                "switchboard reports: {}: {}; left out",
+                terminal_safe(&warning.file),
+                terminal_safe(&warning.reason)
+            )
+        })
+        .collect()
+}
+
+/// The reports for the pipeline checkout at `root` (`read::reports::load`), narrowed by `filter`.
 /// `state` is the `FLEET_STATE_DIR` value; when it is not set the fleet's own state folder is used.
 fn load_reports(
     root: &Path,
     state: Option<&std::ffi::OsStr>,
     data: Option<&Path>,
     filter: &Filter,
-) -> Result<Vec<Report>, CoreError> {
-    let threads = data.map(reports::thread_rows).unwrap_or_default();
-    reports::load(&FleetBridge::new(root), state, &threads, Some(filter))
+) -> Result<ReportsRead, CoreError> {
+    read::reports::load(&FleetBridge::new(root), state, data, Some(filter))
 }
 
 /// Each report in list order with the five parts the Reports view shows (REP-1, #361): the head
@@ -2169,21 +2107,11 @@ fn print_json(command: &str, json: serde_json::Result<String>) -> ExitCode {
     }
 }
 
-/// One constellation as `sky` prints it.
-struct SkyRow {
-    repo: String,
-    brightness: f64,
-    open: usize,
-    drifted: usize,
-    /// The priority copy's age in days, the same on every row (SKY-9, #345).
-    priority_age_days: Option<i64>,
-}
-
-/// `switchboard sky`: one row per repo in the Sky view's placement order, from the same
-/// `sky::model` the window paints.
+/// `switchboard sky`: one row per repo in the Sky view's placement order, from the read model the
+/// window reads (`read::sky`).
 fn sky_command(json: bool) -> ExitCode {
-    let rows = match data_or_fail().and_then(|data| sky_rows(&data)) {
-        Ok(rows) => rows,
+    let rows = match data_or_fail().and_then(|data| sky_read(&data)) {
+        Ok(answer) => answer.rows,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -2193,36 +2121,31 @@ fn sky_command(json: bool) -> ExitCode {
     }
 }
 
-/// The sky model and the snapshots it was built from.
-fn sky_model(data: &Path) -> Result<(sky::model::SkyModel, Vec<RepoSnapshot>), Fail> {
-    let snaps = snapshots("sky", data)?;
-    let events = ledger_events().map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
-    let model = sky::model::load_with_ledger(data, &events.unwrap_or_default(), SystemClock.now())
-        .map_err(|e| fail_core(&e, format!("switchboard sky: {e}")))?;
-    Ok((model, snaps))
-}
-
-/// MCP-1: the rows `sky` prints.
-fn sky_rows(data: &Path) -> Result<Vec<SkyRow>, Fail> {
-    let (model, snaps) = sky_model(data)?;
-    Ok(model
-        .constellations
-        .iter()
-        .map(|c| SkyRow {
-            repo: c.repo.clone(),
-            brightness: c.brightness,
-            open: snaps
-                .iter()
-                .find(|s| s.repo == c.repo)
-                .map_or(0, |s| s.issues.iter().filter(|i| i.state == "open").count()),
-            drifted: c.drift.len(),
-            priority_age_days: model.priority_age_days,
-        })
-        .collect())
+/// MCP-1: what `sky` prints and the warnings beside it (`read::sky::load`, with the ledger
+/// files `ledger_files` finds). Each warning is one stderr line; no snapshot is refused.
+pub(crate) fn sky_read(data: &Path) -> Result<SkyAnswer, Fail> {
+    let files = ledger_files();
+    let answer = read::sky::load(data, files.as_deref(), SystemClock.now()).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("sky", &warnings);
+        }
+        fail_core(&e, format!("switchboard sky: {e}"))
+    })?;
+    warn_left_out_or_unread(
+        "sky",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "jobs in flight not shown",
+    );
+    if answer.model.is_none() {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    Ok(answer)
 }
 
 /// The rows as `sky --json` prints them.
-fn sky_json(rows: &[SkyRow]) -> Value {
+pub(crate) fn sky_json(rows: &[SkyRow]) -> Value {
     Value::Array(
         rows.iter()
             .map(|row| {
@@ -2238,30 +2161,44 @@ fn sky_json(rows: &[SkyRow]) -> Value {
     )
 }
 
-/// MCP-1: the sky rows as `sky --json` prints them.
-pub(crate) fn sky_answer(data: &Path) -> Result<Value, Fail> {
-    sky_rows(data).map(|rows| sky_json(&rows))
-}
-
-/// MCP-1: one repo's constellation from the sky model, as the window paints it. `<repo>` is
-/// `owner/name` or the bare name.
-pub(crate) fn constellation_answer(data: &Path, repo: &str) -> Result<Value, Fail> {
-    let (model, _) = sky_model(data)?;
-    let full = resolve_repo(repo, model.constellations.iter().map(|c| c.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {e}")))?;
-    let found = full.and_then(|full| model.constellations.iter().find(|c| c.repo == full));
-    match found {
-        Some(c) => {
-            serde_json::to_value(c).map_err(|e| fail(1, format!("switchboard constellation: {e}")))
-        }
-        None => Err(Fail {
+/// MCP-1: one repo's constellation as the window paints it, with the warnings beside it
+/// (`read::constellation::load`, with the ledger files `ledger_files` finds). `repo` is
+/// `owner/name` or the bare name. Each warning is one stderr line; no snapshot, a repo that is
+/// not there and a bare name two owners share are refused.
+pub(crate) fn constellation_read(data: &Path, repo: &str) -> Result<(Value, Vec<Warning>), Fail> {
+    let files = ledger_files();
+    let answer = read::constellation::load(data, files.as_deref(), SystemClock.now(), repo)
+        .map_err(|e| {
+            // The error carries no warnings; the snapshot files that do not read are named first.
+            if let Ok((_, warnings)) = read::snapshots(data) {
+                warn_left_out("sky", &warnings);
+            }
+            match e {
+                CoreError::Refused(_) => fail(1, format!("switchboard: {}", error_text(&e))),
+                _ => fail_core(&e, format!("switchboard sky: {e}")),
+            }
+        })?;
+    warn_left_out_or_unread(
+        "sky",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "jobs in flight not shown",
+    );
+    if answer.no_snapshot {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    let Some(c) = answer.constellation else {
+        return Err(Fail {
             code: 1,
             body: ErrorBody::new(
                 ErrorCode::NotFound,
                 format!("switchboard: no such repo: {repo}"),
             ),
-        }),
-    }
+        });
+    };
+    let value =
+        serde_json::to_value(c).map_err(|e| fail(1, format!("switchboard constellation: {e}")))?;
+    Ok((value, answer.warnings))
 }
 
 /// One line per repo: `<repo>: brightness <b>, <n> open, <d> drifted`, then the priority
@@ -2285,35 +2222,11 @@ fn sky_text(rows: &[SkyRow]) -> String {
     text
 }
 
-/// The PR that closes a star, as `star` prints it.
-struct StarPr {
-    number: u64,
-    state: String,
-    /// The last R25 verdict, `PASS` or `FAIL`, marked when not on the head (`review_text`).
-    review: Option<String>,
-    /// The combined check state on the head.
-    ci: String,
-}
-
-/// One issue as `star` prints it.
-struct Star {
-    repo: String,
-    number: u64,
-    title: String,
-    state: String,
-    labels: Vec<String>,
-    size: Option<String>,
-    pr: Option<StarPr>,
-    /// The fleet job running on it; `None` inside `Some` when the job log holds none, and the
-    /// outer `None` when the job log was not read (no pipeline checkout set).
-    job: Option<Option<String>>,
-}
-
 /// `switchboard star <repo>#<n>`: the facts the Sky view's star card shows. `<repo>` is
 /// `owner/name` or the bare name.
 fn star_command(target: &str, json: bool) -> ExitCode {
-    let star = match data_or_fail().and_then(|data| star_facts(&data, target)) {
-        Ok(star) => star,
+    let star = match data_or_fail().and_then(|data| star_read(&data, target)) {
+        Ok((star, _)) => star,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -2323,8 +2236,10 @@ fn star_command(target: &str, json: bool) -> ExitCode {
     }
 }
 
-/// MCP-1: the facts `star` prints for `<repo>#<n>`.
-fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
+/// MCP-1: the facts `star` prints for `<repo>#<n>` and the warnings beside them
+/// (`read::star::load`, with the ledger files `ledger_files` finds). Each warning is one stderr
+/// line; no snapshot, a star that is not there and a bare name two owners share are refused.
+fn star_read(data: &Path, target: &str) -> Result<(StarFacts, Vec<Warning>), Fail> {
     let Some((repo, number)) = target
         .rsplit_once('#')
         .and_then(|(repo, n)| Some((repo, n.parse::<u64>().ok()?)))
@@ -2335,13 +2250,27 @@ fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
             format!("switchboard: star needs <repo>#<n>, got {target}"),
         ));
     };
-    let snaps = snapshots("star", data)?;
-    let full = resolve_repo(repo, snaps.iter().map(|s| s.repo.as_str()))
-        .map_err(|e| fail(1, format!("switchboard: {e}")))?;
-    let snap = full.and_then(|full| snaps.iter().find(|s| s.repo == full));
-    let Some((snap, issue)) =
-        snap.and_then(|s| Some((s, s.issues.iter().find(|i| i.number == number)?)))
-    else {
+    let files = ledger_files();
+    let answer = read::star::load(data, files.as_deref(), repo, number).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("star", &warnings);
+        }
+        match e {
+            CoreError::Refused(_) => fail(1, format!("switchboard: {}", error_text(&e))),
+            _ => fail_core(&e, format!("switchboard star: {e}")),
+        }
+    })?;
+    warn_left_out_or_unread(
+        "star",
+        &answer.warnings,
+        files.as_deref().unwrap_or_default(),
+        "job not shown",
+    );
+    if answer.no_snapshot {
+        return Err(fail(1, NO_SNAPSHOT.to_string()));
+    }
+    let Some(star) = answer.star else {
         return Err(Fail {
             code: 1,
             body: ErrorBody::new(
@@ -2350,35 +2279,11 @@ fn star_facts(data: &Path, target: &str) -> Result<Star, Fail> {
             ),
         });
     };
-    let job = running_job(&snap.repo, number)
-        .map_err(|e| fail_core(&e, format!("switchboard star: {e}")))?;
-    Ok(Star {
-        repo: snap.repo.clone(),
-        number,
-        title: issue.title.clone(),
-        state: issue.state.clone(),
-        labels: issue.labels.clone(),
-        size: issue
-            .labels
-            .iter()
-            .find_map(|label| label.strip_prefix("size:"))
-            .map(str::to_string),
-        pr: snap
-            .pulls
-            .iter()
-            .find(|pr| pr.closes.contains(&number))
-            .map(|pr| StarPr {
-                number: pr.number,
-                state: pr.state.clone(),
-                review: gh_merge::review_text(pr),
-                ci: pr.ci_on_head.clone(),
-            }),
-        job,
-    })
+    Ok((star, answer.warnings))
 }
 
 /// The star as `star --json` prints it.
-fn star_json(star: &Star) -> Value {
+fn star_json(star: &StarFacts) -> Value {
     let job = match &star.job {
         Some(job) => json!(job),
         None => json!(NOT_RECORDED),
@@ -2400,22 +2305,25 @@ fn star_json(star: &Star) -> Value {
     })
 }
 
-/// MCP-1: the star as `star --json` prints it.
-pub(crate) fn star_answer(data: &Path, target: &str) -> Result<Value, Fail> {
-    star_facts(data, target).map(|star| star_json(&star))
+/// MCP-1: the star as `star --json` prints it, and the warnings beside it (`star_read`).
+pub(crate) fn star_answer(data: &Path, target: &str) -> Result<(Value, Vec<Warning>), Fail> {
+    star_read(data, target).map(|(star, warnings)| (star_json(&star), warnings))
 }
 
 /// MCP-1, REP-3 (#358): the reports as `reports --json` prints them, narrowed by `filter`, read
-/// the way the CLI and the app read them (`load_reports`).
-pub(crate) fn reports_answer(filter: &Filter) -> Result<Vec<Report>, Fail> {
+/// the way the CLI and the app read them (`load_reports`). Each chat thread left out is one
+/// stderr line.
+pub(crate) fn reports_answer(filter: &Filter) -> Result<ReportsRead, Fail> {
     let root = pipeline_or_fail()?;
     let env = std::env::var_os(reports::FLEET_STATE_DIR_ENV);
-    load_reports(&root, env.as_deref(), data_dir().as_deref(), filter)
-        .map_err(|e| fail_core(&e, format!("switchboard reports: {e}")))
+    let read = load_reports(&root, env.as_deref(), data_dir().as_deref(), filter)
+        .map_err(|e| fail_core(&e, format!("switchboard reports: {e}")))?;
+    warn_threads(&read.warnings());
+    Ok(read)
 }
 
 /// One fact per line, the issue first.
-fn star_text(star: &Star) -> String {
+fn star_text(star: &StarFacts) -> String {
     let or_none = |value: Option<&str>| terminal_safe(value.unwrap_or("none"));
     let labels = if star.labels.is_empty() {
         "none".to_string()
@@ -2444,74 +2352,17 @@ fn star_text(star: &Star) -> String {
     )
 }
 
-/// The fleet ledger's events; `Ok(None)` when the pipeline checkout is not set
-/// (`pipeline_dir`: `SWITCHBOARD_PIPELINE`, else `pipeline_repo` in settings.json, #359).
+/// The fleet ledger's files (`joblog::ledger_files`); `None` when the pipeline checkout is not
+/// set (`pipeline_dir`: `SWITCHBOARD_PIPELINE`, else `pipeline_repo` in settings.json, #359).
 /// The fleet state folder is `SWITCHBOARD_STATE` when set, else the one `reports` and the app
 /// read (`reports::state_dir`: `FLEET_STATE_DIR`, then the pipeline checkout's rule).
-fn ledger_events() -> Result<Option<Vec<Value>>, CoreError> {
-    let Some(pipeline) = pipeline_dir() else {
-        return Ok(None);
-    };
+fn ledger_files() -> Option<Vec<PathBuf>> {
+    let pipeline = pipeline_dir()?;
     let state = env_path(STATE_ENV).unwrap_or_else(|| {
         let env = std::env::var_os(reports::FLEET_STATE_DIR_ENV);
         reports::state_dir(&pipeline, env.as_deref())
     });
-    joblog::read_ledger(&joblog::ledger_files(&pipeline, &state)).map(Some)
-}
-
-/// The fleet job running on `repo#number`: the last ledger `start` event for it with no `end`
-/// after it, as `<lane> <model> on <machine>, attempt <n>`. `Ok(None)` when the pipeline
-/// checkout is not set, so the job log cannot be read.
-fn running_job(repo: &str, number: u64) -> Result<Option<Option<String>>, CoreError> {
-    let Some(events) = ledger_events()? else {
-        return Ok(None);
-    };
-    let short = repo.rsplit('/').next().unwrap_or(repo);
-    let ids = [format!("{repo}#{number}"), format!("{short}#{number}")];
-    let field = |event: &Value, key: &str| -> Option<String> {
-        match event.get(key)? {
-            Value::String(s) => Some(s.clone()),
-            Value::Number(n) => Some(n.to_string()),
-            _ => None,
-        }
-    };
-    let mut running: Option<&Value> = None;
-    for event in &events {
-        if !field(event, "id").is_some_and(|id| ids.contains(&id)) {
-            continue;
-        }
-        match event.get("event").and_then(Value::as_str) {
-            Some("start") => running = Some(event),
-            Some("end") => {
-                let same_machine = running.is_some_and(|start| {
-                    field(start, "machine").is_none()
-                        || field(event, "machine").is_none()
-                        || field(start, "machine") == field(event, "machine")
-                });
-                if same_machine {
-                    running = None;
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(Some(running.map(|start| {
-        let mut text = [field(start, "lane"), field(start, "model")]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if text.is_empty() {
-            text = "a job".to_string();
-        }
-        if let Some(machine) = field(start, "machine") {
-            text.push_str(&format!(" on {machine}"));
-        }
-        if let Some(attempt) = field(start, "attempt") {
-            text.push_str(&format!(", attempt {attempt}"));
-        }
-        text
-    })))
+    Some(joblog::ledger_files(&pipeline, &state))
 }
 
 /// The toolchains the core probes, in the Loadout panel's order (`it.rs` `LOADOUT_TOOLCHAINS`).
@@ -2635,8 +2486,112 @@ mod load_reports_tests {
             load_reports(&pipeline, Some(state.as_os_str()), None, &Filter::default()).unwrap();
         let _ = std::fs::remove_dir_all(&base);
 
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].id, "card-1");
+        assert_eq!(found.reports.len(), 1);
+        assert_eq!(found.reports[0].id, "card-1");
+    }
+}
+
+#[cfg(test)]
+mod left_out_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_file_says_refresh_and_a_ledger_file_says_what_is_not_shown() {
+        let ledger = PathBuf::from("state").join("ledger").join("m1.jsonl");
+        let warning = |file: &str, reason: &str| Warning {
+            file: file.to_string(),
+            reason: reason.to_string(),
+        };
+        let warnings = [
+            warning("snapshot/a__b.json", "parse: snapshot/a__b.json: bad"),
+            warning(&ledger.display().to_string(), "file: m1.jsonl: denied"),
+        ];
+        let files = [PathBuf::from("jobs.jsonl"), ledger];
+
+        assert_eq!(
+            left_out_lines("sky", &warnings, &files, "jobs in flight not shown"),
+            [
+                "switchboard sky: parse: snapshot/a__b.json: bad; skipped, run switchboard refresh",
+                "switchboard sky: file: m1.jsonl: denied; jobs in flight not shown",
+            ]
+        );
+        assert_eq!(
+            left_out_lines("star", &warnings[1..], &files, "job not shown"),
+            ["switchboard star: file: m1.jsonl: denied; job not shown"]
+        );
+    }
+}
+
+#[cfg(test)]
+mod thread_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_left_out_thread_is_named_with_its_reason() {
+        let warnings = [Warning {
+            file: "chat thread chat-\u{1b}".to_string(),
+            reason: "parse: chat.jsonl: line 1: bad".to_string(),
+        }];
+        assert_eq!(
+            thread_lines(&warnings),
+            [format!(
+                "switchboard reports: {}: parse: chat.jsonl: line 1: bad; left out",
+                terminal_safe("chat thread chat-\u{1b}")
+            )]
+        );
+        assert!(!thread_lines(&warnings)[0].contains('\u{1b}'));
+    }
+}
+
+#[cfg(test)]
+mod budget_lines_tests {
+    use super::*;
+
+    #[test]
+    fn a_warning_is_named_with_its_reason_and_no_ending() {
+        let warnings = [Warning {
+            file: "usage-\u{1b}.jsonl".to_string(),
+            reason: "did not read\u{7}".to_string(),
+        }];
+        assert_eq!(
+            budget_lines(&warnings),
+            [format!(
+                "switchboard budget: {}: {}",
+                terminal_safe("usage-\u{1b}.jsonl"),
+                terminal_safe("did not read\u{7}")
+            )]
+        );
+        assert!(!budget_lines(&warnings)[0].contains(['\u{1b}', '\u{7}']));
+        assert!(budget_lines(&[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod errors_lines_tests {
+    use super::*;
+
+    #[test]
+    fn the_errors_file_is_said_as_a_count_and_a_snapshot_file_as_skipped() {
+        let data = PathBuf::from("data");
+        let warning = |file: String, reason: &str| Warning {
+            file,
+            reason: reason.to_string(),
+        };
+        let warnings = [
+            warning(
+                fleet_errors::path(&data).display().to_string(),
+                "2 line(s) did not read",
+            ),
+            warning("snapshot/a__b.json".to_string(), "parse: a__b.json: bad"),
+        ];
+        assert_eq!(
+            errors_lines(&data, 2, &warnings),
+            [
+                "switchboard errors: 2 line(s) of fleet-errors.jsonl did not read; skipped",
+                "switchboard errors: parse: a__b.json: bad; skipped, run switchboard refresh",
+            ]
+        );
+        assert!(errors_lines(&data, 0, &[]).is_empty());
     }
 }
 

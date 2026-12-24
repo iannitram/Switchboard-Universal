@@ -7,7 +7,10 @@ mod mcp;
 
 use mcp::{serve_outside_job_worktree as serve, ReadCore, WriteCore};
 use serde_json::{json, Value};
+use switchboard_core::error::CoreError;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::Item;
 
 struct Echo;
 
@@ -19,17 +22,25 @@ impl ReadCore for Echo {
 
 struct NoWrites;
 
-impl WriteCore for NoWrites {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
+impl GuardedWrites for NoWrites {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
         panic!("a bad call must not reach the write core")
     }
+
+    fn file(&self, _: Item) -> Result<(), CoreError> {
+        panic!("a bad call must not reach the write core")
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        panic!("a bad call must not reach the write core")
+    }
+}
+
+impl WriteCore for NoWrites {
     fn pool_edit(&self, _: &str, _: &switchboard_core::budget::PoolEdit) -> Result<String, String> {
         panic!("a bad call must not reach the write core")
     }
     fn budget_refresh(&self) -> Result<Value, String> {
-        panic!("a bad call must not reach the write core")
-    }
-    fn waiting(&self, _: &str) -> Result<(), String> {
         panic!("a bad call must not reach the write core")
     }
 }

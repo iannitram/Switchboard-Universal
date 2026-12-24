@@ -10,24 +10,32 @@ use std::cell::RefCell;
 
 use mcp::{serve, ReadCore, WriteCore};
 use serde_json::{json, Value};
-use switchboard_core::error::{ErrorBody, ErrorCode};
+use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
+use switchboard_core::guarded::GuardedWrites;
+use switchboard_core::waiting::Item;
 
 /// MCP-1 has no write tools: no role is passed, so no write core is ever called.
 struct NoWrites;
 
-impl WriteCore for NoWrites {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
+impl GuardedWrites for NoWrites {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
         unreachable!("no role, no write tools")
     }
 
+    fn file(&self, _: Item) -> Result<(), CoreError> {
+        unreachable!("no role, no write tools")
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        unreachable!("no role, no write tools")
+    }
+}
+
+impl WriteCore for NoWrites {
     fn pool_edit(&self, _: &str, _: &switchboard_core::budget::PoolEdit) -> Result<String, String> {
         unreachable!("no role, no write tools")
     }
     fn budget_refresh(&self) -> Result<Value, String> {
-        unreachable!("no role, no write tools")
-    }
-
-    fn waiting(&self, _: &str) -> Result<(), String> {
         unreachable!("no role, no write tools")
     }
 }

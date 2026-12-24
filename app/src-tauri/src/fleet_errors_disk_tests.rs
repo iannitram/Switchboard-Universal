@@ -131,3 +131,42 @@ fn a_non_fleet_error_is_not_kept() {
     assert!(!data.join("fleet-errors.jsonl").exists());
     assert!(fleet_error_rows(&app).is_empty());
 }
+
+#[test]
+fn a_damaged_line_reaches_the_warnings_of_the_fleet_errors_answer() {
+    let dir = scratch("warned");
+    let data = dir.join("data");
+    let app = state(&dir, Some(data.clone()));
+    record(&app, &fleet_error(1));
+    let file = data.join("fleet-errors.jsonl");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("{not a record\n");
+    std::fs::write(&file, text).unwrap();
+
+    let value = serde_json::to_value(fleet_errors_reply(&app)).unwrap();
+
+    let mut keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["errors", "warnings"]);
+    assert_eq!(value["errors"].as_array().unwrap().len(), 1);
+    assert_eq!(value["warnings"].as_array().unwrap().len(), 1);
+    assert_eq!(value["warnings"][0]["file"], file.display().to_string());
+}
+
+#[test]
+fn a_snapshot_folder_that_cannot_be_listed_leaves_the_kept_errors_listed() {
+    let dir = scratch("nosnapshots");
+    let data = dir.join("data");
+    record(&state(&dir, Some(data.clone())), &fleet_error(1));
+    std::fs::write(data.join("snapshot"), "a file where the folder should be").unwrap();
+    let file = data.join("fleet-errors.jsonl");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("{not a record\n");
+    std::fs::write(&file, text).unwrap();
+    // A restarted app has an empty session log, so the row can only come from the file.
+    let reply = fleet_errors_reply(&state(&dir, Some(data)));
+    assert_eq!(commands(&reply.errors), ["call-1"]);
+    // The damaged line of the errors file is still named; the banner shows no ticket to leave out.
+    assert_eq!(reply.warnings.len(), 1);
+    assert_eq!(reply.warnings[0].file, file.display().to_string());
+}

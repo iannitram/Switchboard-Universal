@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use switchboard_core::clock::SystemClock;
 use switchboard_core::error::{ErrorBody, ErrorCode};
 use switchboard_core::fleet::FleetBridge;
+use switchboard_core::read::Warning;
 use switchboard_core::rules;
 
 /// The parsed command line.
@@ -69,21 +70,46 @@ impl Core {
 
 impl mcp::ReadCore for Core {
     fn call(&self, tool: &str, args: &serde_json::Value) -> Result<serde_json::Value, ErrorBody> {
-        let text = |key: &str| args.get(key).and_then(|v| v.as_str());
+        self.call_with_warnings(tool, args)
+            .map(|(answer, _)| answer)
+    }
+
+    fn call_with_warnings(
+        &self,
+        tool: &str,
+        args: &serde_json::Value,
+    ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
+        let text = |key: &str| args.get(key).and_then(|v| v.as_str()).map(str::to_string);
         let limit = args
             .get("limit")
             .and_then(|v| v.as_u64())
             .map_or(usize::MAX, |n| n as usize);
         let answer = match tool {
-            "sky" => cli::sky_answer(self.data()?),
+            "budget" => cli::budget_rows()
+                .and_then(|answer| Ok((serde_json::to_value(answer.snapshot)?, answer.warnings))),
             "constellation" => {
-                let repo = text("repo").ok_or_else(|| {
+                let repo = args.get("repo").and_then(|v| v.as_str()).ok_or_else(|| {
                     ErrorBody::new(ErrorCode::Usage, "constellation: repo is required")
                 })?;
-                cli::constellation_answer(self.data()?, repo)
+                cli::constellation_read(self.data()?, repo)
             }
+            // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
+            "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
+                project: text("project"),
+                outcome: text("outcome"),
+                pool: text("pool"),
+            })
+            .and_then(|mut read| {
+                read.reports.truncate(limit);
+                let warnings = read.warnings();
+                Ok((serde_json::to_value(read.reports)?, warnings))
+            }),
+            "sky" => cli::sky_read(self.data()?)
+                .map(|answer| (cli::sky_json(&answer.rows), answer.warnings)),
             "star" => {
-                let repo = text("repo")
+                let repo = args
+                    .get("repo")
+                    .and_then(|v| v.as_str())
                     .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: repo is required"))?;
                 let issue = args
                     .get("issue")
@@ -91,24 +117,15 @@ impl mcp::ReadCore for Core {
                     .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: issue is required"))?;
                 cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
             }
-            "waiting" => cli::waiting_items(self.data()?).and_then(|mut items| {
-                items.truncate(limit);
-                serde_json::to_value(items).map_err(cli::Fail::from)
+            "waiting" => cli::waiting_items(self.data()?).and_then(|mut answer| {
+                answer.items.truncate(limit);
+                let items = serde_json::to_value(answer.items)?;
+                Ok((items, answer.warnings))
             }),
-            // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
-            "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
-                project: text("project").map(str::to_string),
-                outcome: text("outcome").map(str::to_string),
-                pool: text("pool").map(str::to_string),
-            })
-            .and_then(|mut reports| {
-                reports.truncate(limit);
-                serde_json::to_value(reports).map_err(cli::Fail::from)
-            }),
-            "budget" => cli::budget_rows()
-                .and_then(|rows| serde_json::to_value(rows).map_err(cli::Fail::from)),
             // #375: the satellite's read tool (`mcp::role_read_tools`).
-            "errors" => cli::errors_answer(self.data()?).map(|answer| answer.to_json()),
+            "errors" => {
+                cli::errors_read(self.data()?).map(|answer| (answer.to_json(), answer.warnings))
+            }
             other => {
                 return Err(ErrorBody::new(
                     ErrorCode::Usage,
@@ -116,7 +133,7 @@ impl mcp::ReadCore for Core {
                 ))
             }
         };
-        answer.map_err(|fail| fail.body)
+        answer.map_err(|fail: cli::Fail| fail.body)
     }
 }
 

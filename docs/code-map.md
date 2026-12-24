@@ -40,6 +40,7 @@ crates/core/                  switchboard-core: every rule, read and write
   src/github/                 snapshot, transport, poll, live, queue, merge, archive
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,budget,backup,backup_run,it}.rs
+  src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, adapters, packet, sticky, thread, answer, ask, chat, implicit_log, rating_log
   src/autopilot/              review, driver, instructions, classify, weekly, loops, passes, run
@@ -99,6 +100,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-fleet-errors
 `crates/core/src/fleet_errors.rs` · present · CORE-2, IT-2: the recorded fleet errors in `<data>/fleet-errors.jsonl`, the last 50; `record` appends one, `load` reads newest first and counts unreadable lines in `Recorded`.
+`crates/core/src/read/errors.rs` · present · CORE-2, IT-2: the errors read model the window, `errors` and MCP share (`load`): the recorded fleet errors and the open IT tickets (`ErrorsAnswer`), with a warning for damaged lines and each snapshot file left out.
 
 ### core-abilities
 `crates/core/src/abilities.rs` · present · FD-1, FD-3, FD-12: the abilities index from `fleet actions --json`: each action and request kind, its `needs`, and the model per service; `AbilitiesIndex::load_with`, `model`, `FleetModels`.
@@ -108,6 +110,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-rules
 `crates/core/src/rules.rs` · present · CORE-3, CLI-3, MCP-3: the one write guard, same verdict from every face: `guard` (merge, archive, restore over live), `guard_restore_new`, `guard_pool_edit`, `guard_autopilot`, `guard_front_door`; refuses in a job worktree.
+
+`crates/core/src/guarded.rs` · present · CORE-3: the guarded-write sequence for the CLI and MCP (resolve the repo, ask the guard, merge or file in Waiting on you), behind the `GuardedWrites` trait.
 
 `crates/core/src/confirm.rs` · present · CORE-3, BAK-3: confirms or turns down an archive or restore request from Waiting on you; a confirm needs the repo's name typed; `guarded_request`, `confirm`, `confirm_into`, `drop_request`, `drop_requests_for`, `HeldRecords`.
 
@@ -182,7 +186,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/sky/jobs.rs` · present · SKY-4, SKY-8: the fleet jobs in flight, read from the fleet ledger's events (`in_flight`).
 
 ### sky-model
-`crates/core/src/sky/model.rs` · present · SKY-1 to SKY-9: the `SkyModel` the `sky` command answers, assembled from the snapshot store, the priority copy and the jobs in flight (`build`, `load`, `load_with_ledger`).
+`crates/core/src/sky/model.rs` · present · SKY-1 to SKY-9: the `SkyModel` the `sky` command answers, assembled from the snapshot store, the priority copy and the jobs in flight (`build`, `load`, `load_with_ledger`); `load` and `load_with_ledger` have only test callers now, the faces read `read::sky::load`.
+`crates/core/src/read/sky.rs` · present · SKY-1 to SKY-9: the Sky read model (`load`) for the window, the CLI and MCP: the `SkyModel`, the rows `sky` prints, and warnings for snapshot files and a fleet ledger that do not read.
+`crates/core/src/read/star.rs` · present · SKY-8, MCP-1: the Star read model (`load`) for the CLI and MCP: one issue's facts, its closing PR and job in flight, and warnings for snapshot files and a fleet ledger that do not read.
+`crates/core/src/read/constellation.rs` · present · MCP-1: the Constellation read model (`load`): one repo's constellation from the Sky model, its warnings, and no-snapshot; a bare name two owners share is refused.
 
 ### sky-face
 `app/src/views/Sky.tsx` · present · SKY-8: the Sky view (`Sky`): asks the core's `sky` command, then shows the 3D sky or the SVG fallback, with Refresh and backup buttons (`backupLine`).
@@ -229,16 +236,20 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `load`); `tick_caldav`, `handoff_item` and `carry` have no caller yet.
+`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); `tick_caldav`, `handoff_item` and `carry` have no caller yet, and only tests call `load` and `load_at`.
+`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
+`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
-`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`).
+`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
+`crates/core/src/read/reports.rs` · present · REP-1, REP-3: the Reports read model the window, `reports` and MCP share (`load`): the reports and the chat threads left out, each also as a `Warning` (`ReportsRead::warnings`).
 `app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`) and filter bar (`FilterBar`).
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
 `crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
+`crates/core/src/read/budget.rs` · present · BUD-1, BUD-3, BUD-4: the Budget read model the window, `budget` and MCP share (`load`, `refresh`): the `BudgetSnapshot` with its warnings (`BudgetAnswer`), none of which this read has yet.
 `app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`).
 
 ### backup
@@ -320,18 +331,19 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools.
-`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`, and the real CLI writes (`CliWrites`).
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
-`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`.
+`crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` with `CoreWrites` as the adapter.
 `crates/cli/src/mcp_frontdoor.rs` · present · MCP-2: the project-manager's front door tools `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 `crates/cli/src/autopilot.rs` · present · MCP-2: the autopilot without the window: the `autopilot` command and the tools `autopilot_status`, `autopilot_pass` and `satellite_tick`, every pass run by the core.
 
 ### shell
 `app/src-tauri/src/main.rs` · present · SHELL-1: the Tauri app's entry: opens the one window, registers the commands and starts the satellite, budget refresh, GitHub poll (with the autopilot passes) and loadout threads.
 `app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: the Tauri commands, the face's door into the core, each answering JSON or `{ error: { command, lines } }`; `views` and `budget_refresh` have no caller in the face.
-`app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner, the Report bug button and the held Chat request.
+`app/src/WarningLine.tsx` · present · The quiet line at the top of a view, or above the error banner, naming the files a read model left out; no element when there are none.
+`app/src/App.tsx` · present · SHELL-1, SHELL-3, FD-12: the window (`App`): the view tabs, the settings status line, the error banner with the warning line above it, the Report bug button and the held Chat request.
 `app/src/core.ts` · present · SHELL-3: `call`, which turns a Tauri command's answer or error into a `CoreResult`, with `settingsMissing` and `fleetErrors`.
 `app/src/ErrorBanner.tsx` · present · SHELL-3: `ErrorBanner`, the newest core or fleet error shown in place with the rest behind a button, and `fromFleetError`.
 `app/src/main.tsx` · present · SHELL-1: the face's entry: loads `theme.css` and renders `App`.

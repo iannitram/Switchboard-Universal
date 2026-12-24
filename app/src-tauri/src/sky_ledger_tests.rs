@@ -65,48 +65,74 @@ fn setup(name: &str, ledger: &[u8]) -> Setup {
     }
 }
 
-/// `sky_at` over `s`: alpha#3 as the sky draws it, and the jobs error beside it.
-fn star(s: &Setup) -> (serde_json::Value, Option<CoreError>) {
-    let (model, jobs_error) =
+/// `sky_at` over `s`: alpha#3 as the sky draws it, and the warnings beside it.
+fn star(s: &Setup) -> (serde_json::Value, Vec<Warning>) {
+    let answer =
         sky_at(&s.settings, Some(s.state.as_os_str()), &s.data, NOW).expect("the sky loads");
-    let sky = serde_json::to_value(&model).unwrap();
+    let sky = serde_json::to_value(answer.model.expect("a snapshot")).unwrap();
     let star = sky["constellations"][0]["features"][0]["stars"][0].clone();
     assert_eq!(star["number"], json!(3), "{star}");
-    (star, jobs_error)
+    (star, answer.warnings)
 }
 
 #[test]
 fn the_sky_shows_the_job_in_flight_that_the_ledger_names() {
-    let (star, jobs_error) = star(&setup("inflight", START.as_bytes()));
+    let (star, warnings) = star(&setup("inflight", START.as_bytes()));
     assert_eq!(star["inFlight"], json!(true), "{star}");
     assert_eq!(star["job"], json!("qwen q3 on m1, attempt 2"), "{star}");
-    assert!(jobs_error.is_none(), "{jobs_error:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
 fn no_pipeline_repo_in_the_settings_is_the_sky_with_no_job_and_no_error() {
     let s = setup("unset", START.as_bytes());
     std::fs::remove_file(&s.settings).unwrap();
-    let (star, jobs_error) = star(&s);
+    let (star, warnings) = star(&s);
     assert_eq!(star["inFlight"], json!(false), "{star}");
-    assert!(jobs_error.is_none(), "{jobs_error:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
 fn a_ledger_that_is_not_utf8_still_gives_the_sky_without_jobs() {
-    // Before #349 `read_ledger` fails on such a file (the jobs error); since #349 it reads the
+    // Before #349 `read_ledger` fails on such a file (a warning); since #349 it reads the
     // bad bytes as a line that is no event. Either way the sky shows, with no job.
-    let (star, _jobs_error) = star(&setup("badledger", &[0xff, 0xfe, 0xfd, b'\n']));
+    let (star, warnings) = star(&setup("badledger", &[0xff, 0xfe, 0xfd, b'\n']));
     assert_eq!(star["inFlight"], json!(false), "{star}");
     assert_eq!(star["job"], json!(null), "{star}");
+    assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
 fn a_settings_file_that_does_not_read_still_gives_the_sky_without_jobs_and_says_why() {
     let s = setup("badsettings", START.as_bytes());
     std::fs::write(&s.settings, "{trunc").unwrap();
-    let (star, jobs_error) = star(&s);
+    let (star, warnings) = star(&s);
     assert_eq!(star["inFlight"], json!(false), "{star}");
-    let why = jobs_error.expect("the settings error").to_string();
-    assert!(why.contains("settings.json"), "{why}");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].file.contains("settings.json"), "{warnings:?}");
+}
+
+#[test]
+fn the_sky_command_answers_the_models_own_fields_with_the_warnings_beside_them() {
+    let s = setup("reply", START.as_bytes());
+    std::fs::write(&s.settings, "{trunc").unwrap();
+    let answer = sky_at(&s.settings, Some(s.state.as_os_str()), &s.data, NOW).unwrap();
+    let reply = SkyReply {
+        model: answer.model.expect("a snapshot"),
+        warnings: answer.warnings,
+    };
+    let reply = serde_json::to_value(&reply).unwrap();
+    let keys: Vec<&String> = reply.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "ageMinutes",
+            "priorityAgeDays",
+            "constellations",
+            "warnings"
+        ]
+    );
+    assert_eq!(reply["constellations"][0]["repo"], json!("owner/alpha"));
+    let file = reply["warnings"][0]["file"].as_str().unwrap();
+    assert!(file.contains("settings.json"), "{reply}");
 }

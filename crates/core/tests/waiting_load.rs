@@ -268,8 +268,8 @@ fn the_shell_registers_the_waiting_command() {
         "commands.rs has no `pub fn waiting(`"
     );
     assert!(
-        commands.contains("switchboard_core::waiting::load("),
-        "commands.rs: the waiting command must call `switchboard_core::waiting::load(`"
+        commands.contains("switchboard_core::read::waiting::load("),
+        "commands.rs: the waiting command must call `switchboard_core::read::waiting::load(`"
     );
     assert!(
         commands.contains("FaceError::new(\"waiting\""),

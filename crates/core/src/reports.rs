@@ -1,10 +1,10 @@
 //! `reports`: a fixed report for every finished job and every chat handoff, in BroCrew's
 //! fixed-report shape plus the line our job cards lack ("what wasn't checked").
 //!
-//! The chat threads come from the thread store in the app data folder: `thread_rows` for the CLI
-//! (and MCP), `thread_rows_checked` for the app, which also returns a `ThreadWarning` per thread it
-//! cannot read. A done card that is not UTF-8 is skipped; in a ledger file only the bad line is
-//! lost. The view is app/src/views/Reports.tsx.
+//! The chat threads come from the thread store in the app data folder: `thread_rows_checked`, which
+//! also returns a `ThreadWarning` per thread it cannot read. The window, the CLI and MCP all read
+//! through `read::reports::load`. A done card that is not UTF-8 is skipped; in a ledger file only
+//! the bad line is lost. The view is app/src/views/Reports.tsx.
 
 use crate::clock::UnixSeconds;
 use crate::error::CoreError;

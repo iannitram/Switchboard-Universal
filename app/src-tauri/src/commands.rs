@@ -5,16 +5,17 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use switchboard_core::budget::{self, BudgetSnapshot, PoolEdit, PoolRow};
+use switchboard_core::budget::{self, PoolEdit, PoolRow};
 use switchboard_core::clock::{Clock, SystemClock, UnixSeconds};
 use switchboard_core::fleet::{FleetBridge, FleetError, FleetErrorLog};
+use switchboard_core::fleet_errors::FleetErrorRecord;
 use switchboard_core::frontdoor::implicit_log::log_implicit;
 use switchboard_core::it::{self, Loadout, ProbeRunner};
 use switchboard_core::platform::{current_os, loadout_probes, Probe};
-use switchboard_core::reports::{
-    self, thread_rows_checked, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV,
-};
+use switchboard_core::read::{self, budget::BudgetAnswer, sky::SkyAnswer, Warning};
+use switchboard_core::reports::{self, Filter, ReportsAnswer, FLEET_STATE_DIR_ENV};
 use switchboard_core::settings::{self, Settings};
+use switchboard_core::sky::model::SkyModel;
 // The test modules (`confirm_guarded_tests.rs`, `pool_edit_tests.rs`) take it in through `super::*`.
 #[cfg(test)]
 use switchboard_core::waiting::LocalItems;
@@ -131,6 +132,23 @@ impl From<&FleetError> for FleetErrorRow {
     }
 }
 
+impl From<FleetErrorRecord> for FleetErrorRow {
+    fn from(record: FleetErrorRecord) -> Self {
+        Self {
+            command: record.command,
+            exit_code: record.exit_code,
+            stderr: record.stderr,
+        }
+    }
+}
+
+/// What `fleet_errors` answers: the rows for the banner, and what their read left out.
+#[derive(Debug, Serialize)]
+pub struct FleetErrorsReply {
+    pub errors: Vec<FleetErrorRow>,
+    pub warnings: Vec<Warning>,
+}
+
 /// SHELL-1: the views the window shows, in tab order.
 #[tauri::command]
 pub fn views() -> Vec<&'static str> {
@@ -188,19 +206,28 @@ pub fn settings_save(
 }
 
 /// CORE-2: the recorded fleet errors, newest first: the ones kept in the app data folder
-/// (#375, the list the CLI's `errors` prints), or this session's while none can be read.
+/// (#375, the list the CLI's `errors` prints), or this session's while none can be read. With
+/// them, what that read left out.
 #[tauri::command]
-pub fn fleet_errors(state: tauri::State<'_, AppState>) -> Vec<FleetErrorRow> {
-    fleet_error_rows(&state)
+pub fn fleet_errors(state: tauri::State<'_, AppState>) -> FleetErrorsReply {
+    fleet_errors_reply(&state)
 }
 
-/// SKY-W: the sky the Sky view paints (`sky_at` in the app data folder, now). A ledger or
-/// settings file that does not read is named on stderr; the sky shows without jobs.
+/// What `sky` answers: the model's own fields, with the read's warnings beside them.
+#[derive(Serialize)]
+pub struct SkyReply {
+    #[serde(flatten)]
+    model: SkyModel,
+    warnings: Vec<Warning>,
+}
+
+/// SKY-W: the sky the Sky view paints (`sky_at` in the app data folder, now). No snapshot is
+/// the error `no snapshot yet`.
 #[tauri::command]
 pub fn sky(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-) -> Result<switchboard_core::sky::model::SkyModel, FaceError> {
+) -> Result<SkyReply, FaceError> {
     let env = std::env::var_os(FLEET_STATE_DIR_ENV);
     app.path()
         .app_data_dir()
@@ -213,44 +240,45 @@ pub fn sky(
                 SystemClock.now(),
             )
         })
-        .map(|(model, jobs_error)| {
-            if let Some(e) = jobs_error {
-                eprintln!("sky: the jobs in flight could not be read, so none are shown: {e}");
-            }
-            model
+        .and_then(|answer| match answer.model {
+            Some(model) => Ok(SkyReply {
+                model,
+                warnings: answer.warnings,
+            }),
+            None => Err(CoreError::GitHub("no snapshot yet".into())),
         })
         .map_err(|e| FaceError::new("sky", &e))
 }
 
-/// SKY-W, SKY-4 (#343): the sky from the snapshot in `data`, with the jobs in flight from the
-/// fleet ledger (`ledger_events`). A ledger or settings file that does not read leaves the sky
-/// without jobs, and its error comes back beside the sky; only the sky's own read fails it.
+/// SKY-W, SKY-4 (#343): the sky read model (`read::sky::load`) over `data`, with the fleet
+/// ledger's files found from the fleet state `reports` reads; none while the settings name no
+/// pipeline repo, as the CLI has none without its pipeline checkout. A settings file that does
+/// not read leaves the sky without jobs, with a warning naming it.
 pub fn sky_at(
     settings_path: &Path,
     env: Option<&std::ffi::OsStr>,
     data: &Path,
     now: UnixSeconds,
-) -> Result<(switchboard_core::sky::model::SkyModel, Option<CoreError>), CoreError> {
-    let (events, jobs_error) = match ledger_events(settings_path, env) {
-        Ok(events) => (events, None),
-        Err(e) => (Vec::new(), Some(e)),
+) -> Result<SkyAnswer, CoreError> {
+    let (ledger, unread) = match settings::load(settings_path) {
+        Ok(settings) => {
+            let ledger = settings.pipeline_repo().ok().map(|root| {
+                let state = reports::state_dir(root, env);
+                switchboard_core::joblog::ledger_files(root, &state)
+            });
+            (ledger, None)
+        }
+        Err(e) => (
+            None,
+            Some(Warning {
+                file: settings_path.display().to_string(),
+                reason: e.to_string(),
+            }),
+        ),
     };
-    let model = switchboard_core::sky::model::load_with_ledger(data, &events, now)?;
-    Ok((model, jobs_error))
-}
-
-/// SKY-4 (#343): the fleet ledger's events, from the fleet state `reports` reads; none while
-/// the settings name no pipeline repo, as the CLI has none without its pipeline checkout.
-pub fn ledger_events(
-    settings_path: &Path,
-    env: Option<&std::ffi::OsStr>,
-) -> Result<Vec<serde_json::Value>, CoreError> {
-    let settings = settings::load(settings_path)?;
-    let Ok(root) = settings.pipeline_repo() else {
-        return Ok(Vec::new());
-    };
-    let state = reports::state_dir(root, env);
-    switchboard_core::joblog::read_ledger(&switchboard_core::joblog::ledger_files(root, &state))
+    let mut answer = switchboard_core::read::sky::load(data, ledger.as_deref(), now)?;
+    answer.warnings.extend(unread);
+    Ok(answer)
 }
 
 /// The fleet bridge over the pipeline repo the settings file names.
@@ -331,31 +359,45 @@ fn keep_on_disk(state: &AppState, err: &FleetError) {
     }
 }
 
-/// #375: the rows `fleet_errors` answers, newest first: the errors kept on disk, read as the
-/// CLI reads them; this session's log while no folder is set, a keep has failed, or the file
-/// does not read.
+/// #375: the rows `fleet_errors` answers (`fleet_errors_reply`), as its tests read them.
+#[cfg(test)]
 pub fn fleet_error_rows(state: &AppState) -> Vec<FleetErrorRow> {
+    fleet_errors_reply(state).errors
+}
+
+/// #375: the errors kept on disk, newest first, read as the CLI reads them
+/// (`read::errors::load`), with its warnings; this session's log, and no warnings, while no
+/// folder is set, a keep has failed, or the errors file does not read.
+pub fn fleet_errors_reply(state: &AppState) -> FleetErrorsReply {
     let behind = state
         .errors_disk
         .behind
         .load(std::sync::atomic::Ordering::Relaxed);
     if let Some(data) = state.errors_disk.dir.get().filter(|_| !behind) {
-        match switchboard_core::fleet_errors::load(data) {
-            Ok(kept) => {
-                if kept.skipped > 0 {
-                    eprintln!(
-                        "fleet errors: {} line(s) of {} did not read; skipped",
-                        kept.skipped,
-                        switchboard_core::fleet_errors::FLEET_ERRORS_FILE
-                    );
+        match read::errors::load(data) {
+            Ok(answer) => {
+                return FleetErrorsReply {
+                    errors: answer.fleet_errors.into_iter().map(Into::into).collect(),
+                    warnings: answer.warnings,
                 }
-                return kept.errors.iter().map(FleetErrorRow::from).collect();
             }
-            Err(e) => eprintln!("fleet errors: {e}; showing this session's"),
+            // That read also lists the snapshots; the errors file alone decides the rows.
+            Err(e) => match read::errors::recorded(data) {
+                Ok((kept, warnings)) => {
+                    return FleetErrorsReply {
+                        errors: kept.errors.iter().map(FleetErrorRow::from).collect(),
+                        warnings,
+                    }
+                }
+                Err(_) => eprintln!("fleet errors: {e}; showing this session's"),
+            },
         }
     }
     let log = state.errors.lock().unwrap_or_else(|p| p.into_inner());
-    log.errors.iter().rev().map(FleetErrorRow::from).collect()
+    FleetErrorsReply {
+        errors: log.errors.iter().rev().map(FleetErrorRow::from).collect(),
+        warnings: Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -393,11 +435,11 @@ pub fn chat_rate(
 }
 
 /// BUD-1 + BUD-4: the budget rows as fleet last recorded them (no refresh) plus Claude's
-/// labelled local estimate.
+/// labelled local estimate (`read::budget::load`).
 #[tauri::command]
-pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, FaceError> {
+pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetAnswer, FaceError> {
     bridge(&state.settings_path)
-        .and_then(|fleet| budget::read_with_claude(&fleet, &SystemClock))
+        .and_then(|fleet| read::budget::load(&fleet, &SystemClock))
         .map_err(|e| {
             record_fleet_error(&state, &e);
             FaceError::new("budget_rows", &e)
@@ -406,9 +448,9 @@ pub fn budget_rows(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, 
 
 /// BUD-3 + BUD-4: refresh every pool with a reader, then return the rows and Claude's estimate.
 #[tauri::command]
-pub fn budget_refresh(state: tauri::State<'_, AppState>) -> Result<BudgetSnapshot, FaceError> {
+pub fn budget_refresh(state: tauri::State<'_, AppState>) -> Result<BudgetAnswer, FaceError> {
     bridge(&state.settings_path)
-        .and_then(|fleet| budget::refresh_with_claude(&fleet, &SystemClock))
+        .and_then(|fleet| read::budget::refresh(&fleet, &SystemClock))
         .map_err(|e| {
             record_fleet_error(&state, &e);
             FaceError::new("budget_refresh", &e)
@@ -427,13 +469,15 @@ pub fn loadout(state: tauri::State<'_, AppState>) -> Result<Loadout, FaceError> 
     ))
 }
 
-/// WAIT-W: the Waiting on you items, newest first: the snapshot's and the local ones.
+/// WAIT-W: the Waiting on you items, newest first, and the snapshot files left out.
 #[tauri::command]
-pub fn waiting(app: tauri::AppHandle) -> Result<Vec<switchboard_core::waiting::Item>, FaceError> {
+pub fn waiting(
+    app: tauri::AppHandle,
+) -> Result<switchboard_core::read::waiting::WaitingAnswer, FaceError> {
     app.path()
         .app_data_dir()
         .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
-        .and_then(|data| switchboard_core::waiting::load(&data))
+        .and_then(|data| switchboard_core::read::waiting::load(&data, SystemClock.now()))
         .map_err(|e| FaceError::new("waiting", &e))
 }
 
@@ -491,9 +535,16 @@ pub fn reports(
                 .app_data_dir()
                 .map_err(|e| CoreError::Io(format!("app data dir: {e}")))?;
             // #331: a thread that cannot be read is skipped and named in the answer's warnings.
-            let (threads, warnings) = thread_rows_checked(&data);
-            let reports = reports::load(&fleet, env.as_deref(), &threads, filter.as_ref())?;
-            Ok(ReportsAnswer { reports, warnings })
+            let read = switchboard_core::read::reports::load(
+                &fleet,
+                env.as_deref(),
+                Some(&data),
+                filter.as_ref(),
+            )?;
+            Ok(ReportsAnswer {
+                reports: read.reports,
+                warnings: read.threads,
+            })
         })
         .map_err(|e| {
             record_fleet_error(&state, &e);

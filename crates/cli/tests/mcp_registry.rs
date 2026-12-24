@@ -7,7 +7,10 @@ use std::io::Cursor;
 use mcp::{serve_with, ReadCore, WriteCore};
 use serde_json::{json, Value};
 use switchboard_core::budget::PoolEdit;
+use switchboard_core::error::CoreError;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::Item;
 
 struct Read;
 
@@ -19,18 +22,26 @@ impl ReadCore for Read {
 
 struct Write;
 
-impl WriteCore for Write {
-    fn merge(&self, _: &str, _: u64) -> Result<(), String> {
+impl GuardedWrites for Write {
+    fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
         Ok(())
     }
+
+    fn file(&self, _: Item) -> Result<(), CoreError> {
+        Ok(())
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        Err(CoreError::Refused("no repo list here".to_string()))
+    }
+}
+
+impl WriteCore for Write {
     fn pool_edit(&self, _: &str, _: &PoolEdit) -> Result<String, String> {
         Ok(String::new())
     }
     fn budget_refresh(&self) -> Result<Value, String> {
         Ok(Value::Null)
-    }
-    fn waiting(&self, _: &str) -> Result<(), String> {
-        Ok(())
     }
 }
 

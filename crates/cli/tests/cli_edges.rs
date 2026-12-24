@@ -182,6 +182,23 @@ fn json_sky_without_an_app_data_path_returns_setting_missing() {
     assert_eq!(answer["error"]["retryable"], false);
 }
 
+#[test]
+fn json_archive_without_an_app_data_path_returns_setting_missing() {
+    let dirs = Dirs::new("json-archive-no-data");
+    let out = dirs
+        .command(&["--json", "archive", "switchboard"])
+        .env_remove("SWITCHBOARD_DATA")
+        .env_remove("HOME")
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("APPDATA")
+        .output()
+        .expect("run switchboard");
+    // Catches: an unset app data folder under a guarded write answering `refused`.
+    assert_eq!(out.status.code(), Some(1));
+    let answer: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(answer["error"]["code"], "setting_missing");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_device_is_one_line_on_stderr_and_exit_1() {
@@ -468,22 +485,6 @@ fn extra_words_after_a_command_are_exit_2() {
 }
 
 // #346: a short repo name that matches two owners.
-
-#[test]
-fn resolve_repo_names_both_matches() {
-    let known = ["aaa/alpha", "owner/alpha", "owner/beta"];
-    assert_eq!(
-        cli::resolve_repo("owner/alpha", known),
-        Ok(Some("owner/alpha"))
-    );
-    assert_eq!(cli::resolve_repo("beta", known), Ok(Some("owner/beta")));
-    assert_eq!(cli::resolve_repo("gamma", known), Ok(None));
-    assert_eq!(cli::resolve_repo("x/alpha", known), Ok(None));
-    assert_eq!(
-        cli::resolve_repo("alpha", known),
-        Err("alpha matches aaa/alpha and owner/alpha; name it as <owner>/alpha".to_string())
-    );
-}
 
 fn two_alphas(tag: &str) -> Dirs {
     let dirs = Dirs::new(tag);

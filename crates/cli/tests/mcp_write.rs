@@ -14,7 +14,10 @@ use std::process::{Command, Stdio};
 use mcp::{serve_outside_job_worktree as serve, ReadCore, WriteCore};
 use serde_json::{json, Value};
 use switchboard_core::budget::PoolEdit;
+use switchboard_core::error::CoreError;
+use switchboard_core::guarded::GuardedWrites;
 use switchboard_core::rules::Role;
+use switchboard_core::waiting::{Item, Source};
 
 const READ: [&str; 6] = [
     "sky",
@@ -45,15 +48,28 @@ struct FakeWrite {
     waiting: RefCell<Vec<String>>,
 }
 
-impl WriteCore for FakeWrite {
-    fn merge(&self, repo: &str, pr: u64) -> Result<(), String> {
+impl GuardedWrites for FakeWrite {
+    fn merge(&self, repo: &str, pr: u64) -> Result<(), CoreError> {
         if self.no_pass {
-            return Err(format!("{repo}#{pr}: no PASS on head"));
+            return Err(CoreError::Refused(format!("{repo}#{pr}: no PASS on head")));
         }
         self.merged.borrow_mut().push((repo.to_string(), pr));
         Ok(())
     }
 
+    fn file(&self, item: Item) -> Result<(), CoreError> {
+        if let Source::GuardedAction { text } = item.source {
+            self.waiting.borrow_mut().push(text);
+        }
+        Ok(())
+    }
+
+    fn full_repo(&self, _: &str) -> Result<Option<String>, CoreError> {
+        Err(CoreError::Refused("no repo list here".to_string()))
+    }
+}
+
+impl WriteCore for FakeWrite {
     fn pool_edit(&self, tool: &str, edit: &PoolEdit) -> Result<String, String> {
         if let Some(cap) = edit.cap {
             self.caps.borrow_mut().push((edit.pool.clone(), cap));
@@ -67,11 +83,6 @@ impl WriteCore for FakeWrite {
     fn budget_refresh(&self) -> Result<Value, String> {
         *self.refreshes.borrow_mut() += 1;
         Ok(json!([{ "pool": "claude" }]))
-    }
-
-    fn waiting(&self, text: &str) -> Result<(), String> {
-        self.waiting.borrow_mut().push(text.to_string());
-        Ok(())
     }
 }
 
