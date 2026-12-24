@@ -116,10 +116,13 @@ pub fn parse_repo(
             let verdicts: Vec<ReviewVerdict> = comments
                 .iter()
                 .filter_map(|c| {
-                    let verdict = verdict_in(&str_at(c, "body"))?;
+                    let (verdict, named) = verdict_line(&str_at(c, "body"))?;
                     Some(ReviewVerdict {
                         verdict: verdict.to_string(),
-                        sha: sha_at_or_before(&commits, &str_at(c, "createdAt")),
+                        sha: match named {
+                            Some(named) => named_sha(&commits, &named),
+                            None => sha_at_or_before(&commits, &str_at(c, "createdAt")),
+                        },
                         needs_me: verdict == "FAIL"
                             && !labels.iter().any(|l| l == "fixed-in-review"),
                     })
@@ -176,6 +179,11 @@ pub fn parse_repo(
 /// (7 to 40 hexadecimal characters): that word is dropped before the rule is applied, so
 /// `VERDICT: PASS 0123abc` is a PASS. Any other extra word makes the line no verdict.
 pub fn verdict_in(body: &str) -> Option<&'static str> {
+    verdict_line(body).map(|(verdict, _)| verdict)
+}
+
+/// `verdict_in`'s verdict with the head sha its line names, in lower case, if it names one.
+fn verdict_line(body: &str) -> Option<(&'static str, Option<String>)> {
     let mut found = None;
     for line in body.lines() {
         let marked: String = line
@@ -183,7 +191,11 @@ pub fn verdict_in(body: &str) -> Option<&'static str> {
             .filter(|c| *c != '*' && *c != '_' && *c != '`')
             .collect();
         let mut words: Vec<&str> = marked.split_whitespace().collect();
-        if words.len() >= 2 && is_head_sha(words[words.len() - 1]) {
+        let named = words
+            .last()
+            .filter(|last| is_head_sha(last))
+            .map(|last| last.to_lowercase());
+        if named.is_some() {
             words.pop();
         }
         let cleaned: String = words.concat().to_uppercase();
@@ -192,7 +204,7 @@ pub fn verdict_in(body: &str) -> Option<&'static str> {
             "VERDICT:FAIL" => Some("FAIL"),
             _ => None,
         } {
-            found = Some(v);
+            found = Some((v, named));
         }
     }
     found
@@ -257,6 +269,19 @@ fn sha_at_or_before(commits: &[&Value], at: &str) -> String {
         .and_then(|c| c.get("oid"))
         .and_then(Value::as_str)
         .unwrap_or("")
+        .to_string()
+}
+
+/// GH-5: the sha of a verdict that names one: the PR commit it is (or abbreviates), newest
+/// first, else the name as written, which is no head. A PASS that names an older commit is so
+/// never taken for the head's, even when the head was pushed before the comment was posted.
+fn named_sha(commits: &[&Value], named: &str) -> String {
+    commits
+        .iter()
+        .rev()
+        .filter_map(|c| c.get("commit")?.get("oid")?.as_str())
+        .find(|oid| oid.starts_with(named))
+        .unwrap_or(named)
         .to_string()
 }
 
