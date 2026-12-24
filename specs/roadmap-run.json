@@ -92,7 +92,7 @@
    "origin": "added",
    "origin_note": "fills wayfinder.md:325-326 (type and blocking edges have no validation)",
    "inputs": [{"name": "clone", "from": "job.repo local clone", "type": "string"}],
-   "run": {"kind": "command", "command": "switchboard roadmap lint <clone> --json", "home": "switchboard", "exists": false, "task": "", "max_context_bytes": 0},
+   "run": {"kind": "command", "command": "switchboard roadmap lint <clone> --json", "home": "switchboard", "exists": true, "task": "", "max_context_bytes": 0},
    "outputs": [{"name": "errors", "type": "list<string>", "to": "drift_item.ref"}],
    "done_when": [{"check": "exit 0 and JSON .errors == []: ids unique, graph acyclic, every after id exists, one type per node, each node has one spec file, each build node has verify, files_allowed, test_files and code_map_entries, every features: id has a node", "exists": false}],
    "on_fail": {"retry": 0, "then": "escalate", "escalate_via": "revise-roadmap"}},
