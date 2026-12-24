@@ -850,14 +850,25 @@ pub fn claude_for_rows(
     Ok(Some(claude_pool(claude_row, &logs, since)?))
 }
 
+/// BUD-4: pair pool rows already read with Claude's local estimate, at `now`, from the session
+/// logs under `projects_dirs`. The rows come back unchanged; `claude` is `None` when there is no
+/// `claude` pool row.
+pub fn with_claude(
+    rows: Vec<PoolRow>,
+    now: UnixSeconds,
+    projects_dirs: &[std::path::PathBuf],
+) -> Result<BudgetSnapshot, CoreError> {
+    let claude = claude_for_rows(&rows, now, projects_dirs)?;
+    Ok(BudgetSnapshot { rows, claude })
+}
+
 /// BUD-1 + BUD-4: read `fleet budget --json` and pair it with Claude's local estimate.
 pub fn read_with_claude(
     fleet: &FleetBridge,
     clock: &dyn Clock,
 ) -> Result<BudgetSnapshot, CoreError> {
     let rows = read(fleet)?;
-    let claude = claude_for_rows(&rows, clock.now(), &claude_projects_dirs_env())?;
-    Ok(BudgetSnapshot { rows, claude })
+    with_claude(rows, clock.now(), &claude_projects_dirs_env())
 }
 
 /// BUD-3 + BUD-4: refresh every pool with a reader and pair it with Claude's local estimate.
@@ -866,6 +877,5 @@ pub fn refresh_with_claude(
     clock: &dyn Clock,
 ) -> Result<BudgetSnapshot, CoreError> {
     let rows = refresh(fleet)?;
-    let claude = claude_for_rows(&rows, clock.now(), &claude_projects_dirs_env())?;
-    Ok(BudgetSnapshot { rows, claude })
+    with_claude(rows, clock.now(), &claude_projects_dirs_env())
 }
