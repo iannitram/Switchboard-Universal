@@ -19,10 +19,12 @@ fn scratch(tag: &str) -> PathBuf {
     d
 }
 
-/// `<data>/waiting` as a file: Waiting on you cannot be recorded, on every platform.
+/// `<data>/waiting/local.json` as a folder: the items file can be neither read nor replaced, so
+/// Waiting on you cannot be recorded on any platform. (`<data>/waiting` as a file is not enough:
+/// Windows answers "not found" for a path under a file, which reads as an empty list.)
 fn unrecordable(tag: &str) -> PathBuf {
     let data = scratch(tag);
-    std::fs::write(data.join("waiting"), "not a folder").unwrap();
+    std::fs::create_dir_all(data.join("waiting").join("local.json")).unwrap();
     data
 }
 
