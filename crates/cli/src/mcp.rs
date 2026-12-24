@@ -808,3 +808,168 @@ pub fn serve_outside_job_worktree<R: BufRead, W: Write>(
 ) -> std::io::Result<()> {
     serve_with(reader, writer, core, role, write, false)
 }
+
+/// The guard behind the guarded write tools. `serve` gives a caller the guard refuses no tool to
+/// call (only the project manager holds them, and a job worktree drops the role), so no test
+/// through `serve` fails when a write skips the guard: these call `write_call` with such a caller.
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// Counts the writes that reach it and refuses none.
+    #[derive(Default)]
+    struct Spy {
+        merged: Cell<u32>,
+        filed: Cell<u32>,
+        dropped: Cell<u32>,
+    }
+
+    impl GuardedWrites for Spy {
+        fn merge(&self, _: &str, _: u64) -> Result<(), CoreError> {
+            self.merged.set(self.merged.get() + 1);
+            Ok(())
+        }
+
+        fn file(&self, _: Item) -> Result<(), CoreError> {
+            self.filed.set(self.filed.get() + 1);
+            Ok(())
+        }
+
+        fn full_repo(&self, repo: &str) -> Result<Option<String>, CoreError> {
+            Ok(Some(repo.to_string()))
+        }
+
+        fn drop_requests(&self, _: &GuardedAction, _: &Caller) -> Result<Vec<String>, CoreError> {
+            self.dropped.set(self.dropped.get() + 1);
+            Ok(Vec::new())
+        }
+    }
+
+    impl WriteCore for Spy {
+        fn pool_edit(&self, _: &str, _: &PoolEdit) -> Result<String, String> {
+            Err("not in this test".to_string())
+        }
+
+        fn budget_refresh(&self) -> Result<Value, String> {
+            Err("not in this test".to_string())
+        }
+    }
+
+    /// One write tool call as `role`: whether the reply is an error, and its text.
+    fn call(
+        tool: &str,
+        args: Value,
+        role: Role,
+        in_job_worktree: bool,
+        spy: &Spy,
+    ) -> (bool, String) {
+        let reply = write_call(&json!(1), tool, &args, &role, spy, in_job_worktree);
+        let result = &reply["result"];
+        (
+            result["isError"].as_bool().expect("a tool answer"),
+            result["content"][0]["text"]
+                .as_str()
+                .expect("a text block")
+                .to_string(),
+        )
+    }
+
+    fn merge_args() -> Value {
+        json!({ "repo": "o/r", "pr": 7 })
+    }
+
+    #[test]
+    fn a_merge_the_guard_allows_reaches_the_merge_once() {
+        let spy = Spy::default();
+        let reply = call("merge", merge_args(), Role::ProjectManager, false, &spy);
+        assert_eq!(reply, (false, "merge: done".to_string()));
+        assert_eq!((spy.merged.get(), spy.filed.get()), (1, 0));
+    }
+
+    #[test]
+    fn a_merge_inside_a_job_worktree_never_reaches_the_merge() {
+        let spy = Spy::default();
+        let (is_error, text) = call("merge", merge_args(), Role::ProjectManager, true, &spy);
+        assert!(is_error, "{text}");
+        let body: Value = serde_json::from_str(&text).expect("an error body");
+        assert_eq!(body["code"], "in_job_worktree");
+        assert_eq!(
+            body["message"],
+            "merge o/r#7: refused inside a job worktree"
+        );
+        assert_eq!((spy.merged.get(), spy.filed.get()), (0, 0));
+    }
+
+    #[test]
+    fn a_merge_from_a_role_that_may_not_merge_never_reaches_the_merge() {
+        for role in [Role::BudgetManager, Role::Satellite] {
+            let spy = Spy::default();
+            let (is_error, text) = call("merge", merge_args(), role, false, &spy);
+            assert!(is_error, "{text}");
+            let body: Value = serde_json::from_str(&text).expect("an error body");
+            assert_eq!(body["code"], "refused");
+            assert_eq!(
+                body["message"],
+                "merge o/r#7: only the project-manager role may merge"
+            );
+            assert_eq!((spy.merged.get(), spy.filed.get()), (0, 0));
+        }
+    }
+
+    #[test]
+    fn a_request_files_one_item_and_never_merges() {
+        for (tool, said) in [
+            ("request_archive", "archive o/r"),
+            ("request_restore", "restore over o/r"),
+        ] {
+            let spy = Spy::default();
+            let reply = call(
+                tool,
+                json!({ "repo": "o/r" }),
+                Role::ProjectManager,
+                false,
+                &spy,
+            );
+            assert_eq!(
+                reply,
+                (
+                    false,
+                    format!("{said}: needs a confirm in the app; the request is in Waiting on you")
+                )
+            );
+            assert_eq!(
+                (spy.merged.get(), spy.filed.get(), spy.dropped.get()),
+                (0, 1, 0)
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_inside_a_job_worktree_files_nothing() {
+        for (tool, said) in [
+            ("request_archive", "archive o/r"),
+            ("request_restore", "restore over o/r"),
+        ] {
+            let spy = Spy::default();
+            let (is_error, text) = call(
+                tool,
+                json!({ "repo": "o/r" }),
+                Role::ProjectManager,
+                true,
+                &spy,
+            );
+            assert!(is_error, "{text}");
+            let body: Value = serde_json::from_str(&text).expect("an error body");
+            assert_eq!(body["code"], "in_job_worktree");
+            assert_eq!(
+                body["message"],
+                format!("{said}: refused inside a job worktree")
+            );
+            assert_eq!(
+                (spy.merged.get(), spy.filed.get(), spy.dropped.get()),
+                (0, 0, 0)
+            );
+        }
+    }
+}
