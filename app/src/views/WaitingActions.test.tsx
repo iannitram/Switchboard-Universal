@@ -7,7 +7,9 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { call } from "../core";
 import { Waiting, type WaitingItemData } from "./Waiting";
 
+const { openUrl } = vi.hoisted(() => ({ openUrl: vi.fn() }));
 vi.mock("../core", () => ({ call: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const ISSUE: WaitingItemData = {
   what: "owner/repo#7: Needs me",
@@ -115,4 +117,45 @@ test("Confirm in the app opens the confirm step and opens or copies nothing", as
   expect(confirmGroup()).not.toBeNull();
   expect(open).not.toHaveBeenCalled();
   expect(writeText).not.toHaveBeenCalled();
+});
+
+test("inside Tauri a web link opens once through the opener, not as a new tab", async () => {
+  const open = openSpy();
+  openUrl.mockReset().mockResolvedValue(undefined);
+  Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+  try {
+    render(<Waiting />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open issue" }));
+    expect(openUrl.mock.calls).toEqual([["https://github.com/owner/repo/issues/7"]]);
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  }
+});
+
+test.each(["javascript:alert(1)", " https://example.invalid", "file:///etc/hosts", "x\nhttps://example.invalid", "handoff:h-1"])(
+  "a link that is not a web address is copied, never opened: %j",
+  async (link) => {
+    vi.mocked(call).mockResolvedValue({ ok: [{ ...BACKUP, link }] } as never);
+    const open = openSpy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard(writeText);
+    render(<Waiting />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open the backup folder" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
+    expect(open).not.toHaveBeenCalled();
+    await screen.findByRole("status");
+  },
+);
+
+// core's `autopilot::passes::refused_merge_item`: a guarded action's source, but nothing to confirm.
+test("a merge the autopilot was refused opens its PR and shows no confirm step", async () => {
+  const link = "https://github.com/owner/repo/pull/7";
+  const refused = { ...PR, what: "Merge owner/repo#7", source: { GuardedAction: { text: "Merge owner/repo#7" } }, link };
+  vi.mocked(call).mockResolvedValue({ ok: [refused] } as never);
+  const open = openSpy();
+  render(<Waiting />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open PR" }));
+  expect(open.mock.calls).toEqual([[link, "_blank", "noopener"]]);
+  expect(confirmGroup()).toBeNull();
 });

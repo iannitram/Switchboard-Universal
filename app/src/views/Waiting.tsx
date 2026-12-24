@@ -62,6 +62,8 @@ export function guardedText(item: WaitingItemData): string | null {
 
 // The action the core gives a restore request whose first confirm held something back
 // (confirm.rs `HELD_ACTION`): its confirm only does what was held back.
+export const HELD_ACTION = "Queue what the restore held back";
+
 /** A web link opens in the system browser; outside Tauri it is a new tab (report-bug.ts). */
 function openLink(url: string): void {
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
@@ -70,8 +72,6 @@ function openLink(url: string): void {
     window.open(url, "_blank", "noopener");
   }
 }
-
-export const HELD_ACTION = "Queue what the restore held back";
 
 export type GuardedRequest = { kind: "archive" | "restore" | "held"; repo: string };
 
@@ -186,15 +186,17 @@ export function Waiting() {
     setAsking(item);
   };
 
-  // WAIT-1 (#568): the one action of an item. A guarded request opens its confirm step (`ask`). A
-  // web link opens once in the system browser, as report-bug.ts does. Any other link (a backup
-  // folder, the priority file, `handoff:`) is copied, and a status line says what was copied.
+  // WAIT-1 (#568): the one action of an item. An archive or restore request opens its confirm step
+  // (`ask`). Any other item's web link opens once in the system browser, as report-bug.ts does; so
+  // does a merge the autopilot was refused, whose source is a guarded action too but whose action is
+  // to open the PR. Any other link (a backup folder, the priority file, `handoff:`) is copied, and a
+  // status line says what was copied.
   const act = (item: WaitingItemData) => {
-    if (guardedText(item) !== null) {
+    setCopied(null);
+    if (guardedRequest(item) !== null) {
       ask(item);
       return;
     }
-    setCopied(null);
     if (/^https?:\/\//.test(item.link)) {
       openLink(item.link);
     } else {
