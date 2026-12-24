@@ -22,6 +22,7 @@ fn views_end_with_settings() {
             "Reports",
             "Budget",
             "Chat",
+            "Loadout",
             "Settings"
         ]
     );

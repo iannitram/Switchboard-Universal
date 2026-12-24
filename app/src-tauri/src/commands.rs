@@ -163,6 +163,7 @@ pub fn views() -> Vec<&'static str> {
         "Reports",
         "Budget",
         "Chat",
+        "Loadout",
         "Settings",
     ]
 }

@@ -1,5 +1,5 @@
 //! The Tauri shell (SHELL-1). One window; the React face (`app/src/`) draws the Sky, Waiting
-//! on you, Reports, Budget and Chat views. Every command here is a thin call into
+//! on you, Reports, Budget, Chat, Loadout and Settings views. Every command here is a thin call into
 //! `switchboard_core`; no rule lives in this crate (SPEC.md, Implementation decisions).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

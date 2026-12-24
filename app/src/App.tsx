@@ -33,7 +33,7 @@ const TAB_ICONS: Record<ViewName, string> = {
   Settings: "M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM8 1v14M1 8h14M3 3l10 10M13 3L3 13",
 };
 
-// SHELL-1: one window with the Sky, Waiting on you, Reports, Budget and Chat views. The face
+// SHELL-1: one window with the Sky, Waiting on you, Reports, Budget, Chat, Loadout and Settings views. The face
 // holds no rules: every view asks the core through `core.ts`.
 // FD-12 (#429): the window keeps the request this machine holds for the last Chat message (the
 // `chat_route` reply's `held`) and hands it to the Chat view, which offers to send it as a fleet
