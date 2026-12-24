@@ -1,6 +1,7 @@
-//! MCP `waiting` and `sky` with a snapshot file that does not read: the first content item stays
-//! what the command prints with `--json`, the warnings come in a second one. And the CLI names
-//! that file before an error from a file read later. Run against the built binary.
+//! MCP `waiting`, `sky` and `constellation` with a snapshot file that does not read: the first
+//! content item stays what the tool answers without it (for a command, what it prints with
+//! `--json`), the warnings come in a second one. And the CLI names that file before an error from
+//! a file read later. Run against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -169,4 +170,24 @@ fn sky_names_the_snapshot_file_once_before_a_priority_copy_error() {
     assert!(lines[0].ends_with("; skipped, run switchboard refresh"));
     assert!(lines[1].starts_with("switchboard sky: parse: "), "{stderr}");
     assert!(lines[1].contains("priority copy"), "{stderr}");
+}
+
+#[test]
+fn constellation_with_a_corrupt_snapshot_keeps_its_answer_and_names_the_file_second() {
+    let data = data_dir("constellation");
+    let clean = mcp_content(&data, "constellation", json!({ "repo": "good" }));
+    assert_eq!(clean.len(), 1, "{clean:?}");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let content = mcp_content(&data, "constellation", json!({ "repo": "good" }));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    assert_eq!(json_of(&content[0])["repo"], "owner/good");
+    assert_eq!(content[0], clean[0]);
+    let second = json_of(&content[1]);
+    let keys: Vec<&String> = second.as_object().unwrap().keys().collect();
+    assert_eq!(keys, vec!["warnings"]);
+    assert_eq!(second["warnings"].as_array().unwrap().len(), 1);
+    assert_eq!(second["warnings"][0]["file"], bad.display().to_string());
 }
