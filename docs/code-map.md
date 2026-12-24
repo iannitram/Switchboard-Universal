@@ -231,7 +231,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `load`); `tick_caldav`, `handoff_item` and `carry` have no caller yet.
+`crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); `tick_caldav`, `handoff_item` and `carry` have no caller yet, and only tests call `load` and `load_at`.
 `crates/core/src/read/mod.rs` · present · The read models' root: `Warning`, what an answer leaves out, and `snapshots`, the stored snapshots with a warning for each file that does not read.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).

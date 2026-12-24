@@ -58,12 +58,16 @@ fn no_snapshot_and_no_local_items_is_nothing_read() {
 #[test]
 fn a_stale_priority_copy_alone_gives_its_item_and_nothing_read() {
     let dir = data_dir("priority");
-    // A copy that does not read is as stale as an old one (`waiting::priority_items`).
-    std::fs::write(dir.join("priority.json"), "{ not json").unwrap();
+    std::fs::write(
+        dir.join("priority.json"),
+        r#"{"updated_at":"2026-10-01T00:00:00Z","order":["owner/good"]}"#,
+    )
+    .unwrap();
     let answer = load(&dir, NOW).unwrap();
     assert!(answer.nothing_read);
     let whats: Vec<&str> = answer.items.iter().map(|i| i.what.as_str()).collect();
     assert_eq!(whats, vec!["Refresh the priority copy"]);
+    assert!(answer.items[0].why.contains("days old"));
 }
 
 #[test]

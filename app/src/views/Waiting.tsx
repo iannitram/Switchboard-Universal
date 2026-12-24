@@ -8,8 +8,6 @@ export type { WaitingItemData } from "../brocrew/WaitingItem";
 
 export const NOTHING_WAITING = "Nothing is waiting on you.";
 
-// WAIT-1 (#60): the core's merged items in the order given (the core sorts, newest first), each a
-// BroCrew-ported item. An empty list says so, never a blank pane (SHELL-1).
 // core's `read::waiting::WaitingAnswer`.
 export type WaitingAnswer = { items: WaitingItemData[]; warnings: Warning[] };
 
@@ -19,6 +17,8 @@ function answerOf(raw: WaitingItemData[] | Partial<WaitingAnswer>): WaitingAnswe
   return { items: raw.items ?? [], warnings: raw.warnings ?? [] };
 }
 
+// WAIT-1 (#60): the core's merged items in the order given (the core sorts, newest first), each a
+// BroCrew-ported item. An empty list says so, never a blank pane (SHELL-1).
 // #426: a guarded request filed before the wording change says "to delete"; it is an archive
 // (Switchboard never deletes a repo), so it shows as "to archive". Display only: the request's
 // own text is what the core is asked about.

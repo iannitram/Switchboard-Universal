@@ -1,5 +1,6 @@
 //! MCP `waiting` with a snapshot file that does not read: the first content item stays what
-//! `waiting --json` prints, the warnings come in a second one. Run against the built binary.
+//! `waiting --json` prints, the warnings come in a second one. And the CLI names that file before
+//! a local items error. Run against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -103,4 +104,24 @@ fn with_no_corrupt_file_there_is_exactly_one_content_item() {
     let content = mcp_waiting(&data, json!({}));
     assert_eq!(content.len(), 1, "{content:?}");
     assert_eq!(json_of(&content[0]), cli_waiting(&data));
+}
+
+#[test]
+fn waiting_names_the_snapshot_file_once_before_a_local_items_error() {
+    let data = data_dir("local");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+    let local = data.join("waiting").join("local.json");
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(&local, "{ not json").unwrap();
+
+    let output = command(&data).arg("waiting").output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 2, "{stderr}");
+    assert!(lines[0].contains(&bad.display().to_string()), "{stderr}");
+    assert!(lines[0].ends_with("; skipped, run switchboard refresh"));
+    assert!(lines[1].contains(&local.display().to_string()), "{stderr}");
 }
