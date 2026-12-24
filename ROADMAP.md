@@ -1,6 +1,6 @@
 # Roadmap: Switchboard
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 features:
 - core: The core and the fleet bridge, with the abilities index (release: 1.0)
@@ -158,6 +158,9 @@ unspecified:
 - held-restore-check: The held new-repo pass of a restore writes without the full manifest check the first pass makes; decide whether it repeats the check (waits on: none)
 - milestone-1-0: The open issues for `feature: core` nodes carry no `1.0` milestone though the feature is release 1.0 (waits on: none)
 - brief-per-issue: AUTO-2 says one brief per issue and GH-4 says staggered batches; `pm_brief` and `ROADMAP_TASK` in `autopilot/passes.rs` ask for neither, and `unit/job.rs` and `roadmap/units.rs::plan` have no caller (waits on: none)
+- bare-ledger-id: A ledger id with no owner (`good#2`) when two owners have that repo marks the job on the first owner by name, in the Sky, the Constellation and now the Star; whether to mark both or neither is my call (waits on: none)
+- lost-warnings: With only snapshot files that do not read, the Sky view says "no snapshot yet" and shows no "Left out" line, because a refusal carries no warnings (waits on: none)
+- banner-warnings: The "Left out" line above the error banner repeats a snapshot warning that the Sky and Waiting on you already show, has no style of its own, and makes each view change read every snapshot; decide what it shows (waits on: none)
 
 ## Build waves
 
