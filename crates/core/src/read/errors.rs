@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::Warning;
-use crate::fleet_errors::{self, FleetErrorRecord};
+use crate::fleet_errors::{self, FleetErrorRecord, Recorded};
 use crate::it::{self, ItTicket};
 use crate::CoreError;
 
@@ -36,14 +36,7 @@ impl ErrorsAnswer {
 /// The answer from the app data folder. No snapshot is no tickets. An errors file that exists and
 /// does not read, or a snapshot folder that cannot be listed, is the error.
 pub fn load(data: &Path) -> Result<ErrorsAnswer, CoreError> {
-    let recorded = fleet_errors::load(data)?;
-    let mut warnings = Vec::new();
-    if recorded.skipped > 0 {
-        warnings.push(Warning {
-            file: fleet_errors::path(data).display().to_string(),
-            reason: format!("{} line(s) did not read", recorded.skipped),
-        });
-    }
+    let (recorded, mut warnings) = recorded(data)?;
     let (snaps, unread) = super::snapshots(data)?;
     warnings.extend(unread);
     Ok(ErrorsAnswer {
@@ -52,4 +45,18 @@ pub fn load(data: &Path) -> Result<ErrorsAnswer, CoreError> {
         it_tickets: it::open_tickets(&snaps),
         warnings,
     })
+}
+
+/// The recorded fleet errors alone, with one warning when lines of the errors file did not read.
+/// For the window's banner when `load` fails on the snapshots.
+pub fn recorded(data: &Path) -> Result<(Recorded, Vec<Warning>), CoreError> {
+    let recorded = fleet_errors::load(data)?;
+    let mut warnings = Vec::new();
+    if recorded.skipped > 0 {
+        warnings.push(Warning {
+            file: fleet_errors::path(data).display().to_string(),
+            reason: format!("{} line(s) did not read", recorded.skipped),
+        });
+    }
+    Ok((recorded, warnings))
 }

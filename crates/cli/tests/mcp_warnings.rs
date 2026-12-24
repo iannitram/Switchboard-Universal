@@ -1,8 +1,8 @@
-//! MCP `waiting`, `sky`, `constellation`, `star` and `errors` with a snapshot file that does not read, and
-//! `reports` with a chat thread that does not: the first content item stays what the tool answers
-//! without it (for a command, what it prints with `--json`), the warnings come in a second one.
-//! And the CLI names a snapshot file before an error from a file read later, or a refusal. Run
-//! against the built binary.
+//! MCP `waiting`, `sky`, `constellation`, `star` and `errors` with a snapshot file that does not
+//! read, and `reports` with a chat thread that does not: the first content item stays what the tool
+//! answers without it (for a command, what it prints with `--json`), the warnings come in a second
+//! one. And the CLI names what it left out before an error from a file read later, or a refusal.
+//! Run against the built binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

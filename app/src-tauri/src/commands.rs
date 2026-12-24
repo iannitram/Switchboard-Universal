@@ -382,11 +382,11 @@ pub fn fleet_errors_reply(state: &AppState) -> FleetErrorsReply {
                 }
             }
             // That read also lists the snapshots; the errors file alone decides the rows.
-            Err(e) => match switchboard_core::fleet_errors::load(data) {
-                Ok(kept) => {
+            Err(e) => match read::errors::recorded(data) {
+                Ok((kept, warnings)) => {
                     return FleetErrorsReply {
                         errors: kept.errors.iter().map(FleetErrorRow::from).collect(),
-                        warnings: Vec::new(),
+                        warnings,
                     }
                 }
                 Err(_) => eprintln!("fleet errors: {e}; showing this session's"),

@@ -18,7 +18,8 @@ pub mod sky;
 pub mod star;
 pub mod waiting;
 
-/// Something an answer leaves out: the file, and why it did not read (`reason` names the file).
+/// Something an answer leaves out: the file (or the chat thread), and why it did not read. For a
+/// snapshot or ledger file `reason` names the file too, so the CLI prints `reason` alone.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
     pub file: String,

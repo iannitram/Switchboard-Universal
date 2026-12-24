@@ -159,8 +159,14 @@ fn a_snapshot_folder_that_cannot_be_listed_leaves_the_kept_errors_listed() {
     let data = dir.join("data");
     record(&state(&dir, Some(data.clone())), &fleet_error(1));
     std::fs::write(data.join("snapshot"), "a file where the folder should be").unwrap();
+    let file = data.join("fleet-errors.jsonl");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("{not a record\n");
+    std::fs::write(&file, text).unwrap();
     // A restarted app has an empty session log, so the row can only come from the file.
     let reply = fleet_errors_reply(&state(&dir, Some(data)));
     assert_eq!(commands(&reply.errors), ["call-1"]);
-    assert!(reply.warnings.is_empty());
+    // The damaged line of the errors file is still named; the banner shows no ticket to leave out.
+    assert_eq!(reply.warnings.len(), 1);
+    assert_eq!(reply.warnings[0].file, file.display().to_string());
 }

@@ -40,6 +40,7 @@ crates/core/                  switchboard-core: every rule, read and write
   src/github/                 snapshot, transport, poll, live, queue, merge, archive
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,budget,backup,backup_run,it}.rs
+  src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, adapters, packet, sticky, thread, answer, ask, chat, implicit_log, rating_log
   src/autopilot/              review, driver, instructions, classify, weekly, loops, passes, run
@@ -236,7 +237,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### waiting
 `crates/core/src/waiting.rs` · present · WAIT-1, WAIT-2, WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, `priority_items`); `tick_caldav`, `handoff_item` and `carry` have no caller yet, and only tests call `load` and `load_at`.
-`crates/core/src/read/mod.rs` · present · The read models' root: `Warning`, what an answer leaves out, and `snapshots`, the stored snapshots with a warning for each file that does not read.
+`crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read; `ledger_warning`, the one for a fleet ledger that does not.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, nothing read) to the window, the CLI and MCP.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3: the Waiting on you view (`Waiting`, `WaitingList`) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 

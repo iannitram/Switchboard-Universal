@@ -171,7 +171,7 @@ impl CliWrites {
             return Err(format!("no clone at {}", clone.display()));
         }
         // Only `--role project-manager` outside a job worktree reaches `GuardedWrites::merge`
-        // (`guarded::ask` here, MCP's guard before `real_merge`), so this is the caller that was
+        // (`guarded::ask`, here and in MCP's `guarded_merge`), so this is the caller that was
         // allowed.
         let caller = Caller {
             face: Face::Cli,

@@ -1,5 +1,6 @@
-// The quiet line a view shows at its top for what the core's read model left out: the files by
-// name, each one's reason in its title. Nothing to warn of renders no element at all.
+// The quiet line for what the core's read model left out, at the top of a view or directly above
+// the error banner: the files by name, each one's reason in its title. Nothing to warn of renders
+// no element at all.
 
 /** core's `read::Warning`. */
 export type Warning = { file: string; reason: string };
