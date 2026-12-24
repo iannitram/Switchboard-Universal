@@ -140,7 +140,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
 
 ### github-snapshot
-`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`.
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`; the store names its `data_dir`.
 
 ### github-transport
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
@@ -153,7 +153,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/queue.rs` · present · GH-4: every create goes through `fleet ghq`: `send`, `send_keyed` (each create's queue key) and `records` (the queue's own record of those items).
 
 ### github-merge
-`crates/core/src/github/merge.rs` · present · GH-5, AUTO-4: `eligibility`, `merge` through `merge_pr.py` after `rules::guard`, `ready_to_merge`, `merge_passed` and `carried_over_by_patch_id`.
+`crates/core/src/github/merge.rs` · present · GH-5, AUTO-4: `eligibility`, `merge` through `merge_pr.py` after `rules::guard`, `ready_to_merge`, `merge_passed` and `carried_over_by_patch_id`; a merge re-reads the repo and records when its items were first seen.
 
 ### github-archive
 `crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.

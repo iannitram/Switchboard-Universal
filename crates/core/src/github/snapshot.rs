@@ -87,6 +87,11 @@ impl SnapshotStore {
         }
     }
 
+    /// The app data folder the store was made over: the parent of its `snapshot` folder.
+    pub fn data_dir(&self) -> Option<&Path> {
+        self.dir.parent()
+    }
+
     /// The file for `owner/name`: `<dir>/<owner>__<name>.json`.
     pub fn path_for(&self, repo: &str) -> PathBuf {
         self.dir.join(format!("{}.json", repo.replace('/', "__")))
