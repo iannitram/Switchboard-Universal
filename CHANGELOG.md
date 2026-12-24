@@ -2,7 +2,7 @@
 
 Newest first. One line per change of stage, release or decision that the next session needs.
 
-- 2026-12-24 Spec wording brought in line with what is built (SHELL-1, CORE-3, FD-2, CLI-3, MCP-2, the dark stars, How data travels, U2, the face's views and Testing decisions); no Must changes its meaning. `specs/roadmap-run.json` marks `lint-roadmap`'s command as existing.
+- 2026-12-24 Spec wording brought in line with what is built (SHELL-1, CORE-3, FD-2, CLI-3, MCP-2, the dark stars, How data travels, U2, the face's views and Testing decisions); no Must changes its meaning. `specs/roadmap-run.json` marks `lint-roadmap`'s command, and the two checks that only run it, as existing.
 - 2026-12-24 Build waves 4 and 5 are built: guarded writes go through one core module (`guarded.rs`) from the CLI and MCP, and each view has one core read model with warnings (`read/`) for the window, the CLI and MCP. A fleet ledger that does not read is now a warning, not a failure, in `sky`, `constellation` and `star`. ROADMAP `unspecified:` gains three items (28).
 - 2026-12-23 Build waves 1 to 3 are built: structural code map tests, the code map at one line per source file with its guards, SPEC.md without review dispositions, and the state-file module with nine stores on it. ROADMAP `unspecified:` gains nine gaps the builders found (25 items).
 - 2026-12-23 Review dispositions removed from SPEC.md: 24 rows restated a Must and are deleted, 7 after-1.0 ideas are listed under the after-1.0 table, and 4 clauses are folded into GH-4, AUTO-2, FD-9 and SKY-7. History kept from the table: Tauri was proven to run on the Strix Halo computer on 2026-11-07 at 3:55pm (`shell`; Game Mode is U1), and the reviewed pipeline batch lands first, with Switchboard reading its fields (CORE-4).

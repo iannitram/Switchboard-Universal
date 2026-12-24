@@ -12,7 +12,7 @@ It is a wayfinder map in the shape of the `/wayfinder` method (the skill isn't i
 
 - **[Goal](#goal):** the destination, fixed before anything else.
 - **[Regions](#regions-in-10):** the features of 1.0. Each region has an id, which is its `feature:<id>` label and its entry in the ROADMAP `features:` block. Each Must in a region is something I can do and see, with a check that proves it; each Must becomes at least one issue.
-- **[Regions after 1.0](#regions-after-10-dark-stars):** features that get no issues yet. On the sky they are dark stars.
+- **[Regions after 1.0](#regions-after-10-dark-stars):** features that, `runner` apart, get no issues yet. On the sky they are dark stars.
 - **[Routes](#routes):** the order the regions are built in, and how data travels between them.
 - **[Waypoints](#waypoints):** checkable stops on the way to 1.0.
 - **[Unknowns](#unknowns):** the fog: questions I can see coming, each with a type (research, prototype, grilling or task) and the default the build uses until it is answered.
@@ -206,7 +206,7 @@ The raw `fleet` CLI stays the documented escape hatch: Switchboard keeps no stat
 | # | Must | Done looks like | Check |
 |---|---|---|---|
 | MCP-1 | WHEN a client starts `switchboard mcp` over stdio without a role flag, THE CORE SHALL register six read tools only: `sky`, `constellation`, `star`, `waiting`, `reports`, `budget`. | `tools/list` returns six tools, their schemas under about 2,000 tokens together. | JSON-RPC test over stdio. |
-| MCP-2 | WHEN a client starts it with a role flag, THE CORE SHALL add that role's read and write tools (reads: `errors` for the satellite, `autopilot_status` for the Project Manager and the satellite), each write going through CORE-3. The project-manager role's `request_archive` and `request_restore` only file CORE-3's Waiting on you request and its `drop_request` only turns one down; no MCP tool can confirm one. | A `merge` call without a PASS on head is refused. | JSON-RPC test. |
+| MCP-2 | WHEN a client starts it with a role flag, THE CORE SHALL add that role's read and write tools (reads: `errors` for the satellite, `autopilot_status` for the Project Manager and the satellite, `budget_refresh` for the Budget Manager), each write going through CORE-3. The project-manager role's `request_archive` and `request_restore` only file CORE-3's Waiting on you request and its `drop_request` only turns one down; no MCP tool can confirm one. | A `merge` call without a PASS on head is refused. | JSON-RPC test. |
 | MCP-3 | WHEN `switchboard mcp` starts inside a job worktree, THE CORE SHALL register no write tool whatever the flag: only the six read tools. | An agent can't merge its own PR or raise a pool cap, and write tools' schemas cost the job nothing. | JSON-RPC test from a temp worktree with a role flag: `tools/list` returns the six read tools; a `merge` call answers "unknown tool". |
 
 ## Regions after 1.0 (dark stars)
@@ -264,7 +264,7 @@ The pipeline batch lands in the pipeline repo before any of this, through Harmon
 
 ### How data travels
 
-- **GitHub → snapshot → views.** The GraphQL poll, refresh-on-action and the Refresh button fill the snapshot; the Sky and the MCP `sky`, `constellation` and `star` tools read GitHub only from it. Waiting on you also reads `waiting/local.json`, the priority copy and the runners' open items. Reports read the fleet done cards, the ledger and the chat threads.
+- **GitHub → snapshot → views.** The GraphQL poll, refresh-on-action and the Refresh button fill the snapshot; the Sky and the MCP `sky`, `constellation` and `star` tools read GitHub only from it. Waiting on you reads it too, with the times its items first showed (`waiting/seen.json`), the items no snapshot holds (`waiting/local.json`: guarded requests, refused backups, pool edits and Claude handoffs not yet opened), the priority copy and the runners' open items (`waiting/runner-items.json`); a handoff's prompt is kept in `waiting/handoffs.json` until it is opened. Reports read the fleet done cards, the ledger and the chat threads.
 - **Fleet → core → views.** The core runs `fleet.py … --json` for budget, ledger, pick and job state, and reads fleet-state for jobs in flight.
 - **Chat → router → adapter → thread log.** Each turn writes a row in the same shape as a fleet job row.
 - **Core → GitHub.** Creates go through the create queue; merges through `merge_pr.py`. No face writes to GitHub directly.
