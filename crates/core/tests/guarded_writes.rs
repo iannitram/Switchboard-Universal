@@ -272,8 +272,12 @@ fn ask_merges_once_with_the_project_manager_role_only() {
 
     let other = Fake::default();
     for face in [Face::Cli, Face::Mcp] {
-        let answer = guarded::ask(&caller(face, None), &merge("r"), "MCP", NOW, &other);
-        assert!(matches!(answer, Err(CoreError::Refused(_))), "{answer:?}");
+        assert_eq!(
+            guarded::ask(&caller(face, None), &merge("r"), "MCP", NOW, &other),
+            Err(refused(
+                "merge r#7: only the project-manager role may merge"
+            ))
+        );
     }
     assert!(other.untouched());
 }
@@ -371,6 +375,60 @@ fn confirm_restore_new_needs_a_waiting_request() {
             "restore over o/r: no such request is waiting on you; nothing was changed"
         ))
     );
+}
+
+#[test]
+fn confirm_restore_new_goes_through_the_guard_with_the_caller_and_the_new_repo() {
+    let data = Data::new("confirm-guard");
+    let asked = guarded_item(
+        &restore("o/r"),
+        "I was asked from the CLI to restore over o/r",
+        NOW,
+    );
+    guarded::file(&data.0, asked.clone()).unwrap();
+    let typed = Caller {
+        confirmed_in_app: true,
+        ..caller(Face::Cli, None)
+    };
+    let confirm = |who: &Caller, into: &str| {
+        guarded::confirm_restore_new(&Settings::default(), &data.0, "o/r", into, who)
+    };
+    let inside = Caller {
+        in_job_worktree: true,
+        ..typed.clone()
+    };
+    match confirm(&inside, "o/new") {
+        Err(CoreError::Refused(why)) => assert!(rules::is_job_worktree_refusal(&why), "{why}"),
+        other => panic!("not refused: {other:?}"),
+    }
+    let needs_app = Err(refused("restore over o/r: needs a confirm in the app"));
+    for who in [
+        caller(Face::Cli, None),
+        Caller {
+            role: Some(Role::ProjectManager),
+            ..typed.clone()
+        },
+        Caller {
+            face: Face::Mcp,
+            ..typed.clone()
+        },
+    ] {
+        assert_eq!(confirm(&who, "o/new"), needs_app, "{who:?}");
+    }
+    // The new repo's name reaches the confirm: the repo itself is turned down.
+    assert_eq!(
+        confirm(&typed, "o/r"),
+        Err(refused(
+            "restore over o/r: o/r is the repo itself; a restore to a new private repo needs \
+             another name; nothing was changed"
+        ))
+    );
+    // Allowed, the restore is reached and stops at the settings: no backup folder is set.
+    assert_eq!(
+        confirm(&typed, "o/new"),
+        Err(CoreError::MissingPath("nextcloud_backups"))
+    );
+    assert_eq!(LocalItems::new(&data.0).load().unwrap(), [asked]);
 }
 
 #[test]
