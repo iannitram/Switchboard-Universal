@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../core";
 import type { CoreError } from "../core";
 import { WaitingItem, type WaitingItemData } from "../brocrew/WaitingItem";
+import { WarningLine, type Warning } from "../WarningLine";
 
 export type { WaitingItemData } from "../brocrew/WaitingItem";
 
@@ -9,6 +10,15 @@ export const NOTHING_WAITING = "Nothing is waiting on you.";
 
 // WAIT-1 (#60): the core's merged items in the order given (the core sorts, newest first), each a
 // BroCrew-ported item. An empty list says so, never a blank pane (SHELL-1).
+// core's `read::waiting::WaitingAnswer`.
+export type WaitingAnswer = { items: WaitingItemData[]; warnings: Warning[] };
+
+/** The answer as the core sends it. A bare list has no warnings. */
+function answerOf(raw: WaitingItemData[] | Partial<WaitingAnswer>): WaitingAnswer {
+  if (Array.isArray(raw)) return { items: raw, warnings: [] };
+  return { items: raw.items ?? [], warnings: raw.warnings ?? [] };
+}
+
 // #426: a guarded request filed before the wording change says "to delete"; it is an archive
 // (Switchboard never deletes a repo), so it shows as "to archive". Display only: the request's
 // own text is what the core is asked about.
@@ -107,16 +117,19 @@ export function Waiting() {
   const [done, setDone] = useState<ConfirmDone | null>(null);
   const [refused, setRefused] = useState<CoreError | null>(null);
   const [dropped, setDropped] = useState<DropDone | null>(null);
+  const [warnings, setWarnings] = useState<Warning[]>([]);
   const live = useRef(true);
 
   const read = useCallback(
     () =>
-      call<WaitingItemData[]>("waiting").then((res) => {
+      call<WaitingAnswer | WaitingItemData[]>("waiting").then((res) => {
         if (!live.current) return;
         if ("error" in res) {
           setError(res.error);
         } else {
-          setItems(res.ok);
+          const answer = answerOf(res.ok);
+          setItems(answer.items);
+          setWarnings(answer.warnings);
           setError(null);
         }
       }),
@@ -192,6 +205,7 @@ export function Waiting() {
   }
   return (
     <>
+      <WarningLine warnings={warnings} />
       {asking && request && (
         <section role="group" aria-label="Confirm">
           <p data-part="request">{shownItem(asking).what}</p>

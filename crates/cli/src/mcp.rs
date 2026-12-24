@@ -30,6 +30,7 @@ use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
 use switchboard_core::faces::{Effect, REGISTRY};
 use switchboard_core::fleet::FleetBridge;
 use switchboard_core::guarded::{self, Asked, GuardedWrites};
+use switchboard_core::read::Warning;
 use switchboard_core::rules::{self, Caller, Face, GuardedAction, Role, Verdict};
 use switchboard_core::waiting::Item;
 
@@ -40,6 +41,15 @@ pub mod frontdoor;
 /// the answer as text. The real core is a thin struct in main.rs.
 pub trait ReadCore {
     fn call(&self, tool: &str, args: &Value) -> Result<Value, ErrorBody>;
+
+    /// `call` with what the answer leaves out; the reply carries the warnings beside it.
+    fn call_with_warnings(
+        &self,
+        tool: &str,
+        args: &Value,
+    ) -> Result<(Value, Vec<Warning>), ErrorBody> {
+        self.call(tool, args).map(|answer| (answer, Vec::new()))
+    }
 }
 
 /// The core behind the write tools (MCP-2): the guarded writes (`GuardedWrites`) and the rest.
@@ -577,14 +587,18 @@ fn check_args(tool: &str, schema: &Value, args: &Value) -> Result<Value, String>
     Ok(Value::Object(args))
 }
 
-/// A read tool: the core's answer as one JSON text content block; a core error as text with
-/// `isError: true`.
+/// A read tool: the core's answer as one JSON text content block, then `{"warnings": [...]}` as
+/// a second one when there are any; a core error as text with `isError: true`.
 fn read_call(id: &Value, name: &str, args: &Value, core: &dyn ReadCore) -> Value {
-    match core.call(name, args) {
-        Ok(answer) => ok(
-            id,
-            json!({ "content": [{ "type": "text", "text": answer.to_string() }], "isError": false }),
-        ),
+    match core.call_with_warnings(name, args) {
+        Ok((answer, warnings)) => {
+            let mut content = vec![json!({ "type": "text", "text": answer.to_string() })];
+            if !warnings.is_empty() {
+                let text = json!({ "warnings": warnings }).to_string();
+                content.push(json!({ "type": "text", "text": text }));
+            }
+            ok(id, json!({ "content": content, "isError": false }))
+        }
         Err(body) => ok(
             id,
             json!({ "content": [{ "type": "text", "text": error_text(&body) }], "isError": true }),

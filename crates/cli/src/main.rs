@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use switchboard_core::clock::SystemClock;
 use switchboard_core::error::{ErrorBody, ErrorCode};
 use switchboard_core::fleet::FleetBridge;
+use switchboard_core::read::Warning;
 use switchboard_core::rules;
 
 /// The parsed command line.
@@ -91,10 +92,11 @@ impl mcp::ReadCore for Core {
                     .ok_or_else(|| ErrorBody::new(ErrorCode::Usage, "star: issue is required"))?;
                 cli::star_answer(self.data()?, &format!("{repo}#{issue}"))
             }
-            "waiting" => cli::waiting_items(self.data()?).and_then(|mut items| {
-                items.truncate(limit);
-                serde_json::to_value(items).map_err(cli::Fail::from)
-            }),
+            "waiting" => {
+                return self
+                    .call_with_warnings(tool, args)
+                    .map(|(answer, _)| answer)
+            }
             // REP-3 (#358): the same filters as `reports --project/--outcome/--pool`.
             "reports" => cli::reports_answer(&switchboard_core::reports::Filter {
                 project: text("project").map(str::to_string),
@@ -117,6 +119,27 @@ impl mcp::ReadCore for Core {
             }
         };
         answer.map_err(|fail| fail.body)
+    }
+
+    fn call_with_warnings(
+        &self,
+        tool: &str,
+        args: &serde_json::Value,
+    ) -> Result<(serde_json::Value, Vec<Warning>), ErrorBody> {
+        if tool != "waiting" {
+            return self.call(tool, args).map(|answer| (answer, Vec::new()));
+        }
+        let limit = args
+            .get("limit")
+            .and_then(|v| v.as_u64())
+            .map_or(usize::MAX, |n| n as usize);
+        cli::waiting_items(self.data()?)
+            .and_then(|mut answer| {
+                answer.items.truncate(limit);
+                let items = serde_json::to_value(answer.items)?;
+                Ok((items, answer.warnings))
+            })
+            .map_err(|fail: cli::Fail| fail.body)
     }
 }
 

@@ -51,11 +51,13 @@ use switchboard_core::guarded::{self, Asked, GuardedWrites};
 use switchboard_core::it::{self, Loadout};
 use switchboard_core::joblog::{self, NOT_RECORDED};
 use switchboard_core::platform::{current_os, default_dev_root, GhAuthToken, Os};
+use switchboard_core::read::waiting::WaitingAnswer;
+use switchboard_core::read::{self, Warning};
 use switchboard_core::reports::{self, Filter, Report};
 use switchboard_core::rules::{self, Caller, Face, GuardedAction, Role, Verdict};
 use switchboard_core::settings::{self, Settings};
 use switchboard_core::sky;
-use switchboard_core::waiting::{self, Item, LocalItems};
+use switchboard_core::waiting::{self, Item};
 
 #[path = "cli_frontdoor.rs"]
 pub mod frontdoor;
@@ -1880,7 +1882,7 @@ fn errors_text(answer: &ErrorsAnswer) -> String {
 /// is not read yet (U7).
 fn waiting(json: bool) -> ExitCode {
     let items = match data_or_fail().and_then(|data| waiting_items(&data)) {
-        Ok(items) => items,
+        Ok(answer) => answer.items,
         Err(fail) => return exit_with(fail, json),
     };
     if json {
@@ -1889,23 +1891,31 @@ fn waiting(json: bool) -> ExitCode {
     emit(&waiting_text(&items))
 }
 
-/// MCP-1: the items `waiting` prints, newest first.
-pub(crate) fn waiting_items(data: &Path) -> Result<Vec<Item>, Fail> {
-    let (snaps, bad) = SnapshotStore::new(data)
-        .load_each()
-        .map_err(|e| fail_core(&e, format!("switchboard waiting: {e}")))?;
-    warn_unreadable("waiting", &bad);
-    let local = LocalItems::new(data)
-        .load()
-        .map_err(|e| fail_core(&e, format!("switchboard waiting: {e}")))?;
-    if snaps.is_empty() && local.is_empty() {
+/// MCP-1: what `waiting` prints and the warnings beside it (`read::waiting::load`). Each warning
+/// is one stderr line; nothing read is refused.
+pub(crate) fn waiting_items(data: &Path) -> Result<WaitingAnswer, Fail> {
+    let answer = read::waiting::load(data, SystemClock.now()).map_err(|e| {
+        // The error carries no warnings; the snapshot files that do not read are named first.
+        if let Ok((_, warnings)) = read::snapshots(data) {
+            warn_left_out("waiting", &warnings);
+        }
+        fail_core(&e, format!("switchboard waiting: {e}"))
+    })?;
+    warn_left_out("waiting", &answer.warnings);
+    if answer.nothing_read {
         return Err(fail(1, NO_SNAPSHOT.to_string()));
     }
-    let priority = waiting::priority_items(data, SystemClock.now());
-    Ok(waiting::merge(vec![
-        waiting::assemble(&snaps, &local),
-        priority,
-    ]))
+    Ok(answer)
+}
+
+/// A read model's warnings, one stderr line each, in `warn_unreadable`'s words.
+fn warn_left_out(command: &str, warnings: &[Warning]) {
+    for warning in warnings {
+        eprintln!(
+            "switchboard {command}: {}; skipped, run switchboard refresh",
+            terminal_safe(&warning.reason)
+        );
+    }
 }
 
 /// One line per item, in list order: `<what> | <why> | <action> | <link>`; no items gives the

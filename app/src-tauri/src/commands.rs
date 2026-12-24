@@ -427,13 +427,15 @@ pub fn loadout(state: tauri::State<'_, AppState>) -> Result<Loadout, FaceError> 
     ))
 }
 
-/// WAIT-W: the Waiting on you items, newest first: the snapshot's and the local ones.
+/// WAIT-W: the Waiting on you items, newest first, and the snapshot files left out.
 #[tauri::command]
-pub fn waiting(app: tauri::AppHandle) -> Result<Vec<switchboard_core::waiting::Item>, FaceError> {
+pub fn waiting(
+    app: tauri::AppHandle,
+) -> Result<switchboard_core::read::waiting::WaitingAnswer, FaceError> {
     app.path()
         .app_data_dir()
         .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
-        .and_then(|data| switchboard_core::waiting::load(&data))
+        .and_then(|data| switchboard_core::read::waiting::load(&data, SystemClock.now()))
         .map_err(|e| FaceError::new("waiting", &e))
 }
 

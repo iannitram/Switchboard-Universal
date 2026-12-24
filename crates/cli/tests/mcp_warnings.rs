@@ -1,0 +1,106 @@
+//! MCP `waiting` with a snapshot file that does not read: the first content item stays what
+//! `waiting --json` prints, the warnings come in a second one. Run against the built binary.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Value};
+use switchboard_core::github::snapshot::SnapshotStore;
+use switchboard_core::github::{Issue, RepoSnapshot};
+
+/// An app data folder with one good repo snapshot.
+fn data_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sb-mcpw-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let issue = |number: u64| Issue {
+        number,
+        title: format!("Issue {number}"),
+        state: "open".to_string(),
+        labels: vec!["needs-ian".to_string()],
+        ..Issue::default()
+    };
+    let snap = RepoSnapshot {
+        repo: "owner/good".to_string(),
+        issues: vec![issue(1), issue(2)],
+        ..RepoSnapshot::default()
+    };
+    SnapshotStore::new(&dir).save(&snap).unwrap();
+    dir
+}
+
+fn command(data: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_switchboard"));
+    command.env("SWITCHBOARD_DATA", data);
+    command
+}
+
+/// The `content` of the MCP `waiting` reply.
+fn mcp_waiting(data: &Path, arguments: Value) -> Vec<Value> {
+    let mut server = command(data)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "waiting", "arguments": arguments }
+    });
+    writeln!(server.stdin.take().unwrap(), "{request}").unwrap();
+    let output = server.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    reply["result"]["content"].as_array().unwrap().clone()
+}
+
+/// What `waiting --json` prints, as a JSON value.
+fn cli_waiting(data: &Path) -> Value {
+    let output = command(data).args(["waiting", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn json_of(item: &Value) -> Value {
+    assert_eq!(item["type"], "text");
+    serde_json::from_str(item["text"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn a_corrupt_snapshot_adds_a_second_content_item_naming_the_file() {
+    let data = data_dir("corrupt");
+    let bad = SnapshotStore::new(&data).path_for("owner/bad");
+    std::fs::write(&bad, "[1, 2").unwrap();
+
+    let content = mcp_waiting(&data, json!({}));
+
+    assert_eq!(content.len(), 2, "{content:?}");
+    let items = cli_waiting(&data);
+    assert_eq!(items.as_array().unwrap().len(), 2);
+    assert_eq!(json_of(&content[0]), items);
+    let second = json_of(&content[1]);
+    let keys: Vec<&String> = second.as_object().unwrap().keys().collect();
+    assert_eq!(keys, vec!["warnings"]);
+    let warnings = second["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0]["file"], bad.display().to_string());
+    assert!(warnings[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains(&bad.display().to_string()));
+
+    // `limit` cuts the items, not the warnings.
+    let limited = mcp_waiting(&data, json!({ "limit": 1 }));
+    assert_eq!(limited.len(), 2);
+    assert_eq!(json_of(&limited[0]), json!([items[0]]));
+    assert_eq!(json_of(&limited[1]), second);
+}
+
+#[test]
+fn with_no_corrupt_file_there_is_exactly_one_content_item() {
+    let data = data_dir("clean");
+    let content = mcp_waiting(&data, json!({}));
+    assert_eq!(content.len(), 1, "{content:?}");
+    assert_eq!(json_of(&content[0]), cli_waiting(&data));
+}

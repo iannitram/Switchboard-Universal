@@ -28,6 +28,7 @@ pub mod joblog;
 pub mod lock;
 pub mod parity;
 pub mod platform;
+pub mod read;
 pub mod renumber;
 pub mod reports;
 pub mod roadmap;

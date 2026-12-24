@@ -27,6 +27,7 @@ use switchboard_core::{fleet_errors, it, settings, CoreError};
 
 use super::cli;
 use super::mcp::ReadCore;
+use switchboard_core::read::Warning;
 
 /// How long a headless pass waits for another run's lock before it says so.
 pub const LOCK_WAIT: Duration = Duration::from_secs(2);
@@ -472,5 +473,18 @@ impl ReadCore for McpCore<'_> {
             .run_pass(pass, dry_run)
             .map_err(|stop| stop.message)?;
         Ok(serde_json::to_value(&report).map_err(|e| format!("{tool}: {e}"))?)
+    }
+
+    fn call_with_warnings(
+        &self,
+        tool: &str,
+        args: &Value,
+    ) -> Result<(Value, Vec<Warning>), switchboard_core::error::ErrorBody> {
+        match tool {
+            "autopilot_status" | "autopilot_pass" | "satellite_tick" => {
+                self.call(tool, args).map(|answer| (answer, Vec::new()))
+            }
+            other => self.reads.call_with_warnings(other, args),
+        }
     }
 }
