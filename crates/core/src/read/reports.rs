@@ -1,6 +1,7 @@
 //! REP-1, REP-3: the Reports read model: the reports from the done cards, the job log and the
-//! chat threads, with each chat thread left out because it did not read. It prints and refuses
-//! nothing. Finding the pipeline checkout and the fleet state folder is the face's own.
+//! chat threads, with each chat thread left out because it did not read. A done card that does not
+//! read is not among them: `reports::read_done_cards` names it on stderr. Finding the pipeline
+//! checkout and reading `FLEET_STATE_DIR` is the face's own.
 
 use std::ffi::OsStr;
 use std::path::Path;
