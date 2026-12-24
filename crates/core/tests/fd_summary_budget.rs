@@ -5,24 +5,34 @@
 
 use serde_json::{json, Value};
 use std::cell::RefCell;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use switchboard_core::fleet::FleetBridge;
 use switchboard_core::frontdoor::adapters::ChatTransport;
 use switchboard_core::frontdoor::answer::{answer_route, AnswerContext, ChatReply};
-use switchboard_core::frontdoor::ask::{ask_on, Seams};
+use switchboard_core::frontdoor::ask::{ask_on, send_as_job, Seams};
 use switchboard_core::frontdoor::chat::{ChatPick, ChatRoute};
 use switchboard_core::frontdoor::thread::ThreadStore;
 use switchboard_core::joblog::JobRow;
 use switchboard_core::CoreError;
 
 const FLEET: &str = r#"import os, sys
+if os.environ.get("STUB_CALLS"):
+    with open(os.environ["STUB_CALLS"], "a", encoding="utf-8") as f:
+        f.write(" ".join(sys.argv[1:]) + "\n")
 if sys.argv[1:2] == ["actions"]:
     sys.stdout.write("{}")
     sys.exit(0)
 if sys.argv[1:3] == ["budget", "allow"]:
     braked = os.environ.get("STUB_BRAKED", "").split(",")
+    if "broken" in braked:
+        sys.exit(3)
     sys.exit(75 if sys.argv[3] in braked else 0)
+if sys.argv[1:2] == ["attach"]:
+    sys.stdin.read()
+    sys.exit(0)
 sys.exit(2)
 "#;
 
@@ -320,5 +330,114 @@ fn an_ask_asks_the_fleet_before_the_outgoing_model_writes_the_summary() {
         .unwrap();
         assert_eq!(asked.reply.moved_from.as_deref(), Some("qwen qwen-small"));
         assert_eq!(chat.calls().len(), summaries, "{name}");
+    }
+}
+
+/// A move with no summary leaves nothing out for good: the next summary is written from every
+/// turn, also those before that move.
+#[test]
+fn the_summary_after_a_braked_move_covers_the_turns_before_it() {
+    let data = root("later").join("data");
+    let mut chat = Chat::new(&data);
+    opened(&data, &chat);
+    chat.braked = vec!["qwen"];
+    chat.replies(&["A functor maps."]);
+    chat.send(deepseek(), "what is a functor", Some("t"));
+    let before = chat.calls().len();
+    chat.replies(&["Monads and functors."]);
+    chat.send(ask_claude(), "ask Claude about both", Some("t"));
+    let calls = chat.calls()[before..].to_vec();
+    assert_eq!(calls.len(), 1, "one summary ask of deepseek: {calls:?}");
+    let (_, contents) = sent(&calls[0].1);
+    assert_eq!(
+        contents[..4],
+        [
+            "what is a monad",
+            "A monad is a monoid.",
+            "what is a functor",
+            "A functor maps."
+        ]
+    );
+    assert_eq!(rows_of(&data, "summary")[0].covers_turns, Some(4));
+}
+
+/// Reads one HTTP request to the end of its body, so the reply is not cut off.
+fn read_request(stream: &mut impl Read) {
+    let mut got = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let text = String::from_utf8_lossy(&got).to_lowercase();
+        if let Some((head, _)) = text.split_once("\r\n\r\n") {
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .map_or(0, |n| n.trim().parse::<usize>().unwrap());
+            if got.len() >= head.len() + 4 + length {
+                return;
+            }
+        }
+        match stream.read(&mut buf) {
+            Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+            _ => return,
+        }
+    }
+}
+
+/// "Send as a fleet job" passes the same gate, over the real transport: a local server stands in
+/// for qwen and counts what it is asked. A gate that fails is a no, and the job is still sent.
+#[test]
+fn a_chat_sent_as_a_job_asks_the_fleet_before_the_summary() {
+    std::env::set_var("FLEET_MACHINE", "box");
+    for (name, braked, asked, summary) in [
+        ("job-open", "", 1, "Monads."),
+        ("job-braked", "qwen", 0, ""),
+        ("job-broken", "broken", 0, ""),
+    ] {
+        let root = root(name);
+        let data = root.join("data");
+        opened(&data, &Chat::new(&data));
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1/models", server.local_addr().unwrap());
+        std::fs::write(
+            root.join("tools").join("fleet").join("config.json"),
+            json!({"machines": {"box": {"qwen_server_url": url}}}).to_string(),
+        )
+        .unwrap();
+        let hits = Arc::new(Mutex::new(0));
+        let counted = hits.clone();
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                *counted.lock().unwrap() += 1;
+                let mut stream = stream.unwrap();
+                read_request(&mut stream);
+                let body = json!({"choices": [{"message": {"content": "Monads."}}]}).to_string();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let calls = root.join("calls.txt");
+        let fleet = FleetBridge::with_root(&root)
+            .with_env("STUB_BRAKED", braked)
+            .with_env("STUB_CALLS", calls.to_str().unwrap());
+        send_as_job(
+            &fleet,
+            "web-research",
+            "find the paper",
+            &["web".to_string()],
+            Some((&data, "t")),
+        )
+        .unwrap();
+        assert_eq!(*hits.lock().unwrap(), asked, "{name}");
+        assert_eq!(
+            std::fs::read_to_string(&calls).unwrap(),
+            "budget allow qwen --json\nattach --request - --json\n",
+            "{name}: the gate once, then the job"
+        );
+        assert_eq!(rows_of(&data, "move").len(), 1, "{name}");
+        assert_eq!(rows_of(&data, "summary")[0].text.as_deref(), Some(summary));
     }
 }

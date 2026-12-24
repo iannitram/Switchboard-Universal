@@ -55,6 +55,16 @@ pub struct Seams<'a> {
     pub qwen_up: &'a dyn Fn(&str) -> bool,
 }
 
+/// AUTO-1: whether the outgoing model's pool may spend on a move's summary
+/// (`AnswerContext::may_spend`): `fleet budget allow <service>`. A gate that fails is a no, so
+/// nothing is spent unasked, and stderr gets one line saying so; the move goes on.
+fn summary_allowed(fleet: &FleetBridge, service: &str) -> bool {
+    crate::autopilot::may_spend(fleet, service).unwrap_or_else(|e| {
+        eprintln!("switchboard: {service} was not asked for this chat's summary: {e}");
+        false
+    })
+}
+
 /// `ask` over its seams. The route is `chat::route_in_thread_on` with the real router; a wait
 /// for budget then falls back to the local Qwen lane when it is up (`chat::qwen_fallback_on`,
 /// FD-3). Unless `dry_run`, `answer` then answers it and stores the turn; a dry run's reply is
@@ -121,7 +131,7 @@ pub fn ask_on(
         qwen_base_url: qwen.as_deref(),
         env: seams.env,
         transport: seams.transport,
-        may_spend: &|service| crate::autopilot::may_spend(fleet, service).unwrap_or(false),
+        may_spend: &|service| summary_allowed(fleet, service),
     };
     let reply = match fallback {
         Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx)?,
@@ -228,7 +238,7 @@ pub fn send_as_job(
         qwen_base_url: qwen.as_deref(),
         env: &env,
         transport: &transport,
-        may_spend: &|service| crate::autopilot::may_spend(fleet, service).unwrap_or(false),
+        may_spend: &|service| summary_allowed(fleet, service),
     };
     answer::send_thread_as_job(handoff_id, kind, request, &job_why(unmet), &ctx, &mut send)
 }

@@ -463,6 +463,9 @@ fn plan_move(
     });
     let (from_text, covered) = match stored_covered {
         Some(_) if !unchanged => (String::new(), Some(0)),
+        // An empty summary covers nothing (an earlier move's outgoing model wrote none): it is
+        // written from every turn, also those before that move.
+        None if earlier.is_empty() => (String::new(), Some(0)),
         _ => (earlier.clone(), stored_covered),
     };
     let turns: Vec<Turn> = rows
@@ -516,8 +519,9 @@ fn plan_move(
 }
 
 /// FD-6, FD-7 (#428): the outgoing model rewrites the summary `earlier`, which covers the
-/// first `covered` of the thread's turns: it is sent only the turns since (answered ones), or,
-/// for a summary stored before #428 or none, the turns since the last move. Returns the new
+/// first `covered` of the thread's turns: it is sent only the turns since (answered ones; every
+/// one when there is no summary yet), or, for a summary stored before #428, the turns since the
+/// last move. Returns the new
 /// summary, which covers every turn of the thread, with what its calls spent (FD-11; the second
 /// ask's too when it answered), or None when the model cannot be reached
 /// or its pool may not spend (`ctx.may_spend`, AUTO-1; nothing is sent).
