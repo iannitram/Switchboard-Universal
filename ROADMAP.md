@@ -161,10 +161,18 @@ unspecified:
 - bare-ledger-id: A ledger id with no owner (`good#2`) when two owners have that repo marks the job on the first owner by name, in the Sky, the Constellation and now the Star; whether to mark both or neither is my call (waits on: none)
 - lost-warnings: With only snapshot files that do not read, the Sky view says "no snapshot yet" and shows no "Left out" line, because a refusal carries no warnings (waits on: none)
 - banner-warnings: The "Left out" line above the error banner repeats a snapshot warning that the Sky and Waiting on you already show, has no style of its own, and makes each view change read every snapshot; decide what it shows (waits on: none)
+- stale-pass: A PASS verdict that names an older commit than the PR's head is not merged, not reviewed again and raises no Waiting on you item; and the review brief does not yet tell the reviewer to name the head sha in the verdict line (waits on: none)
+- write-refresh-window: After a confirmed archive or restore the core re-reads the repo, but the window emits no `snapshot` event and the re-read does not take the lock the poll takes, so the Sky shows the new state only at the next poll and an older poll can overwrite it; queued creates, review comments and labels are followed by no re-read (waits on: none)
+- partial-snapshot: A repo read stops at 1000 issues, 100 labels, 50 milestones and 50 PRs and nothing marks the snapshot as partial; GH-1 does not state the caps (waits on: none)
+- seen-cli-refresh: The CLI's `refresh` and the re-read after a merge do not record first-seen times, so where the window never runs a Waiting on you item's time still moves at each read; and the CLI and MCP `waiting` do not print the snapshot's age the core answer holds (waits on: none)
+- handoff-items: A handoff's Waiting on you item shows the first line of the ask to every role, leaves only when opened in the window, and one that could not be listed is reported on stderr only; decide the item's text, an age limit or a drop command, and where the failure shows (waits on: none)
+- it-ticket-repo: An IT ticket item's source holds the issue number without the repo; first-seen times are kept apart by link, but the source should name the repo (waits on: none)
+- backup-record-error: When a weekly backup is written but its Waiting on you record cannot be, the weekly report shows that repo as an error and does not say the backup was written (waits on: none)
+- lint-feature-node: `specs/roadmap-run.json` promises that a feature without a node fails the roadmap lint, and the lint only warns; make it an error or reword the check (waits on: none)
 
 ## Build waves
 
-A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Wave 7 changes files that waves 3 to 5 also change (`waiting.rs`, `confirm.rs`, `cli.rs`, `commands.rs`, `Waiting.tsx`), so it waits its turn; `review-verdict-head` alone touches none of them and may be taken at any time. Wave 7 is what stands between the build and the Spec's waypoints WP2 to WP6. The nodes in the `nodes:` block above that are in no wave are done.
+A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Waves 1 to 5 and wave 7 are built; wave 6 waits on the owner's three answers. The nodes in the `nodes:` block above that are in no wave are done.
 
 | Wave | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|
