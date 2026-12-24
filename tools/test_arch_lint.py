@@ -31,7 +31,6 @@ class ArchitectureLintTests(unittest.TestCase):
         (self.root / "app/src").mkdir(parents=True)
         (self.root / "crates/core/src").mkdir(parents=True)
         (self.root / "app/src/core.ts").write_text("export const call = () => {};\n", encoding="utf-8")
-        (self.root / "app/src/dev-core.ts").write_text("export const call = () => {};\n", encoding="utf-8")
         doc = self.root / arch_lint.DOC
         doc.parent.mkdir(parents=True)
         doc.write_text(arch_lint.render_tool_doc(TOOL_LISTS), encoding="utf-8")
@@ -48,6 +47,18 @@ class ArchitectureLintTests(unittest.TestCase):
         self.assertIn("invoke", finding[0])
         self.assertIn("app/src/core.ts", finding[0])
         view.write_text("import { call } from './core';\n", encoding="utf-8")
+        self.assertEqual(arch_lint.face_findings(self.root), [])
+
+    def test_only_core_ts_is_exempt_from_the_face_io_rule(self):
+        line = "const answer = await fetch('/data');\n"
+        wrapper = self.root / "app/src/core.ts"
+        other = self.root / "app/src/dev-core.ts"
+        other.write_text(line, encoding="utf-8")
+        finding = arch_lint.face_findings(self.root)
+        self.assertEqual(len(finding), 1)
+        self.assertIn("dev-core.ts:1", finding[0])
+        other.unlink()
+        wrapper.write_text(line, encoding="utf-8")
         self.assertEqual(arch_lint.face_findings(self.root), [])
 
     def test_process_rule_fails_outside_allowlist_then_passes(self):

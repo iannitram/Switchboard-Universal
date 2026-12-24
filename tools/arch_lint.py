@@ -53,7 +53,7 @@ def face_findings(root: Path) -> list[str]:
         if not path.is_file() or path.suffix not in {".ts", ".tsx", ".js", ".jsx"}:
             continue
         rel = _relative(path, root)
-        if rel in {"app/src/core.ts", "app/src/dev-core.ts"} or re.search(
+        if rel == "app/src/core.ts" or re.search(
             r"(?:^|[./_])(test|tests|spec|specs)(?:[./_]|$)", rel, re.IGNORECASE
         ):
             continue

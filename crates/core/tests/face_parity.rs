@@ -423,11 +423,11 @@ fn real_rows() -> Vec<Row<'static>> {
         .collect()
 }
 
-/// Face files that reach the core without `call`. Only the core wrappers may.
+/// Face files that reach the core without `call`. Only the core wrapper may.
 fn bypasses_in(files: &[(String, String)]) -> Vec<String> {
     files
         .iter()
-        .filter(|(path, _)| path != "app/src/core.ts" && path != "app/src/dev-core.ts")
+        .filter(|(path, _)| path != "app/src/core.ts")
         .flat_map(|(path, ts)| {
             face_bypasses(ts)
                 .into_iter()
