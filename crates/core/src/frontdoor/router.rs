@@ -9,8 +9,8 @@
 //! used only as overflow. An ask whose kind has no Qwen row, or whose kind is unknown, is queued
 //! like one that finds Qwen down, and the route reason says plainly when Qwen is the fallback.
 //!
-//! FD-4: the FD-4 learned pick (`sample_size`, `learned_pick`) is planned, not used by routing
-//! yet: only tests call it.
+//! FD-4: `route_with_rows` picks by the learned pick (`sample_size`, `learned_pick`) over the
+//! rows it is given. The front door passes the rows in `learned-pick-ask`'s change.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};
@@ -82,9 +82,7 @@ pub fn pick_for_kind(index: &AbilitiesIndex, kind: &str, budget: &dyn BudgetGate
             return None;
         }
         if service == CLAUDE_SUBSCRIPTION {
-            return Some(Pick::ClaudeHandoff(format!(
-                "{kind}: the Claude subscription is the kind's pick and under budget"
-            )));
+            return Some(claude_handoff(kind));
         }
         let model = index.model(kind, service)?;
         Some(Pick::Service {
@@ -108,6 +106,37 @@ pub fn pick_for_kind(index: &AbilitiesIndex, kind: &str, budget: &dyn BudgetGate
     } else {
         Pick::Wait(format!("waiting for budget: {kind}"))
     }
+}
+
+/// FD-4: `pick_for_kind`, unless `rows` teach another pick: `learned_pick` names a Pool and
+/// model, `budget` allows that Pool and the index still gives `kind` that model there. The
+/// learned pick need not be in the kind's `first` list, and on the `claude` Pool it is the
+/// handoff, never a call. An id that is not a request kind waits, as `pick_for_kind` has it.
+pub fn pick_for_kind_learned(
+    index: &AbilitiesIndex,
+    kind: &str,
+    budget: &dyn BudgetGate,
+    rows: &[JobRow],
+) -> Pick {
+    let learned = index
+        .get(kind)
+        .filter(|ability| ability.request)
+        .and_then(|_| learned_pick(kind, rows))
+        .filter(|(pool, model)| {
+            budget.allows(pool) && index.model(kind, pool) == Some(model.as_str())
+        });
+    match learned {
+        Some((pool, _)) if pool == CLAUDE_SUBSCRIPTION => claude_handoff(kind),
+        Some((service, model)) => Pick::Service { service, model },
+        None => pick_for_kind(index, kind, budget),
+    }
+}
+
+/// FD-3: the handoff for a kind whose pick is the Claude subscription.
+fn claude_handoff(kind: &str) -> Pick {
+    Pick::ClaudeHandoff(format!(
+        "{kind}: the Claude subscription is the kind's pick and under budget"
+    ))
 }
 
 /// The Claude subscription's lane: never called by the core, only handed off (FD-8).
@@ -258,7 +287,12 @@ fn trigger(message: &str, index: &AbilitiesIndex, budget: &dyn BudgetGate) -> Op
 /// the need is `claude`, a chat adapter cannot answer it (it needs tools and a repo), so the
 /// pick is a Claude handoff (FD-8), or the wait for Claude's budget when braked, with no kind.
 /// A need nothing carries falls through to the next phrase and then the next step.
-fn explicit_ask(message: &str, index: &AbilitiesIndex, budget: &dyn BudgetGate) -> Option<Route> {
+fn explicit_ask(
+    message: &str,
+    index: &AbilitiesIndex,
+    budget: &dyn BudgetGate,
+    rows: &[JobRow],
+) -> Option<Route> {
     let haystack = padded(message);
     index
         .asks
@@ -268,7 +302,7 @@ fn explicit_ask(message: &str, index: &AbilitiesIndex, budget: &dyn BudgetGate) 
             if let Some(kind) = index.kinds_needing(need).first().map(|a| a.id.clone()) {
                 return Some(Route {
                     step: Step::ExplicitAsk { need: need.clone() },
-                    pick: pick_for_kind(index, &kind, budget),
+                    pick: pick_for_kind_learned(index, &kind, budget, rows),
                     kind: Some(kind),
                 });
             }
@@ -330,7 +364,7 @@ fn budget_rule(index: &AbilitiesIndex, budget: &dyn BudgetGate, complexity: Comp
 /// the rules-only result), then the budget and complexity rule. A braked pool is skipped, never called,
 /// and the `Pick::Wait` says why. An ask whose `needs` tag a request kind carries takes that
 /// kind's pick; one only a job action carries (and the `claude` ask) is a Claude handoff; one
-/// nothing carries falls through to the next step.
+/// nothing carries falls through to the next step. `route_with_rows` with no rows.
 pub fn route(
     message: &str,
     index: &AbilitiesIndex,
@@ -338,17 +372,30 @@ pub fn route(
     complexity: Complexity,
     small: Option<&dyn super::labeller::SmallLabeller>,
 ) -> Route {
+    route_with_rows(message, index, budget, complexity, small, &[])
+}
+
+/// `route`, with a request kind's pick taken from `rows` where they teach one
+/// (`pick_for_kind_learned`, FD-4).
+pub fn route_with_rows(
+    message: &str,
+    index: &AbilitiesIndex,
+    budget: &dyn BudgetGate,
+    complexity: Complexity,
+    small: Option<&dyn super::labeller::SmallLabeller>,
+    rows: &[JobRow],
+) -> Route {
     if let Some(route) = trigger(message, index, budget) {
         return route;
     }
-    if let Some(route) = explicit_ask(message, index, budget) {
+    if let Some(route) = explicit_ask(message, index, budget, rows) {
         return route;
     }
     let kinds: Vec<String> = index.request_kinds().iter().map(|a| a.id.clone()).collect();
     if let Some(kind) = super::labeller::label(message, &kinds, small) {
         return Route {
             step: Step::Labeller { kind: kind.clone() },
-            pick: pick_for_kind(index, &kind, budget),
+            pick: pick_for_kind_learned(index, &kind, budget, rows),
             kind: Some(kind),
         };
     }

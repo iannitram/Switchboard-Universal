@@ -260,7 +260,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### frontdoor
 `crates/core/src/frontdoor/mod.rs` · present · The front door's module list (FD-1): the router is code, not a model, and routes by the abilities index's request kinds.
-`crates/core/src/frontdoor/router.rs` · present · Where a message goes (FD-1, FD-3): `route`, `pick_for_kind`, `Route`, `Pick`, `BudgetGate`; the FD-4 learned pick (`sample_size`, `learned_pick`) is planned: only tests call it.
+`crates/core/src/frontdoor/router.rs` · present · Where a message goes (FD-1, FD-3): `route`, `pick_for_kind`, `Route`, `Pick`, `BudgetGate`; `route_with_rows` picks by the FD-4 learned pick (`pick_for_kind_learned`, `sample_size`, `learned_pick`).
 `crates/core/src/frontdoor/labeller.rs` · present · Names a message's request kind, rules first, then a local model, then a paid one if local fails (FD-2): `by_rules`, `label`, `SmallLabeller`, `LlamaLabeller`, `PaidLabeller`, `FallbackLabeller`.
 `crates/core/src/frontdoor/adapters.rs` · present · One chat adapter per service, none for the Claude subscription (FD-11): `ChatAdapter`, `ChatTransport`, `QwenAdapter`, `DeepSeekAdapter`, `ChatGptAdapter`, `GeminiAdapter`, `ClaudeApiAdapter`, `log_row`.
 `crates/core/src/frontdoor/packet.rs` · present · The packet a moving chat carries, and the check on its summary (FD-6, FD-7, FD-8): `Turn`, `Packet`, `build`, `as_prompt`, `checked_summary`, `missing_from_summary`.
