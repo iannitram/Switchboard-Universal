@@ -1,0 +1,43 @@
+{
+  "id": "line-file-pool-edits",
+  "issue": 592,
+  "what": "The pool edit ledger's `append_line` in crates/core/src/budget.rs opens the file and writes the line itself. Only that open and write move to `line_file::append` (node `line-file-stores`); everything else is the store's own and stays: the parent folders are still made first with `create_dir_all`, the length before the write is still taken for `LedgerUndo`, and a failed write still runs `LedgerUndo { log, len }.undo()` and returns `with_undo_failures(<the write's error>, stuck)`. So: replace the `OpenOptions` block and the `write_all` call with one call, `crate::line_file::append(log, &[row.to_string()])`; on `Err(e)` do the undo as today with `e` as the error (it is already `CoreError::Io(\"<log>: <e>\")`, the same text the old `io` closure gave); on `Ok` return `LedgerUndo { log, len }`. Drop the `use std::io::Write;` line if nothing else in the function needs it. No signature changes. Write the test first in the new file crates/core/tests/budget_edit_lines.rs (crates/core/tests/budget_edit.rs is the model for a pool edit over a temp pipeline folder): it makes two pool edits and reads the edit ledger. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "After two pool edits the edit ledger holds two lines, each one JSON object ending in a newline.",
+    "An edit whose ledger path is blocked by a folder of the same name fails with an error naming that path, and `config.json` is as it was before the edit.",
+    "`grep -c 'line_file::append' crates/core/src/budget.rs` is 1, and `append_line` no longer names `OpenOptions`.",
+    "`budget_edit.rs`, `budget_edit_atomic.rs`, `budget_edit_lock.rs` and `budget_pool_edit.rs` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/budget.rs",
+    "crates/core/tests/budget_edit_lines.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/budget_edit_lines.rs",
+    "crates/core/tests/budget_edit.rs",
+    "crates/core/tests/budget_edit_atomic.rs",
+    "crates/core/tests/budget_edit_lock.rs",
+    "crates/core/tests/budget_pool_edit.rs"
+  ],
+  "verify": [
+    {
+      "name": "uses the module",
+      "cmd": "grep -q 'line_file::append' crates/core/src/budget.rs",
+      "expect": "fail-before"
+    },
+    {
+      "name": "budget_edit_lines",
+      "cmd": "cargo test -p switchboard-core --test budget_edit_lines",
+      "expect": "pass"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/budget.rs"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "report-bug-repo",
+  "issue": 609,
+  "what": "The \"Report a bug\" button opens a new issue on a repo named `switchboard`, not on this project's repo. My ruling of 2026-12-25: reports open on this repo. In app/src/report-bug.ts change the one constant to `export const ISSUES_URL = \"https://github.com/iannitram/Switchboard-Universal/issues/new\";`. In app/src/report-bug.test.ts, the first test (`the URL targets the issue form with the bug label`): change the expected string to `https://github.com/iannitram/Switchboard-Universal/issues/new`. Edit the test first and see it fail. Nothing else in either file changes. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.",
+  "expectations": [
+    "`buildBugReportUrl(\"1.2.3\", \"Budget\")` starts with `https://github.com/iannitram/Switchboard-Universal/issues/new?`.",
+    "`grep -rn 'iannitram/switchboard/' app/src` finds nothing.",
+    "The other tests of `report-bug.test.ts` pass unedited: the labels, the title and the body are as before."
+  ],
+  "files_allowed": [
+    "app/src/report-bug.ts",
+    "app/src/report-bug.test.ts",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "app/src/report-bug.test.ts"
+  ],
+  "verify": [
+    {
+      "name": "the URL names this repo",
+      "cmd": "grep -q 'iannitram/Switchboard-Universal/issues/new' app/src/report-bug.ts",
+      "expect": "fail-before"
+    },
+    {
+      "name": "face test",
+      "cmd": "cd app && npm test -- report-bug",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "app/src/report-bug.ts"
+  ]
+}

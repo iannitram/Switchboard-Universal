@@ -1,6 +1,6 @@
 # Roadmap: Switchboard
 
-Updated: 2026-12-24
+Updated: 2026-12-25
 
 features:
 - core: The core and the fleet bridge, with the abilities index (release: 1.0)
@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7 and the `runner` feature are merged; what is left before 1.0 is stage 8 (the design pass) and whatever is still open in the `1.0` milestone on GitHub, the open `core` work is laid out under "Build waves" below, and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7 and the `runner` feature are merged; what is left before 1.0 is stage 8 (the design pass) and whatever is still open in the `1.0` milestone on GitHub, the open work is laid out under "Build waves" below (no face starts a runner before 1.0: my ruling of 2026-12-25), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -116,9 +116,13 @@ nodes:
 - read-reports: One core read model for Reports, naming the chat threads left out (feature: core, type: build, size: medium, kind: wiring, after: read-star)
 - read-budget: One core read model for the Budget view, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-reports)
 - read-errors: One core read model for Fleet errors and open IT tickets, with warnings, for the window, the CLI and MCP (feature: core, type: build, size: medium, kind: wiring, after: read-budget)
-- line-file-stores: Decide whether the line-file stores share one module (feature: core, type: grilling, size: medium, kind: state, after: state-file)
-- state-file-locks: Decide whether the five unlocked state files need the file lock (feature: core, type: grilling, size: medium, kind: state, after: state-file-snapshot spec-musts)
-- learned-pick: Wire the learned pick into routing, or rule it out (feature: core, type: grilling, size: medium, kind: wiring, after: spec-musts map-frontdoor)
+- line-file-stores: One line-file module, with the chat thread store on it (feature: core, type: build, size: medium, kind: state, after: state-file)
+- line-file-bugs: The bug ledger reads and rewrites through the line-file module (feature: core, type: build, size: easy, kind: state, after: line-file-stores)
+- line-file-pool-edits: The pool edit ledger appends through the line-file module (feature: core, type: build, size: easy, kind: state, after: line-file-stores)
+- state-file-locks: The snapshot store changes and saves under its file's lock (feature: core, type: build, size: medium, kind: state, after: state-file-snapshot spec-musts)
+- snapshot-change-sites: The poll and `refresh` set the read time and the ETag on the snapshot that is in the file (feature: github, type: build, size: medium, kind: wiring, after: state-file-locks)
+- learned-pick: The router can pick by the learned rule when it is given job rows (feature: core, type: build, size: medium, kind: pure-fn, after: spec-musts map-frontdoor)
+- learned-pick-ask: An ask routes with the rows of the ledger and the chat threads (feature: frontdoor, type: build, size: medium, kind: wiring, after: learned-pick)
 - review-verdict-head: The verdict reader accepts the head sha the review brief asks for (feature: autopilot, type: build, size: easy, kind: pure-fn, after: none)
 - budget-timer-claude: The budget timer's push keeps Claude's reading and estimate (feature: budget, type: build, size: easy, kind: wiring, after: none)
 - weekly-backup-waiting: The weekly backup records its result in Waiting on you (feature: backup, type: build, size: medium, kind: wiring, after: none)
@@ -147,42 +151,55 @@ nodes:
 - settings-temp-path: `settings::temp_path`, which only a test calls, is deleted (feature: core, type: build, size: easy, kind: state, after: none)
 - view-list: `views()` and two comments name the seven views (feature: shell, type: build, size: easy, kind: docs, after: sky-lost-warnings)
 - lint-feature-node: `specs/roadmap-run.json` says a feature with no node is a warning, as the lint does (feature: runner, type: task, size: easy, kind: docs, after: none)
+- review-rounds: One rule says whether a PR gets a review now: none, round 1 or 2, or the cap (feature: autopilot, type: build, size: easy, kind: pure-fn, after: review-verdict-head)
+- review-second-round: The review pass starts a second review for a new head, after the budget gate, and never a third (feature: autopilot, type: build, size: medium, kind: wiring, after: review-rounds)
+- ladder-out-bug: A PR that hits the 2-review cap gets a bug in its repo and an item in Waiting on you (feature: autopilot, type: build, size: hard, kind: wiring, after: review-second-round)
+- planner-brief-rules: The planner's prompt asks for one brief per issue and small batches through the queue (feature: autopilot, type: build, size: easy, kind: wiring, after: ladder-out-bug)
+- instruction-place-out: The unused code that places an instruction file in a worktree is removed, and AUTO-7 says so (feature: autopilot, type: build, size: easy, kind: docs, after: planner-brief-rules)
+- handoff-neutral: A Claude handoff's item in Waiting on you no longer shows the ask's words (feature: waiting, type: build, size: medium, kind: wiring, after: waiting-handoffs-it)
+- handoff-expiry: A Claude handoff left unopened for 7 days leaves Waiting on you (feature: waiting, type: build, size: medium, kind: wiring, after: handoff-neutral)
+- summary-qwen: Local Qwen writes the handoff summary when the outgoing pool may not spend (feature: frontdoor, type: build, size: medium, kind: wiring, after: summary-tally)
+- summary-note: The chat says when a move carried the earlier summary because no model could write a new one (feature: frontdoor, type: build, size: medium, kind: ui, after: summary-qwen)
+- labeller-tally: A paid labeller call is a row of its own on the chat's thread (feature: frontdoor, type: build, size: medium, kind: state, after: summary-note)
+- cap-open-only: A snapshot is partial for issues or PRs only when an open one was left out (feature: github, type: build, size: medium, kind: data-shape, after: partial-warnings)
+- held-restore-check: The second step of a restore checks the backup again and refuses when it changed (feature: backup, type: build, size: medium, kind: wiring, after: none)
+- bare-ledger-id: A ledger id with no owner that fits two repos marks neither, and the views say so (feature: sky, type: build, size: medium, kind: wiring, after: read-star)
+- banner-warnings: The line above the error banner no longer repeats the snapshot warnings (feature: shell, type: build, size: medium, kind: wiring, after: read-errors)
+- report-bug-repo: The app's "Report a bug" opens its issue on this repo (feature: shell, type: build, size: easy, kind: ui, after: none)
+- confirm-lock-scope: A confirm in the window holds the GitHub lock only for the re-read (feature: github, type: build, size: hard, kind: wiring, after: banner-warnings window-write-event)
+- priority-write: The core writes the list of repos to watch into `priority.json` (feature: sky, type: build, size: medium, kind: state, after: none)
+- priority-cli: `switchboard repos` lists the repos to watch and `repos set` picks them (feature: cli, type: build, size: medium, kind: wiring, after: priority-write)
+- priority-settings: Settings has the list of repos to watch (feature: shell, type: build, size: medium, kind: ui, after: priority-cli)
+- appimage-cli-bundle: The AppImage build puts the `switchboard` binary inside the bundle (feature: shell, type: build, size: medium, kind: packaging, after: none)
+- appimage-cli-run: The AppImage started with arguments runs the bundled `switchboard` with them (feature: shell, type: build, size: medium, kind: wiring, after: appimage-cli-bundle priority-settings)
+- milestone-1-0: Every open issue of a release 1.0 feature carries the `1.0` milestone (feature: core, type: task, size: easy, kind: docs, after: none)
 
 unspecified:
-- approval-lines: Who writes the dated approval line into SPEC.md and ROADMAP.md after you answer (waits on: runner-waiting)
-- picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again (waits on: unit-job)
-- fleet-pick-exits: `fleet pick` answers with exits 3, 4 and 5; the runner reads only 0 and 75 today (waits on: runner-engine)
-- design-pass: The stage 8 design pass findings, filed as `design-pass` issues once the scenes render (waits on: shell-scenes)
-- craft-atomic: Write state files through craft-atomic instead of a second copy; held by the Rust version decision and the save-relay import (waits on: state-file)
-- budget-after-1-0: Shared quota, fallback before output, the MCP reply budget, setup and doctor: one issue that needs splitting into four nodes (waits on: none)
-- sky-after-1-0: The project prompt panel, stage to celestial body, and priority as distance from the centre have issues but no Spec yet (waits on: none)
-- review-ladder: AUTO-3's fixer tries and the step up to the next size: only the first review is ever started and `autopilot::review::step` has no caller. Wiring it starts paid reviews on its own, so it waits on three rulings of mine: how a try's outcome is read from the PR (the fix's size is `review_fix_loc`, U9, not recorded yet), which lane runs the Opus and Fable rungs (`REVIEW_LANES` names neither), and U14 (whether the ladder stops after 2 rounds); until then it is planned, not built (waits on: review-verdict-head)
-- runner-faces: No face runs `specs/roadmap-run.json` or `specs/bug-loop.json` yet: the commands the specs mark `exists: false`, and the git and GitHub adapters behind them (waits on: runner-waiting-load)
-- caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation; it needs my yes for a stored credential, U7 (waits on: none)
-- it-ladder-bug: IT-4 and SKY-10: `it::ladder_out_bug` and `sky::labels::bug_label` have no caller; nothing records that a card ran out of ladder, so the rule for it is my call (waits on: none)
-- it-triage: IT-3's `triage_job` has no caller and nothing reads `never_on`, U9 (waits on: none)
-- instruction-files: AUTO-7 and AUTO-8: `instructions::place` and `drifted` have no caller; whether the core or the pipeline handles the worktree is my call, U6 (waits on: none)
-- open-in-claude: FD-8 says a handoff starts a desktop session seeded with the packet; the button copies the prompt; build the opener or change the Must (waits on: none)
-- priority-source: SKY-9 reads `priority.json` in the app data folder and nothing writes it there, so a fresh install polls no repo, U4 (waits on: none)
-- appimage-cli: The Spec says the AppImage bundles the `switchboard` binary; the bundle holds only the app (waits on: none)
-- untallied-calls: The paid labeller's call logs no tokens and no cost, so FD-11's numbers miss it: it runs before the ask has a thread, so where its row is kept and which report counts it is my call (waits on: none)
-- prose-done-when: `BasicChecks` reads a `done_when` written as prose as unmet, so the `check-release` step of `specs/bug-loop.json` cannot pass in a live run (waits on: none)
-- report-bug-repo: `app/src/report-bug.ts` opens bug reports on the `switchboard` repo, not on this one; which repo they belong on is my call (waits on: none)
-- held-restore-check: The held new-repo pass of a restore writes without the full manifest check the first pass makes; a weekly backup may have replaced the folder between the two confirms, so a repeated check could leave a held restore that can never finish: whether it repeats the check is my call (waits on: none)
-- milestone-1-0: The open issues for `feature: core` nodes carry no `1.0` milestone though the feature is release 1.0 (waits on: none)
-- brief-per-issue: AUTO-2 says one brief per issue and GH-4 says staggered batches; `pm_brief` and `ROADMAP_TASK` in `autopilot/passes.rs` ask for neither, and `unit/job.rs` and `roadmap/units.rs::plan` have no caller (waits on: none)
-- bare-ledger-id: A ledger id with no owner (`good#2`) when two owners have that repo marks the job on the first owner by name, in the Sky, the Constellation and now the Star; whether to mark both or neither is my call (waits on: none)
-- banner-warnings: The "Left out" line above the error banner repeats a snapshot warning that the Sky and Waiting on you already show, has no style of its own, and makes each view change read every snapshot; decide what it shows (waits on: none)
-- stale-pass: A PASS verdict that names an older commit than the PR's head is not merged, not reviewed again and raises no Waiting on you item. AUTO-3 says both "no PASS on its head" and "no PR is reviewed twice", and WAIT-1 does not list it, so whether it is reviewed again for the new head or goes to Waiting on you is my call (waits on: none)
-- write-refresh-window: A read in another process (the CLI's `refresh`, a headless pass) can still store an older snapshot over the re-read that follows a write: the window's lock does not reach it, and a lock on the snapshot store is what `state-file-locks` asks me; queued creates, review comments and labels are followed by no re-read (waits on: state-file-locks)
-- handoff-items: A handoff's Waiting on you item shows the first line of the ask to every role, leaves only when opened in the window, and one that could not be listed is reported on stderr only; decide the item's text, an age limit or a drop command, and where the failure shows (waits on: none)
-- cap-warning-standing: A repo with more than 50 PRs, 1000 issues, 100 labels or 50 milestones in any state is partial on every read, so its cap warning stands in every view and no refresh clears it; decide whether to warn only when open items are cut, read more pages, or say it once (waits on: none)
-- confirm-lock-scope: A confirm in the window waits for a running poll, Refresh or autopilot pass, and they wait for it; holding the lock only around the re-read needs a way into `confirm_into` in `crates/core/src/confirm.rs` (waits on: none)
-- summary-skipped: A move off a pool that may not spend carries the stored or an empty summary and the chat does not say so; FD-6 still says the summary is rewritten at each handoff; decide the wording, a line in the chat, or letting local Qwen write it (waits on: none)
+- approval-lines: Who writes the dated approval line into SPEC.md and ROADMAP.md after you answer; it waits with the runner's faces, which my ruling of 2026-12-25 puts after 1.0 (waits on: runner-waiting)
+- runner-faces: No face runs `specs/roadmap-run.json` or `specs/bug-loop.json` yet: the commands the specs mark `exists: false`, the git and GitHub adapters behind them, and the callers of `unit/job.rs` and `roadmap/units.rs::plan`. My ruling of 2026-12-25: after 1.0; planned, not built (waits on: runner-waiting-load)
+- picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
+- fleet-pick-exits: `fleet pick` answers with exits 3, 4 and 5; the runner reads only 0 and 75 today; after 1.0, with `runner-faces` (waits on: runner-engine)
+- prose-done-when: `BasicChecks` reads a `done_when` written as prose as unmet, so the `check-release` step of `specs/bug-loop.json` cannot pass in a live run; after 1.0, with `runner-faces` (waits on: none)
+- design-pass: The stage 8 design pass. My ruling of 2026-12-25 on how it is done: the assistant renders every view with sample data in a browser, takes a screenshot of each and drafts the `design-pass` issues from them; the drafts and the screenshots are shown to me before anything is filed or built. It is the last work before 1.0 and is not a build node until I have seen the drafts (waits on: shell-scenes)
+- craft-atomic: Write state files through craft-libs' `craft-atomic` instead of a second copy. My ruling of 2026-12-25: yes, and the workspace's minimum Rust version goes from 1.80 to 1.95 or newer for it; it still waits for the save-relay side to land first, as its issue says, so it is not a build node yet (waits on: state-file)
+- budget-after-1-0: Shared quota, fallback before output, the MCP reply budget, setup and doctor: one issue that needs splitting into four nodes. My ruling of 2026-12-25: parked until 1.0 ships (waits on: none)
+- sky-after-1-0: The project prompt panel, stage to celestial body, and priority as distance from the centre have issues but no Spec yet. My ruling of 2026-12-25: parked until 1.0 ships (waits on: none)
+- caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation. My ruling of 2026-12-25 on U7: not for 1.0; planned for after 1.0, and no credential is stored until I say yes (waits on: none)
+- it-triage: IT-3's `triage_job` has no caller and nothing reads `never_on`; it waits on the pipeline batch, U9 (waits on: none)
+- review-ladder: What is left of R25's ladder after my ruling of 2026-12-25 capped reviews at 2 rounds (wave 13): `autopilot::review::step`, the climb to the next size, Opus and Fable, has no caller, and AUTO-3's "a larger fix is checked by the next size up" cannot be told from the PR until the fix's size is recorded (`review_fix_loc`, U9). The RULES change for the 2-round cap is mine to write in the pipeline repo, U14 (waits on: review-second-round)
+- review-silent-end: Should a review job that ends without posting any verdict count as one of the PR's 2 rounds? Today, and after wave 13, such a PR is never reviewed again and nothing tells me (waits on: review-second-round)
+- line-file-fleet-errors: Should the fleet error record stay on its own read and write code? It mends a cut last line, syncs each append to disk, reads bytes that are not UTF-8 and trims to a cap, and the shared line-file module does none of these, so moving it would either lose them or widen the module (waits on: line-file-stores)
+- write-refresh-window: Is the 10-minute poll enough after a create sent through the throttled queue? The item is created later, when the queue runs, so a re-read right after queueing shows nothing; review comments and labels are written by fleet jobs, not by the core. The cross-process half of this gap is built in wave 6 (waits on: snapshot-change-sites)
+- handoff-list-failure: Where should it show when a Claude handoff could not be put in Waiting on you? Today the ask goes on and only stderr gets a line, which the window never shows (waits on: handoff-expiry)
+- labeller-no-thread: A paid labeller call for an ask that gets no thread (a Claude handoff outside a chat, or an ask held for budget) has no thread to carry its row: should Switchboard open a thread only for that row, or leave that call uncounted as it is after wave 14? (waits on: labeller-tally)
+- prompt-instructions: Which words are "the instructions" a job's prompt must carry (AUTO-7 as reworded)? This repo has no instruction source file, and the review and planner prompts say only the task; until I say, no prompt changes (waits on: instruction-place-out)
+- instruction-drift: Does AUTO-8 stay? Its drift check (`drifted`) has no caller, and with no instruction file placed there is no hand-kept copy to compare (waits on: instruction-place-out)
+- priority-stale: Should a list of repos I picked myself ever count as stale? It is dated when saved, so 7 days later SKY-9 raises "stale priority copy" in Waiting on you until I save it again (waits on: priority-write)
+- priority-unpick: When I take a repo off the list, should Switchboard also stop reading it? Today every repo with a stored snapshot is still read and shown, so only removing its snapshot file by hand stops it (waits on: priority-settings)
 
 ## Build waves
 
-A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Waves 1 to 5 and 7 to 12 are built; wave 6 waits on the owner's three answers. The nodes in the `nodes:` block above that are in no wave are done.
+A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Waves 1 to 5 and 7 to 12 are built. I answered the questions that held the rest on 2026-12-25 (`CHANGELOG.md`): wave 6 is my three answers built, and waves 13 to 17 are the rulings that are 1.0 work; what the rulings left open, or put after 1.0, is in `unspecified:` above. The nodes in the `nodes:` block above that are in no wave are done.
 
 | Wave | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|
@@ -191,13 +208,18 @@ A wave is a set of nodes handed out together. Every node in a wave has its `afte
 | 3 | The state-file module: one way to read, change and write a JSON state file | `state-file`, then `state-file-held`, `state-file-marks`, `state-file-backup`, `state-file-settings`, `state-file-runner`, `state-file-snapshot`, `state-file-autopilot` | `state-file` first; the seven moves in parallel, each adding its own code map line |
 | 4 | Guarded writes: the rules guard and the write behind it in one core module, for both faces | `guarded-core`, `guarded-cli`, `guarded-mcp` | one at a time in this order |
 | 5 | Read models: one core answer per view, with warnings, for the window, the CLI and MCP | `read-waiting`, `read-sky`, `read-constellation`, `read-star`, `read-reports`, `read-budget`, `read-errors` | one at a time in this order (each edits `crates/core/src/read/mod.rs`) |
-| 6 | Three questions for me; each is built only after my answer | `line-file-stores`, `state-file-locks`, `learned-pick` | each raises one Waiting on you item; in parallel once answered |
+| 6 | My three answers of 2026-12-25, built: one line-file module with the thread store, the bug ledger and the pool edit ledger on it; the snapshot store under its file's lock, and its callers; the learned pick in routing | `line-file-stores`, then `line-file-bugs`, `line-file-pool-edits`; `state-file-locks`, then `snapshot-change-sites`; `learned-pick`, then `learned-pick-ask` | the three chains in parallel, each chain in its order; `state-file-locks` and `line-file-bugs` one at a time (both change `GLOSSARY.md`), `state-file-locks` and `learned-pick-ask` one at a time (both change `SPEC.md`) |
 | 7 | The 1.0 leftovers: Musts whose code is written and tested but that no face calls (found by the 2026-12-23 Spec check) | `review-verdict-head`, `budget-timer-claude`, `weekly-backup-waiting`, `write-refresh`, `poll-paging`, `waiting-age-refresh`, `waiting-carry`, `waiting-actions`, `queued-asks-list`, then `waiting-handoffs-it`, `runner-waiting-load`; beside them `spec-truth` | in parallel, except that the nodes changing `crates/core/src/waiting.rs` or `app/src/views/Waiting.tsx` go one at a time; these nodes get their issues from this file (`roadmap-units`) before the wave starts |
 | 8 | A write shows at once: the window sends the `snapshot` event after a confirmed archive or restore and after a merge pass, every read records first-seen times, and `waiting` says the snapshot's age in the CLI and MCP | `window-write-event`, `seen-refresh-cli`, `seen-after-merge`, `waiting-age-mcp`, then `waiting-age-cli` | in parallel, except `seen-refresh-cli` then `waiting-age-cli`, one at a time (both change `crates/cli/src/cli.rs`) |
 | 9 | A snapshot says what it left out: a read cut short at a cap is marked partial and every view warns of it, GH-1 states the caps, and the Sky's refusal keeps its "Left out" line | `snapshot-partial`, then `partial-warnings`; beside them `sky-lost-warnings` | `snapshot-partial` first, then `partial-warnings` (it reads the new field); `sky-lost-warnings` in parallel with both |
 | 10 | The front door counts every call: the handoff summary call asks the budget gate first, and its tokens and cost are logged on the thread | `summary-budget`, then `summary-tally` | one at a time in this order (both change `crates/core/src/frontdoor/answer.rs`) |
 | 11 | An item and a report say whose they are: an IT ticket item's source names its repo, and a weekly backup whose record fails still says what the backup did | `it-ticket-repo`, `backup-record-error` | in parallel; no two change the same source file |
 | 12 | Small truths: code and comments that name things now gone, the view list, and a Spec check that promises more than the lint does | `stale-mentions`, `settings-temp-path`, `view-list`, `lint-feature-node` | in parallel; no two change the same source file |
+| 13 | Reviews end: a PR gets at most 2 reviews, the second for a moved head and only after the budget gate; at the cap a bug is filed in the project's repo and Waiting on you links to it; the planner's prompt asks for one brief per issue and small batches; the unused instruction-file code goes | `review-rounds`, `review-second-round`, `ladder-out-bug`, `planner-brief-rules`, `instruction-place-out` | one at a time in this order (four change `crates/core/src/autopilot/passes.rs` or `SPEC.md`'s autopilot rows) |
+| 14 | The front door says and counts: a handoff's item shows no ask words and expires after 7 days unopened; local Qwen writes the summary when the outgoing pool may not spend, and the chat says when none was written; a paid labeller call is a row on the thread | `handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `labeller-tally` | one at a time in this order (`waiting.rs`, then `frontdoor/answer.rs` and `ask.rs`; `summary-qwen` edits a test file `handoff-neutral` edits) |
+| 15 | Reads and writes say only what is so: a cap warning only when an open issue or PR was left out; a held restore checks its backup again; an ownerless ledger id that fits two repos marks neither; the banner stops repeating snapshot warnings; bug reports open on this repo; a confirm holds the GitHub lock only for the re-read | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, then `confirm-lock-scope` | in parallel, except `banner-warnings` then `confirm-lock-scope` (both change `app/src-tauri/src/commands.rs`) |
+| 16 | A fresh install works: I pick the repos to watch in Settings or with `switchboard repos set` and Switchboard writes `priority.json` itself; the AppImage holds the `switchboard` binary and runs it when started with arguments | `priority-write`, `priority-cli`, `priority-settings`; `appimage-cli-bundle`, then `appimage-cli-run` | each chain in its order; the chains in parallel until `appimage-cli-run`, which comes after `priority-settings` (both change `app/src-tauri/src/main.rs` and `commands.rs`) |
+| 17 | The milestone: every open issue of a release 1.0 feature carries `1.0` | `milestone-1-0` | a task on GitHub, no file changes; run it last, after the issues of waves 6 and 13 to 16 are made |
 
 How to build one node (the same for a person, a paid model and a local model):
 
@@ -207,7 +229,7 @@ How to build one node (the same for a person, a paid model and a local model):
 4. A node that adds, moves or deletes a source file changes that file's line in `docs/code-map.md` in the same pull request (`code_map_entries` names the files).
 5. Open the pull request with `Closes #<issue>` and the verify output in its body (`AGENTS.md`, rules 4 and 5).
 
-Sizes say who builds: an `easy` node is written so the local lane can do it from the node file and the issue's "Qwen brief"; `medium` and `hard` go to a paid lane; a failed job moves the issue up one size (`AGENTS.md`, rule 6). A `grilling` node is never built before its `question` is answered. `task` nodes change documents only.
+Sizes say who builds: an `easy` node is written so the local lane can do it from the node file and the issue's "Qwen brief"; `medium` and `hard` go to a paid lane; a failed job moves the issue up one size (`AGENTS.md`, rule 6). A `grilling` node is never built before its `question` is answered. `task` nodes change documents, or do a task on GitHub (`milestone-1-0`), and no code. A node of wave 6 that has an issue was a question before 2026-12-25: until its issue body is replaced, its `roadmap/briefs/<id>.md` is right where the two differ.
 
 ## Code map and skeleton
 
@@ -230,10 +252,10 @@ The platform plan is in `docs/code-map.md`, Platforms. An issue that is specific
 | Unknown | Holds | Until then |
 |---|---|---|
 | U2 BroCrew lift or port | the ported React components | lift plain TypeScript, port Vue components |
-| U4 priority source | SKY-9 | the copy in fleet-state |
+| U4 priority source (answered 2026-12-25: I pick the repos in Settings and Switchboard writes the copy) | SKY-9, until wave 16 is built | a `priority.json` copied in by hand |
 | U5 who lands pool edits | BUD-2 | local edit plus a Waiting on you item |
-| U6 per-CLI instruction files | AUTO-7 | instructions in the prompt for a CLI with no untracked option |
-| U7 NextCloud and CalDAV on this machine | BAK-1, WAIT-2 (needs my yes for a stored credential) | the rest of 1.0 goes on |
+| U6 per-CLI instruction files (answered 2026-12-25: no file is placed; instructions go in the prompt) | which words the prompt carries (`prompt-instructions`) | the prompts say only the task |
+| U7 CalDAV on this machine (answered 2026-12-25: not for 1.0, no stored credential) | WAIT-2 and the CalDAV tasks of WAIT-1, after 1.0 | Waiting on you lists everything else |
 | U8 the labeller model | FD-2's small model | rules only |
 | U9 the pipeline batch's extra fields, `never_on`, `it-triage` | CORE-4's extra fields, IT-3 | "not recorded"; no `it-triage` job |
 | U13 the vault agent scripts | FD-1's trigger words | Harmon and the Therapist built in |

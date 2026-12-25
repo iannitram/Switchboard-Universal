@@ -1,3 +1,39 @@
+What: My ruling of 2026-12-25: the FD-4 learned pick is wired before 1.0, with rules (a) to (d) as the brief proposed them. This node is the router half; `learned-pick-ask` makes the front door pass the rows. In crates/core/src/frontdoor/router.rs: (1) add `pub fn pick_for_kind_learned(index: &AbilitiesIndex, kind: &str, budget: &dyn BudgetGate, rows: &[JobRow]) -> Pick`. It gives exactly what `pick_for_kind(index, kind, budget)` gives when `kind` is not a Request kind of the index, when `learned_pick(kind, rows)` is `None`, when `budget` does not allow the learned Pool, or when `index.model(kind, pool)` is not the learned model. Otherwise it gives the learned Pool and model; for the Pool `claude` it gives the Claude handoff, never a call. (2) add `pub fn route_with_rows(message, index, budget, complexity, small, rows: &[JobRow]) -> Route` with the body `route` has today, except that both the explicit-ask step and the labeller step pick through `pick_for_kind_learned(.., rows)`. `route` keeps its signature and becomes `route_with_rows(.., &[])`; `pick_for_kind` is unchanged. The router still reads no file and no clock. (3) The `//!` header of router.rs no longer says the learned pick has no caller; it says `route_with_rows` uses it and that the front door passes the rows in `learned-pick-ask`'s change. The code map line of router.rs no longer says the learned pick is planned or that only tests call it: it says `route_with_rows` picks by it. Write the tests first in the new file crates/core/tests/fd_learned_route.rs, through `route_with_rows` (crates/core/tests/fd_learned_pick.rs is the model for rated rows, crates/core/tests/fd_route.rs for an index and a budget gate). No existing test file changes; if one cannot pass unchanged, stop and say which. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.
+
+Where (change only these):
+- `crates/core/src/frontdoor/router.rs`
+- `crates/core/tests/fd_learned_route.rs`
+- `docs/code-map.md`
+
+Locked tests (must pass unedited, except where "What" names an edit):
+- `crates/core/tests/fd_learned_pick.rs`
+- `crates/core/tests/fd_route.rs`
+- `crates/core/tests/fd_qwen_fallback.rs`
+- `crates/core/tests/fd_rating_log.rs`
+
+Size: Medium (Rust and, where a file under `app/` is listed, the face; any platform)
+
+Done when:
+1. With 5 rated passing rows for a cheaper model of the kind, `route_with_rows` gives the pick `route` gives; with 6 it gives that model and its Pool.
+2. With 6 such rows and that model's Pool braked by the budget gate, the route is the first list's pick again.
+3. 6 rows marked `fallback` change nothing; 6 rows for a model the index does not give for that kind and Pool change nothing.
+4. A learned pick on the Pool `claude` is a Claude handoff.
+5. `route(m, i, b, c, s)` equals `route_with_rows(m, i, b, c, s, &[])` for the cases above.
+6. `fd_learned_pick.rs`, `fd_route.rs`, `fd_qwen_fallback.rs` and `fd_rating_log.rs` pass unedited.
+7. Every `verify` command gives its expected result, and the `tools/ci.sh` part for what changed passes; the output is in the PR body.
+
+Verify:
+- `cargo test -p switchboard-core --test fd_learned_route` (fail-before)
+- `tools/ci.sh rust` (pass)
+
+Roadmap node: `roadmap/nodes/learned-pick.json` (wave 6 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 3 (wire it before 1.0, rules (a) to (d) as proposed), on the `unspecified:` gap `learned-pick`.
+
+---
+
+## The question this node was, before the ruling
+
+Kept for its context (where the code is, what differs on purpose). Where it and the text above differ, the text above is right: the ruling chose, and the work was split over this node and the ones that come after it in wave 6.
+
 # FD-4: wire the learned pick into routing, or rule it out
 
 Node `learned-pick`. This is the body of issue 557, copied on 2026-12-23; if the two differ, the issue is right.
