@@ -1,6 +1,6 @@
 # Code map
 
-Updated: 2026-12-23
+Updated: 2026-12-25
 
 Each source file has one line of its own, at most 400 bytes and with no issue number: `` `path` · status · one sentence `` saying what the file owns, its Musts (`SPEC.md`) and the few public names a caller uses. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
@@ -132,6 +132,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### core-lock
 `crates/core/src/lock.rs` · present · BUD-2, CORE-2: one writer at a time for a file, across threads and processes: `FileLock::take` and `take_for`, `held`, `write_whole`, `rename_retrying`; a stale or dead holder's lock is taken over.
 `crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline) and `change` (lock, read, change, write only if it changed).
+`crates/core/src/line_file.rs` · present · Line files, one record per line: `read` (each line with its number; no file gives none), `append` (one write) and `rewrite` (whole write); the calling store takes the lock.
 
 ### core-lib
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
