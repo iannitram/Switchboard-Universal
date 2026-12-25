@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DOC = Path("docs/mcp-tools.md")
 SPAWN_ALLOWLIST = {
     "crates/core/src/autopilot/driver.rs",
-    "crates/core/src/autopilot/instructions.rs",
     "crates/core/src/autopilot/loops.rs",
     "crates/core/src/autopilot/passes.rs",
     "crates/core/src/autopilot/weekly.rs",
