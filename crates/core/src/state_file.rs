@@ -1,10 +1,15 @@
-//! State files. A State file is a JSON file Switchboard owns and rewrites whole under a lock;
-//! this module owns how one is read, written and changed. Each store keeps its own type and
-//! says which lock wait and holder text it uses.
+//! State files. A State file is a JSON file Switchboard owns and rewrites whole; a store that
+//! two processes change takes a lock for the change. This module owns how one is read, written
+//! and changed. Each store keeps its own type and says which lock wait and holder text it uses.
 //!
 //! The rules: a missing file gives the type's default; every write is whole (a temp file, then a
 //! rename) and ends in one newline; `change` holds the file's lock from before the read until it
 //! returns, and writes only when the closure says it changed something.
+//!
+//! Four stores take no lock of their own (owner ruling, 2026-12-25). Settings: only the window
+//! writes it. The runner's `StateStore`: one runner per run folder, to be looked at again with
+//! the runner's first face. `AutopilotState`: it is written inside the satellite lock or by the
+//! one window. The backup manifest: it is written inside the backup's own swap.
 
 use crate::lock::{self, FileLock};
 use crate::CoreError;

@@ -131,7 +131,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-lock
 `crates/core/src/lock.rs` · present · BUD-2, CORE-2: one writer at a time for a file, across threads and processes: `FileLock::take` and `take_for`, `held`, `write_whole`, `rename_retrying`; a stale or dead holder's lock is taken over.
-`crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline) and `change` (lock, read, change, write only if it changed).
+`crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline, takes no lock) and `change` (lock, read, change, write only if it changed).
 `crates/core/src/line_file.rs` · present · Line files, one record per line: `read` (each line with its number; no file gives none), `append` (one write) and `rewrite` (whole write); the calling store takes the lock.
 
 ### core-lib
@@ -141,7 +141,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
 
 ### github-snapshot
-`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`; the store names its `data_dir`, a snapshot its `partial` lists.
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo (`save`, `change`; every write holds the file's lock), with `age_minutes`; the store names its `data_dir`, a snapshot its `partial` lists.
 
 ### github-transport
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
