@@ -1231,3 +1231,38 @@ fn a_dry_run_on_a_stored_thread_writes_nothing() {
     }
     assert!(tree() == before, "a dry run changed the data folder");
 }
+
+/// #619: a Claude handoff that cannot be added to Waiting on you says so in the reply's lines
+/// and in its JSON.
+#[test]
+fn a_handoff_that_cannot_be_listed_says_so() {
+    let w = world("unlisted");
+    let local = w.data.join("waiting/local.json");
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(&local, "[1, 2").unwrap();
+    let note = "This handoff could not be added to Waiting on you: ";
+
+    let out = w.run(&pm(&["ask", "ask Claude about worktrees"]));
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with(note)).count(),
+        1,
+        "{text}"
+    );
+    assert!(
+        !stderr(&out).contains("this Claude handoff is not in Waiting on you"),
+        "{}",
+        stderr(&out)
+    );
+
+    let out = w.run(&pm(&["--json", "ask", "ask Claude about worktrees"]));
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let json = json_out(&out);
+    assert!(
+        json["handoff_note"]
+            .as_str()
+            .is_some_and(|n| n.starts_with(note)),
+        "{json}"
+    );
+}

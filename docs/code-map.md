@@ -1,6 +1,6 @@
 # Code map
 
-Updated: 2026-12-23
+Updated: 2026-12-25
 
 Each source file has one line of its own, at most 400 bytes and with no issue number: `` `path` · status · one sentence `` saying what the file owns, its Musts (`SPEC.md`) and the few public names a caller uses. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
@@ -43,7 +43,7 @@ crates/core/                  switchboard-core: every rule, read and write
   src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, adapters, packet, sticky, thread, answer, ask, chat, implicit_log, rating_log
-  src/autopilot/              review, driver, instructions, classify, weekly, loops, passes, run
+  src/autopilot/              review, driver, classify, weekly, loops, passes, run
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
   src/unit/                   proof, frontier, claim, job, land
@@ -131,7 +131,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-lock
 `crates/core/src/lock.rs` · present · BUD-2, CORE-2: one writer at a time for a file, across threads and processes: `FileLock::take` and `take_for`, `held`, `write_whole`, `rename_retrying`; a stale or dead holder's lock is taken over.
-`crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline) and `change` (lock, read, change, write only if it changed).
+`crates/core/src/state_file.rs` · present · State files: `load` (no file gives the default), `save` (whole write through a temp file, trailing newline, takes no lock) and `change` (lock, read, change, write only if it changed).
+`crates/core/src/line_file.rs` · present · Line files, one record per line: `read` (each line with its number; no file gives none), `append` (one write) and `rewrite` (whole write); the calling store takes the lock.
 
 ### core-lib
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
@@ -140,13 +141,13 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
 
 ### github-snapshot
-`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo in the app data folder, with `age_minutes`; the store names its `data_dir`, a snapshot its `partial` lists.
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (issues, PRs, milestones, labels, ROADMAP.md, the code map) and `SnapshotStore`, one JSON file per repo (`save`, `change`; every write holds the file's lock), with `age_minutes`; the store names its `data_dir`, a snapshot its `partial` lists.
 
 ### github-transport
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, lists cut at a cap named in `partial` (`cap_of`), and each PR comment's review verdict with its sha (`verdict_in`).
+`crates/core/src/github/poll.rs` · present · GH-1 to GH-3: the 10-minute poll (`Poller::tick`, stamping through `SnapshotStore::change`), Refresh (`refresh_all`), the ETag skip (`unchanged`), `after_write`, issues paged to `MAX_ISSUE_PAGES`, capped lists in `partial` (`cap_of`), PR review verdicts with sha (`verdict_in`).
 `crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`, each followed by `waiting::record_seen` (WAIT-3).
 
 ### github-queue
@@ -231,24 +232,24 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### bug
 `crates/core/src/bug/mod.rs` · present · the bug-loop's two rows: `Bug` (one of `bugs.jsonl`) and `OwnerRow`, the owner table read by `parse_owners`.
-`crates/core/src/bug/intake.rs` · present · the intake steps: `scan`, `capture`, `validate`, `owner`, `dedupe`, `link_duplicate`, `issue_text`, `record` and `archive`; private words are refused.
+`crates/core/src/bug/intake.rs` · present · the intake steps: `scan`, `capture`, `validate`, `owner`, `dedupe`, `link_duplicate`, `issue_text`, `record` and `archive`; private words are refused; `bugs.jsonl` is a line file.
 `crates/core/src/bug/fix.rs` · present · chooses a bug, writes its repro and fix jobs, stops and parks it and checks its record (`next`, `job`, `attempts`, `park`, `lesson_check`, `signature_check`, `put_status_row`).
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `add_chat_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
+`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`, `ladder_out_item`); first-shown times (`record_seen`, `carry_seen`); `oldest_age_minutes`; Claude handoffs, no ask shown (`add_handoff`, `open_handoff`, `handoff_expired`); `tick_caldav` has no caller, only tests call `load`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read and for each list a read cut short at its cap (`is_cap_warning`); `ledger_warning`, the one for a fleet ledger that does not.
-`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
+`crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), expired handoffs are left out, and the runner's open steps are merged in.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
-`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
+`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`: a labeller row only adds cost; `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
 `crates/core/src/read/reports.rs` · present · REP-1, REP-3: the Reports read model the window, `reports` and MCP share (`load`): the reports and the chat threads left out, each also as a `Warning` (`ReportsRead::warnings`).
 `app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`) and filter bar (`FilterBar`).
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
-`crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`with_claude`, `read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
+`crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row in a line file (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`with_claude`, `read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
 `crates/core/src/read/budget.rs` · present · BUD-1, BUD-3, BUD-4: the Budget read model the window, `budget` and MCP share (`load`, `refresh`): the `BudgetSnapshot` with its warnings (`BudgetAnswer`), none of which this read has yet.
 `app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`).
 
@@ -259,18 +260,18 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### frontdoor
 `crates/core/src/frontdoor/mod.rs` · present · The front door's module list (FD-1): the router is code, not a model, and routes by the abilities index's request kinds.
-`crates/core/src/frontdoor/router.rs` · present · Where a message goes (FD-1, FD-3): `route`, `pick_for_kind`, `Route`, `Pick`, `BudgetGate`; the FD-4 learned pick (`sample_size`, `learned_pick`) is planned: only tests call it.
-`crates/core/src/frontdoor/labeller.rs` · present · Names a message's request kind, rules first, then a local model, then a paid one if local fails (FD-2): `by_rules`, `label`, `SmallLabeller`, `LlamaLabeller`, `PaidLabeller`, `FallbackLabeller`.
+`crates/core/src/frontdoor/router.rs` · present · Where a message goes (FD-1, FD-3): `route`, `pick_for_kind`, `Route`, `Pick`, `BudgetGate`; `route_with_rows` picks by the FD-4 learned pick (`pick_for_kind_learned`, `sample_size`, `learned_pick`).
+`crates/core/src/frontdoor/labeller.rs` · present · Names a message's request kind, rules first, then a local model, then a paid one if local fails (FD-2): `by_rules`, `label`, `SmallLabeller` (`take_spent`: a paid call's `LabelSpent`), `LlamaLabeller`, `PaidLabeller`, `FallbackLabeller`.
 `crates/core/src/frontdoor/adapters.rs` · present · One chat adapter per service, none for the Claude subscription (FD-11): `ChatAdapter`, `ChatTransport`, `QwenAdapter`, `DeepSeekAdapter`, `ChatGptAdapter`, `GeminiAdapter`, `ClaudeApiAdapter`, `log_row`.
 `crates/core/src/frontdoor/packet.rs` · present · The packet a moving chat carries, and the check on its summary (FD-6, FD-7, FD-8): `Turn`, `Packet`, `build`, `as_prompt`, `checked_summary`, `missing_from_summary`.
 `crates/core/src/frontdoor/sticky.rs` · present · What moves a sticky chat, and the rating and implicit-signal rows (FD-5, FD-9, FD-10): `signals`, `open_chat`, `move_signals`, `rating_row`, `implicit_row`, `with_move`, `thumbs_down_counts`.
-`crates/core/src/frontdoor/thread.rs` · present · A chat thread as one locked JSON Lines file under its handoff id (FD-13): `ThreadStore` (`append_all`, `upsert`, `change`, `turns`, `read`, `list`), `is_turn`.
+`crates/core/src/frontdoor/thread.rs` · present · A chat thread as one locked line file (`line_file`) under its handoff id (FD-13): `ThreadStore` (`append_all`, `upsert`, `change`, `turns`, `read`, `list`), `is_turn`.
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
-`crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (summary call gated by `may_spend`, tallied on the summary row; FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
-`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`.
-`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
+`crates/core/src/frontdoor/answer.rs` · present · Answers, stores or queues a routed turn, adds a Claude handoff to Waiting on you, moves a chat with its packet (summary call gated by `may_spend`, else local Qwen; tallied; FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply` (`summary_note`: no new summary; `handoff_note`: not listed).
+`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`; an ask needing the router loads the ledger's and threads' rows (FD-4); passes the local Qwen URL and model on; logs a paid labeller call on the thread.
+`app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-6, FD-8, FD-9, FD-12), the unwritten-summary and unlisted-handoff lines: `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot
 `crates/core/src/autopilot/run.rs` · present · The autopilot's passes as one set of calls for the window, CLI and MCP, with their locks, dry runs and status (AUTO-2 to AUTO-6, AUTO-9): `run_poll_passes`, `Pass`, `PassReport`, `SatelliteSession`, `satellite_dry`, `status`.
@@ -279,9 +280,8 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/autopilot/classify.rs` · present · Classes a failed job by its done card, through `fleet errors classify` (AUTO-9): `classify`, `from_json`, `FailureClass`.
 `crates/core/src/autopilot/driver.rs` · present · The satellite's script loops, at most Qwen plus one service job (AUTO-6, AUTO-9): `tick`, `may_start`, `load_config`, `LaneRunner`, `ChildRunner`, `classify_failed`.
 `crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
-`crates/core/src/autopilot/passes.rs` · present · The review, roadmap, merge and weekly passes, and the job starter behind them (AUTO-2 to AUTO-5): `after_poll_with`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
-`crates/core/src/autopilot/instructions.rs` · present · Writes a worktree's untracked instruction file and names drifted copies (AUTO-7, AUTO-8): `place`, `drifted`; only tests call them.
-`crates/core/src/autopilot/review.rs` · present · R25's review ladder (AUTO-3): `step`, `first_rung`, `review_job`; a review pass starts only the first try, and only tests call `step`.
+`crates/core/src/autopilot/passes.rs` · present · The review (rounds, `Capped`, `record_capped`), roadmap, merge and weekly passes and their job starter (AUTO-2 to AUTO-5, AUTO-7, IT-4): `after_poll_with`, `pm_brief`, `with_repo_rules`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
+`crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`; R25's ladder `step` has no caller, only tests call it.
 
 ### runner
 `crates/core/src/runner/mod.rs` · present · The workflow runner (runner-spec node): declares `spec`, `engine`, `state`, `waiting` and the `roadmap_run`, `bug_loop` and `score` drivers.
@@ -326,13 +326,13 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/` · planned · No Musts yet (`local-only`, after 1.0): the work loop, stars built unattended in dependency order, each turn a fresh-context fleet job judged by the harness; design in `docs/work-loop.md`.
 
 ### it
-`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`); the `it-triage` job (`triage_job`) and the ladder-out bug (`ladder_out_bug`) have no caller yet.
+`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`); the `it-triage` job (`triage_job`) has no caller yet.
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
-`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
-`crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh` (`SnapshotStore::change`), `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, `roadmap lint`; writes go through `guarded` (`CliWrites`).
+`crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
 `crates/cli/src/mcp.rs` · present · MCP-1 to MCP-3: JSON-RPC over stdio, the read tools `sky`, `constellation`, `star`, `waiting`, `reports`, `budget` and `errors`, and the role write tools `merge`, `request_archive`, `request_restore`, `drop_request`, `set_pool_cap`, `pool_edit` and `budget_refresh`; guarded writes go through `guarded` via `CoreWrites`; a read note ends its reply.

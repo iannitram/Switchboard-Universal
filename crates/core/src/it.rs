@@ -2,10 +2,11 @@
 //! another machine (IT-3), and ladder-out coding errors as bugs in the project (IT-4). FD-12: the
 //! needs a loadout cannot meet (`unmet`) and the held job another machine pulls (`held_job`,
 //! `send_held_job`). `open_tickets` lists the open `it`-labelled issues in the stored snapshots.
-//! `triage_job` (IT-3) and `ladder_out_bug` (IT-4) have no caller yet.
+//! `triage_job` (IT-3) has no caller yet. The review pass files `ladder_out_create` (IT-4).
 
 use crate::clock::UnixSeconds;
 use crate::fleet::{FleetBridge, FleetError, FleetErrorLog};
+use crate::github::queue::Create;
 use crate::platform::{current_os, loadout_probes, Probe};
 use crate::CoreError;
 use serde::Serialize;
@@ -322,6 +323,34 @@ pub fn ladder_out_bug(
         "labels": ["bug", format!("feature:{feature}")],
         "milestone": null,
     }))
+}
+
+/// IT-4: the title of the bug filed for a PR with no PASS after its 2 reviews.
+pub fn ladder_out_title(pr: u64) -> String {
+    format!("PR {pr} has no PASS after 2 reviews")
+}
+
+/// IT-4: `ladder_out_bug` for that PR as the create queue takes it; `None` when it gives none.
+pub fn ladder_out_create(
+    repo: &str,
+    star_issue: u64,
+    pr: u64,
+    star_labels: &[String],
+) -> Option<Create> {
+    let bug = ladder_out_bug(repo, star_issue, &ladder_out_title(pr), star_labels)?;
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_string();
+    Some(Create::Issue {
+        repo: text(&bug["repo"]),
+        title: text(&bug["title"]),
+        body: text(&bug["body"]),
+        labels: bug["labels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .collect(),
+        milestone: None,
+    })
 }
 
 /// IT-2: the log's errors as the records `fleet errors file --records` reads: a JSON list of

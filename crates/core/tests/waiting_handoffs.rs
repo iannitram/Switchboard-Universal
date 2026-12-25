@@ -127,10 +127,8 @@ fn an_added_handoff_is_one_item_and_opens_once() {
             handoff_id: key.clone()
         }
     );
-    assert_eq!(
-        items[0].what,
-        format!("Open the Claude handoff: {}", "x".repeat(100))
-    );
+    assert_eq!(items[0].what, "Open a Claude handoff");
+    assert!(!items[0].what.contains('x') && !items[0].what.contains("second line"));
     assert_eq!(items[0].action, "Open in Claude");
     // The item keeps the time it first showed.
     assert_eq!(items[0].since, NOW);
@@ -145,10 +143,9 @@ fn a_packet_prompts_item_names_the_ask() {
     let data = data_dir("packet");
     let prompt = "Summary\nMonads.\n\nLast turns\nuser: why\n\nLinks\n\n\nAsk\nrefactor it\nnow";
     add_handoff(&data, prompt, NOW).unwrap();
-    assert_eq!(
-        handoffs(&data)[0].what,
-        "Open the Claude handoff: refactor it"
-    );
+    let what = &handoffs(&data)[0].what;
+    assert_eq!(what, "Open a Claude handoff");
+    assert!(!what.contains("refactor") && !what.contains("now"));
     assert_eq!(
         open_handoff(&data, &handoff_key(prompt))
             .unwrap()
@@ -193,6 +190,7 @@ fn answer(data: &Path, pick: ChatPick, message: &str, thread: Option<&str>) -> C
     let ctx = AnswerContext {
         data_dir: data,
         qwen_base_url: Some("http://127.0.0.1:8080"),
+        qwen_model: None,
         env: &env,
         transport: &transport,
         may_spend: &|_| true,
@@ -220,7 +218,7 @@ fn a_new_thread_handoff_adds_one_item_for_the_message() {
     answer(&data, claude(), "plan the rewrite", None);
     let items = handoffs(&data);
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].what, "Open the Claude handoff: plan the rewrite");
+    assert_eq!(items[0].what, "Open a Claude handoff");
     assert_eq!(
         open_handoff(&data, &handoff_key("plan the rewrite"))
             .unwrap()
@@ -246,7 +244,8 @@ fn a_moved_chats_handoff_adds_one_item_for_the_packet() {
 
     let items = handoffs(&data);
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].what, "Open the Claude handoff: refactor it");
+    assert_eq!(items[0].what, "Open a Claude handoff");
+    assert!(!items[0].what.contains("refactor"));
     // The chat's handoff is kept under the chat's own id, not under the prompt's key.
     assert_eq!(
         items[0].source,
@@ -271,12 +270,15 @@ fn a_chats_later_handoff_replaces_its_earlier_one() {
     add_chat_handoff(&data, "t-1", later, NOW + 60).unwrap();
 
     let items = handoffs(&data);
-    let shown: Vec<(&str, i64)> = items.iter().map(|i| (i.what.as_str(), i.since)).collect();
+    let shown: Vec<(&str, &str, i64)> = items
+        .iter()
+        .map(|i| (i.what.as_str(), i.link.as_str(), i.since))
+        .collect();
     assert_eq!(
         shown,
         [
-            ("Open the Claude handoff: refactor it again", NOW + 60),
-            ("Open the Claude handoff: ship it", NOW)
+            ("Open a Claude handoff", "handoff:t-1", NOW + 60),
+            ("Open a Claude handoff", "handoff:t-2", NOW)
         ]
     );
     assert_eq!(open_handoff(&data, "t-1").unwrap().as_deref(), Some(later));

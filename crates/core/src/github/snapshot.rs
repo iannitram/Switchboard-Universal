@@ -1,10 +1,20 @@
 //! GH-1: the snapshot, the cached GitHub read. One JSON file per repo in the app's data
 //! folder. Every view after `github` reads only the snapshot.
+//!
+//! Every write holds the file's lock (`lock::FileLock`): `save` replaces a repo's snapshot and
+//! `change` reads, changes and writes it under one hold, so a save from another process cannot
+//! land between the two. Reads take no lock: each file is written whole.
 
 use crate::clock::UnixSeconds;
+use crate::lock::FileLock;
 use crate::CoreError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long a write waits for another writer of the same snapshot file. A write under the lock
+/// is one small file read and written, so a longer wait means a run died holding it.
+pub const SNAPSHOT_LOCK_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RepoSnapshot {
@@ -101,11 +111,38 @@ impl SnapshotStore {
         self.dir.join(format!("{}.json", repo.replace('/', "__")))
     }
 
-    /// Write one repo's snapshot, replacing the old one: to a temp file of this save's own,
-    /// then renamed over it (`state_file::save`, #431), so two processes saving one repo's
-    /// snapshot at once never share a temp file. The last rename wins; each is a whole read.
+    /// Write one repo's snapshot, replacing the old one, under the file's lock: to a temp file
+    /// of this save's own, then renamed over it (`state_file::save`, #431), so two processes
+    /// saving one repo's snapshot at once never share a temp file. The last save wins; each is
+    /// a whole read.
     pub fn save(&self, snap: &RepoSnapshot) -> Result<(), CoreError> {
-        crate::state_file::save(&self.path_for(&snap.repo), snap)
+        let path = self.path_for(&snap.repo);
+        // The lock file sits beside the snapshot, so its folder is made first.
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|e| CoreError::Io(format!("{}: {e}", path.display())))?;
+        let _lock = FileLock::take(&path, SNAPSHOT_LOCK_WAIT)?;
+        crate::state_file::save(&path, snap)
+    }
+
+    /// Change the snapshot that is in `repo`'s file now, under the file's lock
+    /// (`state_file::change`): `f` changes it and says whether it did, and only then is it
+    /// written back. True when it was written. A repo with no snapshot: `f` is not called,
+    /// nothing is written and the answer is false. A file that does not read is the error
+    /// `load` gives.
+    pub fn change(
+        &self,
+        repo: &str,
+        f: impl FnOnce(&mut RepoSnapshot) -> bool,
+    ) -> Result<bool, CoreError> {
+        crate::state_file::change(
+            &self.path_for(repo),
+            SNAPSHOT_LOCK_WAIT,
+            None,
+            |saved: &mut Saved| {
+                let changed = saved.0.as_mut().is_some_and(f);
+                Ok((changed, changed))
+            },
+        )
     }
 
     /// Read one repo's snapshot; `Ok(None)` when there is none yet.
@@ -174,14 +211,21 @@ fn repo_of(path: &Path) -> String {
     stem.replacen("__", "/", 1)
 }
 
-/// What `state_file::load` reads for this store. No file is `Saved(None)`: no snapshot yet.
-/// A file must hold a whole `RepoSnapshot`; one holding only `null` is a parse error.
+/// What `state_file` reads and writes for this store. No file is `Saved(None)`: no snapshot
+/// yet. A file must hold a whole `RepoSnapshot`; one holding only `null` is a parse error.
 #[derive(Default)]
 struct Saved(Option<RepoSnapshot>);
 
 impl<'de> Deserialize<'de> for Saved {
     fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         RepoSnapshot::deserialize(from).map(|snap| Saved(Some(snap)))
+    }
+}
+
+/// The file holds the snapshot itself. `change` writes only a `Saved` that holds one.
+impl Serialize for Saved {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(to)
     }
 }
 
@@ -234,6 +278,64 @@ mod tests {
         assert!(snaps.is_empty());
         assert_eq!(unreadable.len(), 1);
         assert_eq!(unreadable[0].repo, "owner/demo");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_change_of_a_repo_with_no_snapshot_calls_and_writes_nothing() {
+        let dir = scratch();
+        let store = SnapshotStore::new(&dir);
+        let wrote = store.change("owner/demo", |_| panic!("called")).unwrap();
+        assert!(!wrote);
+        let file = store.path_for("owner/demo");
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_dir(dir.join("snapshot")).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_change_writes_only_when_the_closure_says_so() {
+        let dir = scratch();
+        let store = SnapshotStore::new(&dir);
+        let snap = RepoSnapshot {
+            repo: "owner/demo".into(),
+            read_at: 1,
+            ..Default::default()
+        };
+        store.save(&snap).unwrap();
+        let file = store.path_for("owner/demo");
+        // Not the store's own layout, so a write would show.
+        let bytes = serde_json::to_string(&snap).unwrap();
+        std::fs::write(&file, &bytes).unwrap();
+        let wrote = store.change("owner/demo", |s| {
+            s.read_at = 2;
+            false
+        });
+        assert!(!wrote.unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), bytes);
+        let wrote = store.change("owner/demo", |s| {
+            s.read_at = 2;
+            true
+        });
+        assert!(wrote.unwrap());
+        assert_eq!(store.load("owner/demo").unwrap().unwrap().read_at, 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_change_of_a_file_holding_null_is_a_parse_error() {
+        let dir = scratch();
+        let store = SnapshotStore::new(&dir);
+        std::fs::create_dir_all(dir.join("snapshot")).unwrap();
+        let file = store.path_for("owner/demo");
+        std::fs::write(&file, "null").unwrap();
+        match store.change("owner/demo", |_| panic!("called")) {
+            Err(CoreError::Parse(text)) => {
+                assert!(text.contains(&file.display().to_string()), "{text}")
+            }
+            other => panic!("not a parse error: {other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "null");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

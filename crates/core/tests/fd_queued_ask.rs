@@ -70,6 +70,7 @@ fn answer(
     let ctx = AnswerContext {
         data_dir: dir,
         qwen_base_url: Some("http://127.0.0.1:8080"),
+        qwen_model: None,
         env: &env,
         transport: &transport,
         may_spend: &|_| true,

@@ -9,8 +9,8 @@ use serde::Serialize;
 use super::Warning;
 use crate::clock::UnixSeconds;
 use crate::waiting::{
-    carry_seen, from_snapshots, merge, oldest_age_minutes, priority_items, runner_items_at, Item,
-    LocalItems,
+    carry_seen, from_snapshots, handoff_expired, merge, oldest_age_minutes, priority_items,
+    runner_items_at, Item, LocalItems,
 };
 use crate::CoreError;
 
@@ -34,7 +34,8 @@ pub struct WaitingAnswer {
 /// `seen.json` gives them (`carry_seen`); this read writes nothing.
 pub fn load(data: &Path, now: UnixSeconds) -> Result<WaitingAnswer, CoreError> {
     let (snaps, warnings) = super::snapshots(data)?;
-    let local = LocalItems::new(data).load()?;
+    let mut local = LocalItems::new(data).load()?;
+    local.retain(|item| !handoff_expired(item, now));
     let runner = runner_items_at(data, now);
     let nothing_read = snaps.is_empty() && local.is_empty() && runner.is_empty();
     Ok(WaitingAnswer {

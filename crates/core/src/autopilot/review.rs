@@ -6,8 +6,11 @@
 //! labelled `fixed-in-review` and marked `FIX ATTEMPT <n>`; the builder's model is recorded
 //! failed with `fleet ledger --review-failed`; a PR that passes gets `VERDICT: PASS`.
 //!
-//! Only the first try is wired: `passes::review_pass` starts try 1 at `first_rung`. `step`, which
-//! climbs the ladder, has no caller outside tests.
+//! `next_review` is the rule the review pass follows: at most `MAX_ROUNDS` reviews for a PR, a
+//! review that ended with no verdict being one of them. `step`, R25's full ladder, has no caller:
+//! the climb to the next size needs the fix's size, which is not recorded.
+
+use crate::github::snapshot::ReviewVerdict;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rung {
@@ -94,6 +97,57 @@ fn failed_try(rung: Rung, try_n: u8) -> ReviewState {
             rung: Rung::Opus,
             try_n: 1,
         },
+    }
+}
+
+/// The most reviews one PR gets.
+pub const MAX_ROUNDS: usize = 2;
+
+/// What the review pass does next for a PR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next {
+    Nothing,
+    /// Start this review, 1-based.
+    Start {
+        round: usize,
+    },
+    /// `MAX_ROUNDS` reviews left the PR unsettled.
+    CapHit,
+}
+
+/// AUTO-3: what comes next for a PR with `rounds` reviews started and `verdicts` (oldest first).
+/// `running`: the latest of them has not ended. `carried_over`: every commit after the latest
+/// PASS is an update from main with the same patch-id.
+pub fn next_review(
+    rounds: usize,
+    running: bool,
+    verdicts: &[ReviewVerdict],
+    head_sha: &str,
+    carried_over: bool,
+) -> Next {
+    if running {
+        return Next::Nothing;
+    }
+    match verdicts.last() {
+        None if rounds == 0 => return Next::Start { round: 1 },
+        None => {}
+        Some(latest) => match latest.verdict.as_str() {
+            "PASS" if latest.sha == head_sha || carried_over => return Next::Nothing,
+            "PASS" => {}
+            // A FAIL on the head that needs me is in Waiting on you already; one that was not
+            // our review's is left alone.
+            "FAIL" if latest.sha == head_sha && (latest.needs_me || rounds == 0) => {
+                return Next::Nothing;
+            }
+            "FAIL" => {}
+            _ => return Next::Nothing,
+        },
+    }
+    // Unsettled.
+    if rounds < MAX_ROUNDS {
+        Next::Start { round: rounds + 1 }
+    } else {
+        Next::CapHit
     }
 }
 
