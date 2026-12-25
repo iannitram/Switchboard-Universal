@@ -52,6 +52,9 @@ pub struct AutopilotState {
     /// `owner/name#pr@<round>` of every review job found ended, oldest first; the round is
     /// over, with a verdict or without one.
     pub reviews_ended: Vec<String>,
+    /// Each `reviews_ended` mark whose round is not over yet, with the `read_at` of the snapshot
+    /// in hand when its job was found ended: the round is over for a snapshot read after that.
+    pub reviews_ended_read: Vec<(String, UnixSeconds)>,
     /// AUTO-2: each repo's ROADMAP.md as last acted on, in the order first seen.
     pub roadmaps: Vec<(String, Option<String>)>,
     /// AUTO-5: when the weekly run last started.
@@ -290,8 +293,9 @@ pub fn review_pass(
 
 /// AUTO-3: for each open PR `machine` opened that closes an issue, start the review
 /// `next_review` asks for (at most 2 a PR), on the first review lane that is not the builder's
-/// and may spend. A round is over one pass after its job is seen ended (`reviews_ended`). A job
-/// that failed is over at once, and its error is the pass's.
+/// and may spend. A round is over at the first pass over a snapshot read after its job was seen
+/// ended (`reviews_ended`, `reviews_ended_read`). A job that failed is over at once, and its
+/// error is the pass's.
 ///
 /// IT-4: a PR with no PASS after its reviews has its bug filed once (`<repo>#<pr>!cap` in
 /// `reviews_started`) and is answered in the second list.
@@ -334,7 +338,7 @@ fn review_into(
                 .iter()
                 .filter(|k| **k == key || k.starts_with(&later))
                 .count();
-            let running = review_running(state, starter, &snap.repo, pull.number, rounds)?;
+            let running = review_running(state, starter, snap, pull.number, rounds)?;
             let stale_pass = pull
                 .verdicts
                 .last()
@@ -408,27 +412,34 @@ fn review_into(
     Ok(started)
 }
 
-/// AUTO-3: is the review of `repo#pr`'s latest round (`rounds`, 0 for none) still to be counted
-/// as running? A job seen ended is recorded in `reviews_ended` and counts as running for this
-/// pass still: the snapshot in hand may be older than its verdict. A job that ended with an
-/// error is recorded too, and the error is returned.
+/// AUTO-3: is the review of PR `pr` of `snap`'s repo, in its latest round (`rounds`, 0 for none),
+/// still to be counted as running? A job seen ended is recorded in `reviews_ended`, and counts
+/// as running until a snapshot read after the one in hand comes: this one may be older than the
+/// job's verdict, and a headless pass can run twice over one stored snapshot. A job that ended
+/// with an error posted nothing: it is recorded, over at once, and the error is returned.
 fn review_running(
     state: &mut AutopilotState,
     starter: &mut dyn JobStarter,
-    repo: &str,
+    snap: &RepoSnapshot,
     pr: u64,
     rounds: usize,
 ) -> Result<bool, CoreError> {
     if rounds == 0 {
         return Ok(false);
     }
-    let mark = format!("{repo}#{pr}@{rounds}");
+    let mark = format!("{}#{pr}@{rounds}", snap.repo);
     if state.reviews_ended.contains(&mark) {
+        let waits = |(m, read): &(String, UnixSeconds)| *m == mark && snap.read_at <= *read;
+        if state.reviews_ended_read.iter().any(waits) {
+            return Ok(true);
+        }
+        state.reviews_ended_read.retain(|(m, _)| *m != mark);
         return Ok(false);
     }
-    match starter.finished(&review_job_id(repo, pr, rounds)) {
+    match starter.finished(&review_job_id(&snap.repo, pr, rounds)) {
         Ok(false) => Ok(true),
         Ok(true) => {
+            state.reviews_ended_read.push((mark.clone(), snap.read_at));
             state.reviews_ended.push(mark);
             Ok(true)
         }

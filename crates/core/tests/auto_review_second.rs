@@ -128,6 +128,12 @@ fn none() -> Vec<String> {
     Vec::new()
 }
 
+/// `snap` as read again at `read_at`.
+fn read_at(mut snap: RepoSnapshot, read_at: i64) -> RepoSnapshot {
+    snap.read_at = read_at;
+    snap
+}
+
 #[test]
 fn a_stale_pass_after_an_ended_review_starts_round_two_at_once() {
     let mut state = one_started();
@@ -177,18 +183,37 @@ fn an_ended_review_with_no_verdict_starts_round_two_one_poll_later() {
     let mut posted = state.clone();
     assert_eq!(
         pass_over(
-            &with_verdict("PASS", "sha7", false),
+            &read_at(with_verdict("PASS", "sha7", false), 2_000),
             &mut posted,
             &mut starter
         ),
         Ok(none())
     );
+    assert!(posted.reviews_ended_read.is_empty(), "the round is over");
+    posted.reviews_ended_read = state.reviews_ended_read.clone();
     assert_eq!(posted, state);
 
     assert_eq!(
-        pass_over(&demo(), &mut state, &mut starter),
+        pass_over(&read_at(demo(), 2_000), &mut state, &mut starter),
         Ok(strings(&["review-demo-7-r2"]))
     );
+    assert!(state.reviews_ended_read.is_empty());
+}
+
+#[test]
+fn a_second_pass_over_the_same_stored_snapshot_starts_no_round_two() {
+    let mut state = one_started();
+    let mut starter = FakeStarter::ending(Ok(true));
+    for _ in 0..3 {
+        assert_eq!(pass_over(&demo(), &mut state, &mut starter), Ok(none()));
+    }
+    assert_eq!(state.reviews_ended, strings(&["iannitram/demo#7@1"]));
+    assert_eq!(
+        state.reviews_ended_read,
+        [("iannitram/demo#7@1".to_string(), 1_000)]
+    );
+    assert!(starter.asked.is_empty());
+    assert_eq!(starter.finished_asked, strings(&["review-demo-7"]));
 }
 
 #[test]
@@ -210,10 +235,11 @@ fn no_third_review_after_round_two_ended_with_no_verdict() {
     let mut state = one_started();
     let mut starter = FakeStarter::ending(Ok(true));
     pass_over(&demo(), &mut state, &mut starter).unwrap();
-    pass_over(&demo(), &mut state, &mut starter).unwrap();
+    pass_over(&read_at(demo(), 2_000), &mut state, &mut starter).unwrap();
     assert_eq!(starter.jobs.len(), 1);
-    for _ in 0..3 {
-        assert_eq!(pass_over(&demo(), &mut state, &mut starter), Ok(none()));
+    for read in [3_000, 4_000, 5_000] {
+        let snap = read_at(demo(), read);
+        assert_eq!(pass_over(&snap, &mut state, &mut starter), Ok(none()));
     }
     assert_eq!(starter.jobs.len(), 1);
     assert_eq!(
