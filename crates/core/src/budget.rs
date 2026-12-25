@@ -452,7 +452,6 @@ fn detail(err: CoreError) -> String {
 /// One JSON line appended to `log`, its parent folders created first. Gives back the way to
 /// take the line off again.
 fn append_line<'a>(log: &'a std::path::Path, row: &Value) -> Result<LedgerUndo<'a>, CoreError> {
-    use std::io::Write;
     let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", log.display()));
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
@@ -462,15 +461,9 @@ fn append_line<'a>(log: &'a std::path::Path, row: &Value) -> Result<LedgerUndo<'
         Ok(_) => None,
         Err(_) => None,
     };
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log)
-        .map_err(io)?;
-    let line = format!("{row}\n");
-    if let Err(e) = file.write_all(line.as_bytes()) {
+    if let Err(e) = crate::line_file::append(log, &[row.to_string()]) {
         let stuck: Vec<String> = LedgerUndo { log, len }.undo().err().into_iter().collect();
-        return Err(with_undo_failures(io(e), stuck));
+        return Err(with_undo_failures(e, stuck));
     }
     Ok(LedgerUndo { log, len })
 }
