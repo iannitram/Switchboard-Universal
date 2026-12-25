@@ -249,6 +249,21 @@ fn record_capped_keeps_one_item_and_its_since_until_the_pr_settles() {
     }
 }
 
+#[test]
+fn an_item_stays_while_its_pr_is_off_a_list_of_prs_cut_short() {
+    let data = temp_dir("cut-short");
+    let local = LocalItems::new(&data);
+    record_capped(&data, &[demo(&["feature:sky"])], &[row(true)]).unwrap();
+    let mut cut = demo(&["feature:sky"]);
+    cut.pulls.clear();
+    cut.partial = strings(&["pulls"]);
+    record_capped(&data, std::slice::from_ref(&cut), &[]).unwrap();
+    assert_eq!(local.load().unwrap().len(), 1, "the PR may still be open");
+    cut.partial.clear();
+    record_capped(&data, &[cut], &[]).unwrap();
+    assert!(local.load().unwrap().is_empty(), "a whole list lacks the PR");
+}
+
 fn poll(data: &PathBuf, starter: &mut FakeStarter, dry_run: bool) -> PollOutcome {
     let which = PollPasses {
         review: true,

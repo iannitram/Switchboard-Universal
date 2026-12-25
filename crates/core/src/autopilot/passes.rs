@@ -741,21 +741,23 @@ pub fn after_poll_with(
 }
 
 /// WAIT-1, IT-4: put each capped PR in Waiting on you (an item already there keeps its
-/// `since`), and take out each such item whose PR is not open in `snaps`. With nothing to add or
-/// take out, nothing is written.
+/// `since`), and take out each such item whose PR is not open in `snaps`. An item stays when its
+/// PR is missing from a list of PRs that was cut short (`RepoSnapshot::partial`): the PR may
+/// still be open. With nothing to add or take out, nothing is written.
 pub fn record_capped(
     data_dir: &Path,
     snaps: &[RepoSnapshot],
     capped: &[Capped],
 ) -> Result<(), CoreError> {
     let settled = |item: &Item| match &item.source {
-        Source::LadderOut { repo, pr } => !snaps.iter().any(|snap| {
-            snap.repo == *repo
-                && snap
-                    .pulls
-                    .iter()
-                    .any(|p| p.number == *pr && p.state == "open")
-        }),
+        Source::LadderOut { repo, pr } => match snaps.iter().find(|snap| snap.repo == *repo) {
+            Some(snap) => match snap.pulls.iter().find(|p| p.number == *pr) {
+                Some(pull) => pull.state != "open",
+                // A read cut short holds only the PRs changed last: an open one can be off it.
+                None => !snap.partial.iter().any(|list| list == "pulls"),
+            },
+            None => true,
+        },
         _ => false,
     };
     let local = LocalItems::new(data_dir);
