@@ -270,7 +270,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
 `crates/core/src/frontdoor/answer.rs` · present · Answers a routed turn, stores it, queues a wait, adds a Claude handoff to Waiting on you and moves a chat with its packet (summary call gated by `may_spend`, tallied on the summary row; FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply`.
-`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`; an ask loads the ledger's and the threads' rows and routes with them (FD-4).
+`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`; an ask that needs the router loads the ledger's and the threads' rows and routes with them (FD-4).
 `app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-8, FD-9, FD-12): `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot

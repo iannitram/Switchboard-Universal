@@ -1,8 +1,9 @@
 //! FD-4 through `ask::ask_on`, with threads the front door itself wrote: real answers rated by
-//! `rate_turn`. The learned pick is the cheapest by what the rated answers cost, and a paid
-//! Pool outside the kind's `first` list is called only while `fleet budget allow` lets it spend.
-//! The fleet is a stub (`STUB_BRAKED`), the transport a fake.
+//! `rate_turn`. The learned pick is the cheapest by what the rated answers cost, a paid Pool
+//! outside the kind's `first` list is called only while `fleet budget allow` lets it spend, and
+//! an open chat reads no rows. The fleet is a stub (`STUB_BRAKED`), the transport a fake.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -59,6 +60,8 @@ impl ChatTransport for Fake {
 struct World {
     root: PathBuf,
     called: Arc<Mutex<Vec<String>>>,
+    /// How often an ask looked for the fleet ledger's folder.
+    ledger_looks: Cell<usize>,
 }
 
 impl World {
@@ -83,6 +86,7 @@ impl World {
         World {
             root,
             called: Arc::default(),
+            ledger_looks: Cell::new(0),
         }
     }
 
@@ -119,7 +123,10 @@ impl World {
     fn ask(&self, braked: &str, thread: Option<&str>, dry_run: bool) -> Asked {
         let env = |name: &str| match name {
             "DEEPSEEK_API_KEY" => Some("test-key".to_string()),
-            "FLEET_STATE_DIR" => Some(self.root.join("state").display().to_string()),
+            "FLEET_STATE_DIR" => {
+                self.ledger_looks.set(self.ledger_looks.get() + 1);
+                Some(self.root.join("state").display().to_string())
+            }
             _ => None,
         };
         let called = self.called.clone();
@@ -172,4 +179,13 @@ fn a_learned_paid_pool_is_called_only_while_its_budget_allows() {
     // The open chat leaves the paid Pool as soon as it is braked.
     let thread = asked.reply.handoff_id.unwrap();
     assert_eq!(picked(&w.ask("deepseek", Some(&thread), true)), QWEN);
+}
+
+#[test]
+fn a_follow_up_on_an_open_chat_reads_no_rows() {
+    let w = World::new("follow-up");
+    let thread = w.ask("", None, false).reply.handoff_id.unwrap();
+    assert_eq!(w.ledger_looks.get(), 1);
+    assert_eq!(picked(&w.ask("", Some(&thread), false)), QWEN);
+    assert_eq!(w.ledger_looks.get(), 1);
 }

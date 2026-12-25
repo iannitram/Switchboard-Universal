@@ -2,8 +2,9 @@
 //! MCP's `ask` all route and answer here (FD-1, FD-11); "Send as a fleet job" (FD-12) is
 //! `send_as_job`. A dry run routes and stops: nothing is sent, stored or spent.
 //!
-//! FD-4: `ask_on` reads the ledger's and the chat threads' rows once per ask and the router
-//! picks by them (`router::route_with_rows`).
+//! FD-4: when an ask needs the router, `ask_on` reads the ledger's and the chat threads' rows
+//! once and the router picks by them (`router::route_with_rows`). An open chat that stays on its
+//! model asks no router, so its follow-ups read none.
 //!
 //! The local Qwen fallback (FD-3) is applied in `ask_on` and nowhere else, so the window, the
 //! CLI and MCP share it. On a dry run the CLI prints `Asked.budget_snapshot` as
@@ -125,8 +126,9 @@ pub fn ask_on(
     dry_run: bool,
     seams: &Seams,
 ) -> Result<Asked, CoreError> {
-    let rows = routing_rows(fleet, data_dir, seams.env);
+    // Asked at most once, and not for an open chat that stays on its model or moves back to it.
     let router = |message: &str, index: &_, gate: &dyn router::BudgetGate, complexity| {
+        let rows = routing_rows(fleet, data_dir, seams.env);
         router::route_with_rows(message, index, gate, complexity, seams.small, &rows)
     };
     let complexity = chat::estimate_complexity(message);
