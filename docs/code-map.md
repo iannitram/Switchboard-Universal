@@ -147,7 +147,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/github/transport.rs` · present · `GitHubTransport`: GraphQL, REST GET with `If-None-Match` and REST PATCH (`rest_patch`); `HttpTransport` takes its token from `platform::TokenStore`, `Recorded` replays answers in tests.
 
 ### github-poll
-`crates/core/src/github/poll.rs` · present · GH-1, GH-2, GH-3: the 10-minute poll (`Poller::tick`), the Refresh button (`Poller::refresh_all`), the ETag skip (`unchanged`), refresh-on-action (`Poller::after_write`), issues read in pages up to `MAX_ISSUE_PAGES`, lists cut at a cap named in `partial` (`cap_of`), and each PR comment's review verdict with its sha (`verdict_in`).
+`crates/core/src/github/poll.rs` · present · GH-1 to GH-3: the 10-minute poll (`Poller::tick`, stamping through `SnapshotStore::change`), Refresh (`refresh_all`), the ETag skip (`unchanged`), `after_write`, issues paged to `MAX_ISSUE_PAGES`, capped lists in `partial` (`cap_of`), PR review verdicts with sha (`verdict_in`).
 `crates/core/src/github/live.rs` · present · GH-1, GH-3: the app's poll over the snapshot store in the app data folder: `repos` (which repos to read), `tick`, `refresh_all` and `after_write`, each followed by `waiting::record_seen` (WAIT-3).
 
 ### github-queue
@@ -332,7 +332,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
-`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: the commands `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate` and `roadmap lint`; guarded writes go through `guarded` with `CliWrites` as the adapter.
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `refresh` (`SnapshotStore::change`), `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, `roadmap lint`; writes go through `guarded` (`CliWrites`).
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls.
 
 ### mcp
