@@ -102,7 +102,9 @@ fn the_pm_brief_says_who_what_and_how_it_files() {
         pm_brief("iannitram/demo", "Do the thing."),
         "You are the Project Manager for iannitram/demo.\n\
          Do the thing.\n\
-         File every new issue, label or comment through `fleet ghq add-batch` (never `gh issue create`), sized and labelled by RUBRIC.md, written in the owner's first person.\n"
+         File every new issue, label or comment through `fleet ghq add-batch` (never `gh issue create`), sized and labelled by RUBRIC.md, written in the owner's first person.\n\
+         Write one brief per issue: an issue's body is the whole brief its builder gets, and no brief covers two issues.\n\
+         Add new issues to the queue in batches of at most 5 issues per `fleet ghq add-batch` call; the queue spaces them out.\n"
     );
     assert_eq!(
         ROADMAP_TASK,

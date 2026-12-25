@@ -487,12 +487,15 @@ pub fn pm_job(repo: &str, what: &str, stamp: UnixSeconds, lane: &str) -> Value {
     })
 }
 
-/// AUTO-2: the Project Manager's prompt for `repo`: who it is, the `task`, and how it files.
+/// AUTO-2: the Project Manager's prompt for `repo`: who the job is, the `task`, how it files,
+/// the one-brief-per-issue rule and the batch size (GH-4).
 pub fn pm_brief(repo: &str, task: &str) -> String {
     format!(
         "You are the Project Manager for {repo}.\n\
          {task}\n\
-         File every new issue, label or comment through `fleet ghq add-batch` (never `gh issue create`), sized and labelled by RUBRIC.md, written in the owner's first person.\n"
+         File every new issue, label or comment through `fleet ghq add-batch` (never `gh issue create`), sized and labelled by RUBRIC.md, written in the owner's first person.\n\
+         Write one brief per issue: an issue's body is the whole brief its builder gets, and no brief covers two issues.\n\
+         Add new issues to the queue in batches of at most 5 issues per `fleet ghq add-batch` call; the queue spaces them out.\n"
     )
 }
 
