@@ -222,10 +222,11 @@ pub fn ladder_out_item(repo: &str, pr: u64, issue: u64, bug_filed: bool, at: Uni
     }
 }
 
-/// WAIT-1, FD-8: a Claude handoff not yet opened; `summary` is the chat's one-line ask.
-pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
+/// WAIT-1, FD-8: a Claude handoff not yet opened. The ask's words are not shown: every role that
+/// can read Waiting on you sees the item.
+pub fn handoff_item(handoff_id: &str, at: UnixSeconds) -> Item {
     Item {
-        what: format!("Open the Claude handoff: {summary}"),
+        what: "Open a Claude handoff".to_string(),
         why: "A chat was handed to Claude and is not opened yet (FD-8).".to_string(),
         source: Source::Handoff {
             handoff_id: handoff_id.to_string(),
@@ -255,17 +256,6 @@ fn handoffs_file(data_dir: &Path) -> PathBuf {
     data_dir.join("waiting").join("handoffs.json")
 }
 
-/// The one line a handoff's item shows: the first line of the ask with text, at most 100
-/// characters. A moved chat's prompt is the packet and then the ask under `Ask`.
-fn ask_line(prompt: &str) -> String {
-    let ask = match prompt.rsplit_once("\n\nAsk\n") {
-        Some((packet, ask)) if packet.starts_with("Summary\n") => ask,
-        _ => prompt,
-    };
-    let line = ask.lines().map(str::trim).find(|line| !line.is_empty());
-    line.unwrap_or_default().chars().take(100).collect()
-}
-
 /// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt, under
 /// `handoff_key(prompt)`. A handoff that waits already keeps its item, and so the time it first
 /// showed.
@@ -291,7 +281,7 @@ fn keep_handoff(
     prompt: &str,
     now: UnixSeconds,
 ) -> Result<(), CoreError> {
-    let item = handoff_item(key, &ask_line(prompt), now);
+    let item = handoff_item(key, now);
     crate::state_file::change(
         &handoffs_file(data_dir),
         LOCAL_LOCK_WAIT,
