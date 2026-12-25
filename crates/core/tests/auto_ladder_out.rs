@@ -264,7 +264,10 @@ fn an_item_stays_while_its_pr_is_off_a_list_of_prs_cut_short() {
     assert_eq!(local.load().unwrap().len(), 1, "the PR may still be open");
     cut.partial.clear();
     record_capped(&data, &[cut], &[]).unwrap();
-    assert!(local.load().unwrap().is_empty(), "a whole list lacks the PR");
+    assert!(
+        local.load().unwrap().is_empty(),
+        "a whole list lacks the PR"
+    );
 }
 
 fn poll(data: &PathBuf, starter: &mut FakeStarter, dry_run: bool) -> PollOutcome {
