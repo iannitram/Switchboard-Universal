@@ -20,10 +20,12 @@ use crate::github::merge::{
     carried_over_by_patch_id, eligibility, merge, MergeEligibility, MergeJob,
 };
 use crate::github::poll::Poller;
+use crate::github::queue::{self, Create};
 use crate::github::snapshot::{PullRequest, RepoSnapshot, SnapshotStore};
 use crate::github::transport::GitHubTransport;
+use crate::it::ladder_out_create;
 use crate::rules::{Caller, Face, Role};
-use crate::waiting::{Item, LocalItems, Source};
+use crate::waiting::{ladder_out_item, Item, LocalItems, Source};
 use crate::CoreError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -91,6 +93,10 @@ pub trait JobStarter {
     /// Does the PASS on an older commit of `pr` in `repo` carry over to its head by patch-id?
     fn carried_over(&mut self, _repo: &str, _pr: &PullRequest) -> bool {
         false
+    }
+    /// IT-4: put `create` on the create queue.
+    fn file_issue(&mut self, _create: &Create) -> Result<(), CoreError> {
+        Ok(())
     }
 }
 
@@ -256,15 +262,55 @@ pub fn review_brief(repo: &str, pr: u64, issue: u64, head_sha: &str) -> String {
     )
 }
 
-/// AUTO-3: for each open PR `machine` opened that closes an issue, start the review
-/// `next_review` asks for (at most 2 a PR), on the first review lane that is not the builder's
-/// and may spend. A round is over one pass after its job is seen ended (`reviews_ended`). A job
-/// that failed is over at once, and its error is the pass's.
+/// IT-4: a PR with no PASS after its 2 reviews, as the review pass found it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capped {
+    pub repo: String,
+    pub pr: u64,
+    /// The issue the PR closes.
+    pub issue: u64,
+    /// Was a bug put on the create queue? Not without exactly one `feature:` label (SKY-10).
+    pub bug_filed: bool,
+    /// When the repo was read.
+    pub at: UnixSeconds,
+}
+
+/// `review_pass_capped` without the capped PRs.
 pub fn review_pass(
     snaps: &[RepoSnapshot],
     machine: &str,
     state: &mut AutopilotState,
     starter: &mut dyn JobStarter,
+) -> Result<Vec<String>, CoreError> {
+    review_pass_capped(snaps, machine, state, starter).map(|(started, _)| started)
+}
+
+/// AUTO-3: for each open PR `machine` opened that closes an issue, start the review
+/// `next_review` asks for (at most 2 a PR), on the first review lane that is not the builder's
+/// and may spend. A round is over one pass after its job is seen ended (`reviews_ended`). A job
+/// that failed is over at once, and its error is the pass's.
+///
+/// IT-4: a PR with no PASS after its reviews has its bug filed once (`<repo>#<pr>!cap` in
+/// `reviews_started`) and is answered in the second list.
+pub fn review_pass_capped(
+    snaps: &[RepoSnapshot],
+    machine: &str,
+    state: &mut AutopilotState,
+    starter: &mut dyn JobStarter,
+) -> Result<(Vec<String>, Vec<Capped>), CoreError> {
+    let mut capped = Vec::new();
+    let started = review_into(snaps, machine, state, starter, &mut capped)?;
+    Ok((started, capped))
+}
+
+/// `review_pass_capped`, adding each capped PR to `capped` as it goes, so that a later PR's
+/// error does not lose one already recorded in `state`.
+fn review_into(
+    snaps: &[RepoSnapshot],
+    machine: &str,
+    state: &mut AutopilotState,
+    starter: &mut dyn JobStarter,
+    capped: &mut Vec<Capped>,
 ) -> Result<Vec<String>, CoreError> {
     let by = format!("by:{machine}");
     let mut started = Vec::new();
@@ -291,16 +337,37 @@ pub fn review_pass(
                 .last()
                 .is_some_and(|v| v.verdict == "PASS" && v.sha != pull.head_sha);
             let carried = !running && stale_pass && starter.carried_over(&snap.repo, pull);
-            let Next::Start { round } =
-                next_review(rounds, running, &pull.verdicts, &pull.head_sha, carried)
-            else {
-                continue;
-            };
-            let size = snap
+            let labels = snap
                 .issues
                 .iter()
                 .find(|i| i.number == issue)
-                .and_then(|i| i.labels.iter().find_map(|l| l.strip_prefix("size:")))
+                .map_or(&[][..], |i| &i.labels);
+            let round = match next_review(rounds, running, &pull.verdicts, &pull.head_sha, carried)
+            {
+                Next::Nothing => continue,
+                Next::Start { round } => round,
+                Next::CapHit => {
+                    let mark = format!("{key}!cap");
+                    if !state.reviews_started.contains(&mark) {
+                        let create = ladder_out_create(&snap.repo, issue, pull.number, labels);
+                        if let Some(create) = &create {
+                            starter.file_issue(create)?;
+                        }
+                        state.reviews_started.push(mark);
+                        capped.push(Capped {
+                            repo: snap.repo.clone(),
+                            pr: pull.number,
+                            issue,
+                            bug_filed: create.is_some(),
+                            at: snap.read_at,
+                        });
+                    }
+                    continue;
+                }
+            };
+            let size = labels
+                .iter()
+                .find_map(|l| l.strip_prefix("size:"))
                 .unwrap_or("");
             let rung = first_rung(size);
             let builder = builder_lane(&pull.labels).unwrap_or("");
@@ -627,6 +694,8 @@ pub struct PollPasses {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PollOutcome {
     pub review_started: Vec<String>,
+    /// The PRs the review pass found capped, those before its error too.
+    pub review_capped: Vec<Capped>,
     pub roadmap_started: Vec<String>,
     /// The review pass's error; the roadmap pass then did not run.
     pub review_error: Option<CoreError>,
@@ -659,7 +728,51 @@ pub fn after_poll_with(
         &mut out,
     );
     state.save(ctx.data_dir)?;
+    if let Err(e) = record_capped(ctx.data_dir, &snaps, &out.review_capped) {
+        out.review_error.get_or_insert(e);
+    }
     Ok(out)
+}
+
+/// WAIT-1, IT-4: put each capped PR in Waiting on you (an item already there keeps its
+/// `since`), and take out each such item whose PR is not open in `snaps`. With nothing to add or
+/// take out, nothing is written.
+pub fn record_capped(
+    data_dir: &Path,
+    snaps: &[RepoSnapshot],
+    capped: &[Capped],
+) -> Result<(), CoreError> {
+    let settled = |item: &Item| match &item.source {
+        Source::LadderOut { repo, pr } => !snaps.iter().any(|snap| {
+            snap.repo == *repo
+                && snap
+                    .pulls
+                    .iter()
+                    .any(|p| p.number == *pr && p.state == "open")
+        }),
+        _ => false,
+    };
+    let local = LocalItems::new(data_dir);
+    if capped.is_empty() && !local.load()?.iter().any(settled) {
+        return Ok(());
+    }
+    // One change under the file's lock (#431).
+    local.change(|items| {
+        for c in capped {
+            let mut item = ladder_out_item(&c.repo, c.pr, c.issue, c.bug_filed, c.at);
+            match items.iter_mut().find(|old| old.source == item.source) {
+                Some(old) => {
+                    item.since = old.since;
+                    *old = item;
+                }
+                None => items.push(item),
+            }
+        }
+        let kept = items.len();
+        items.retain(|item| !settled(item));
+        !capped.is_empty() || items.len() != kept
+    })?;
+    Ok(())
 }
 
 /// The passes `which` names, in order: the review pass (only with a machine name), then the
@@ -673,7 +786,7 @@ fn run_passes(
     out: &mut PollOutcome,
 ) {
     if let (true, Some(machine)) = (which.review, machine) {
-        match review_pass(snaps, machine, state, starter) {
+        match review_into(snaps, machine, state, starter, &mut out.review_capped) {
             Ok(ids) => out.review_started = ids,
             Err(e) => {
                 out.review_error = Some(e);
@@ -1239,6 +1352,10 @@ impl JobStarter for FleetStarter {
         let name = repo.split_once('/').map_or(repo, |(_, name)| name);
         let clone = self.dev_root.join(name);
         clone.is_dir() && carried_over_by_patch_id(&clone, pr)
+    }
+
+    fn file_issue(&mut self, create: &Create) -> Result<(), CoreError> {
+        queue::send(&self.fleet, std::slice::from_ref(create)).map(|_| ())
     }
 }
 

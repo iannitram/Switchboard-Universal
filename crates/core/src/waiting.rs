@@ -3,7 +3,7 @@
 //! an item whose source clears drops at the next read (WAIT-3).
 //!
 //! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
-//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
+//! Fable, a PR with no PASS after 2 reviews, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
 //! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
 //! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot
 //! holds are kept in `<data>/waiting/local.json` (`LocalItems`), and every change to it is one
@@ -47,6 +47,11 @@ pub enum Source {
     },
     /// A PR whose review ladder reached Fable.
     LadderAtFable {
+        repo: String,
+        pr: u64,
+    },
+    /// A PR with no PASS after its 2 reviews.
+    LadderOut {
         repo: String,
         pr: u64,
     },
@@ -186,6 +191,35 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
         }
     }
     items
+}
+
+/// WAIT-1, IT-4: the item of a PR with no PASS after its 2 reviews, closing `issue`. With
+/// `bug_filed` it links to a search for the bug's title: the queue gives the number later.
+pub fn ladder_out_item(repo: &str, pr: u64, issue: u64, bug_filed: bool, at: UnixSeconds) -> Item {
+    let (why, link, action) = if bug_filed {
+        (
+            format!("No PASS after 2 reviews. A bug was filed in {repo}."),
+            format!("https://github.com/{repo}/issues?q=is%3Aissue+in%3Atitle+%22PR+{pr}+has+no+PASS+after+2+reviews%22"),
+            "Open bug",
+        )
+    } else {
+        (
+            format!("No PASS after 2 reviews. No bug was filed: issue #{issue} does not carry exactly one feature: label."),
+            format!("https://github.com/{repo}/pull/{pr}"),
+            "Open PR",
+        )
+    };
+    Item {
+        what: format!("Review {repo}#{pr}"),
+        why,
+        source: Source::LadderOut {
+            repo: repo.to_string(),
+            pr,
+        },
+        link,
+        action: action.to_string(),
+        since: at,
+    }
 }
 
 /// WAIT-1, FD-8: a Claude handoff not yet opened; `summary` is the chat's one-line ask.

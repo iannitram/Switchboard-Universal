@@ -237,7 +237,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 
 ### waiting
-`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `add_chat_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`, `load_at`.
+`crates/core/src/waiting.rs` · present · WAIT-1 to WAIT-3: Waiting on you (`Item`, `Source`, `merge`, `LocalItems`, IT tickets, `priority_items`, `runner_items`, `ladder_out_item`); first-shown times (`record_seen`, `carry_seen`); snapshot age (`oldest_age_minutes`); Claude handoffs (`add_handoff`, `open_handoff`); `tick_caldav` has no caller, only tests call `load`.
 `crates/core/src/read/mod.rs` · present · The read models' root, one module per view: `Warning`, what an answer leaves out; `snapshots`, the stored snapshots with a warning for each file that does not read and for each list a read cut short at its cap (`is_cap_warning`); `ledger_warning`, the one for a fleet ledger that does not.
 `crates/core/src/read/waiting.rs` · present · The Waiting on you read model: `load` gives `WaitingAnswer` (items, warnings, the oldest snapshot's age, nothing read) to the window, the CLI and MCP; the snapshot's items keep their seen times (`carry_seen`), and the runner's open steps are merged in.
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
@@ -280,7 +280,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/autopilot/classify.rs` · present · Classes a failed job by its done card, through `fleet errors classify` (AUTO-9): `classify`, `from_json`, `FailureClass`.
 `crates/core/src/autopilot/driver.rs` · present · The satellite's script loops, at most Qwen plus one service job (AUTO-6, AUTO-9): `tick`, `may_start`, `load_config`, `LaneRunner`, `ChildRunner`, `classify_failed`.
 `crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
-`crates/core/src/autopilot/passes.rs` · present · The review (rounds by `next_review`, `review_round_job`, `review_job_id`), roadmap, merge and weekly passes, and the job starter behind them (AUTO-2 to AUTO-5): `after_poll_with`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
+`crates/core/src/autopilot/passes.rs` · present · The review (rounds, `Capped`, `record_capped`), roadmap, merge and weekly passes and their job starter (AUTO-2 to AUTO-5, IT-4): `after_poll_with`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
 `crates/core/src/autopilot/instructions.rs` · present · Writes a worktree's untracked instruction file and names drifted copies (AUTO-7, AUTO-8): `place`, `drifted`; only tests call them.
 `crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`; R25's ladder `step` has no caller, only tests call it.
 
@@ -327,7 +327,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/` · planned · No Musts yet (`local-only`, after 1.0): the work loop, stars built unattended in dependency order, each turn a fresh-context fleet job judged by the harness; design in `docs/work-loop.md`.
 
 ### it
-`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: this machine's loadout (`read_loadout`, `read_this_machine`), the needs it cannot meet and the held job another machine pulls (`unmet`, `held_job`, `send_held_job`), IT tickets through `fleet errors file` (`file_error_tickets`, `open_tickets`); the `it-triage` job (`triage_job`) and the ladder-out bug (`ladder_out_bug`) have no caller yet.
+`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`); the `it-triage` job (`triage_job`) has no caller yet.
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
