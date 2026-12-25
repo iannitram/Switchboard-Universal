@@ -105,6 +105,7 @@ impl Chat {
         with(&AnswerContext {
             data_dir: &self.data,
             qwen_base_url: Some("http://127.0.0.1:8080"),
+            qwen_model: None,
             env: &env,
             transport: &transport,
             may_spend: &|_| self.may_spend,

@@ -190,6 +190,7 @@ fn answer(data: &Path, pick: ChatPick, message: &str, thread: Option<&str>) -> C
     let ctx = AnswerContext {
         data_dir: data,
         qwen_base_url: Some("http://127.0.0.1:8080"),
+        qwen_model: None,
         env: &env,
         transport: &transport,
         may_spend: &|_| true,

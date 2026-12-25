@@ -171,9 +171,11 @@ pub fn ask_on(
     )?;
     let fallback = chat::qwen_fallback_on(fleet, seams.machine, &route, seams.qwen_up)?;
     let qwen = answer::qwen_base_url(fleet, seams.machine);
+    let qwen_model = answer::qwen_model(fleet, seams.machine);
     let ctx = AnswerContext {
         data_dir,
         qwen_base_url: qwen.as_deref(),
+        qwen_model: qwen_model.as_deref(),
         env: seams.env,
         transport: seams.transport,
         may_spend: &|service| summary_allowed(fleet, service),
@@ -276,11 +278,13 @@ pub fn send_as_job(
         return send(request);
     };
     let qwen = answer::qwen_base_url(fleet, FleetModels::local_machine().as_deref());
+    let qwen_model = answer::qwen_model(fleet, FleetModels::local_machine().as_deref());
     let env = |name: &str| std::env::var(name).ok();
     let transport = || -> Box<dyn ChatTransport> { Box::new(HttpChatTransport::new()) };
     let ctx = AnswerContext {
         data_dir,
         qwen_base_url: qwen.as_deref(),
+        qwen_model: qwen_model.as_deref(),
         env: &env,
         transport: &transport,
         may_spend: &|service| summary_allowed(fleet, service),
