@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use switchboard_core::budget::{save_edit, PoolEdit};
 use switchboard_core::clock::FixedClock;
 use switchboard_core::fleet::FleetBridge;
+use switchboard_core::CoreError;
 
 const CONFIG: &str = r#"{
   "pools": {
@@ -30,13 +31,30 @@ fn root(name: &str) -> PathBuf {
     root
 }
 
-fn edit(root: &Path, log: &Path, cap: f64) -> Result<(), switchboard_core::CoreError> {
+fn edit(root: &Path, log: &Path, cap: f64) -> Result<(), CoreError> {
     let edit = PoolEdit {
         pool: "deepseek".into(),
         cap: Some(cap),
         ..PoolEdit::default()
     };
     save_edit(&FleetBridge::new(root), &edit, log, &FixedClock::at(1)).map(|_| ())
+}
+
+/// The whole error text when `log` cannot be opened to append: its path and the system's reason,
+/// with no word of an edit to take back.
+fn refusal(log: &Path) -> String {
+    let e = std::fs::OpenOptions::new()
+        .append(true)
+        .open(log)
+        .unwrap_err();
+    format!("{}: {e}", log.display())
+}
+
+fn io_text(err: CoreError) -> String {
+    match err {
+        CoreError::Io(text) => text,
+        other => panic!("not an Io error: {other:?}"),
+    }
 }
 
 #[test]
@@ -62,11 +80,31 @@ fn a_folder_in_the_ledgers_place_fails_the_edit_and_leaves_config() {
     let r = root("blocked");
     let log = r.join("pool-edits.jsonl");
     std::fs::create_dir(&log).unwrap();
-    let err = edit(&r, &log, 11.0).unwrap_err().to_string();
-    assert!(err.contains(&log.display().to_string()), "{err}");
+    let err = edit(&r, &log, 11.0).unwrap_err();
+    assert_eq!(io_text(err), refusal(&log));
     assert_eq!(
         std::fs::read_to_string(r.join("tools/fleet/config.json")).unwrap(),
         CONFIG
     );
     assert!(log.is_dir());
+}
+
+#[test]
+fn a_read_only_ledger_fails_the_edit_and_nothing_is_left_to_take_back() {
+    let r = root("read-only");
+    let log = r.join("pool-edits.jsonl");
+    std::fs::write(&log, "{}\n").unwrap();
+    let writable = std::fs::metadata(&log).unwrap().permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    std::fs::set_permissions(&log, read_only).unwrap();
+    let want = refusal(&log);
+    let err = edit(&r, &log, 11.0).unwrap_err();
+    std::fs::set_permissions(&log, writable).unwrap();
+    assert_eq!(io_text(err), want);
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "{}\n");
+    assert_eq!(
+        std::fs::read_to_string(r.join("tools/fleet/config.json")).unwrap(),
+        CONFIG
+    );
 }
