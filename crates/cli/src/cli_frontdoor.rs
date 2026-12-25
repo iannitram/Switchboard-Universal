@@ -213,6 +213,9 @@ fn ask_text(asked: &Asked) -> String {
     line("moved because", &reply.moved_why);
     line("queued", &reply.queued);
     line("handoff", &reply.handoff);
+    if let Some(note) = &reply.handoff_note {
+        lines.push(terminal_safe(note));
+    }
     for (name, body) in [("packet", &reply.packet), ("answer", &reply.text)] {
         if let Some(body) = body {
             lines.push(format!("{name}:\n{}", safe_lines(body)));

@@ -27,6 +27,7 @@ fn reply() -> ChatReply {
         summary_note: None,
         packet: None,
         claude_label: None,
+        handoff_note: None,
     }
 }
 

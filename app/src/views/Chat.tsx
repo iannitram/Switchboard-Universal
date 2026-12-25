@@ -154,6 +154,8 @@ export type ChatRoute = {
   packet?: string;
   /** FD-5 (#433): on a Claude handoff, its model as the core labels it: `Claude <model>`, or not chosen. */
   claude_label?: string;
+  /** WAIT-1: this handoff could not be added to Waiting on you; the line to show. */
+  handoff_note?: string;
   /** FD-12 (#429): the request this machine holds for the message (`chat_route` only). */
   held?: Held;
 };
@@ -420,6 +422,7 @@ export function Chat({
         {route?.queued && <p role="status">{`Queued: ${route.queued}. The ask is kept in this chat.`}</p>}
         {route?.fallback && <p role="status" data-part="fallback">{`Qwen answered: ${route.fallback}.`}</p>}
         {route?.summary_note && <p role="status" data-part="summary-note">{route.summary_note}</p>}
+        {route?.handoff_note && <p role="alert" data-part="handoff-note">{route.handoff_note}</p>}
         {route && moveLine(route) && <p data-part="move">{`Moved: ${moveLine(route)}`}</p>}
       </div>
     </div>
