@@ -1,3 +1,44 @@
+What: My ruling of 2026-12-25: of the five unlocked state files only the `SnapshotStore` gets the file lock; Settings, the runner's `StateStore`, `AutopilotState` and the backup manifest are left as they are, and the GLOSSARY entry is reworded. In crates/core/src/github/snapshot.rs: (1) add `pub fn change(&self, repo: &str, f: impl FnOnce(&mut RepoSnapshot) -> bool) -> Result<bool, CoreError>`: under `FileLock` on `self.path_for(repo)` (wait 10 s, as a constant `pub const SNAPSHOT_LOCK_WAIT: Duration`) it reads the snapshot that is in the file at that moment, calls `f`, and writes it back only when `f` returns true; it answers whether it wrote. For a repo with no snapshot file `f` is not called, nothing is written and the answer is `Ok(false)`. A snapshot that does not read is the same `CoreError::Parse` `load` gives, and a file that holds only `null` is unreadable too (checked inside `change`, as `load` checks it). Build it on `state_file::change`. (2) `save` writes under the same lock (taken with `FileLock::take(&path, SNAPSHOT_LOCK_WAIT)`); its signature is unchanged. `load`, `load_all` and `load_each` take no lock; `load_each` already skips files that do not end in `.json`, so a lock file is never read as a snapshot (check that, and keep it so). (3) Write the test first, as one new test in crates/core/tests/state_files_431.rs (the only edit to that file): one thread is inside `change` for a repo, held there by the test with a `Barrier` or channel, when another thread calls `save` with a fresh snapshot of the same repo whose `read_at` differs; after both end the file holds the fresh snapshot's `read_at` (the closure in `change` returned false), and the snapshot folder holds no lock file and no temp file. (4) The `//!` header of snapshot.rs says every write holds the file's lock. The `//!` header of crates/core/src/state_file.rs gains one sentence per store left unlocked, with its reason: Settings (only the window writes it), the runner's `StateStore` (one runner per run folder; to be looked at again with the runner's first face), `AutopilotState` (written inside the satellite lock or by the one window), the backup manifest (written inside the backup's own swap). No issue number in those sentences. (5) GLOSSARY.md, the `**State file**` entry: its text becomes `A JSON file Switchboard owns and rewrites whole; a store that two processes change takes a lock for the change.` The `_Avoid_` line is unchanged. (6) SPEC.md, the paragraph "State files two processes write" only: replace `and snapshots and the autopilot's state are written whole, so a read never sees half a file` with `a snapshot is changed and saved under its file's lock, and snapshots and the autopilot's state are written whole, so a read never sees half a file`. No Must changes and no issue number is added. The callers that set `read_at` and the ETag move to `change` in the next node, `snapshot-change-sites`. Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.
+
+Where (change only these):
+- `crates/core/src/github/snapshot.rs`
+- `crates/core/src/state_file.rs`
+- `crates/core/tests/state_files_431.rs`
+- `GLOSSARY.md`
+- `SPEC.md`
+- `docs/code-map.md`
+
+Locked tests (must pass unedited, except where "What" names an edit):
+- `crates/core/tests/state_files_431.rs`
+- `crates/core/tests/gh_snapshot_store.rs`
+- `crates/core/tests/gh_snapshot_store_review.rs`
+- `crates/core/tests/gh_snapshot_unreadable.rs`
+
+Size: Medium (Rust and, where a file under `app/` is listed, the face; any platform)
+
+Done when:
+1. `change` on a repo with no snapshot file calls nothing, writes nothing and answers `Ok(false)`.
+2. `change` whose closure sets `read_at` and returns true answers `Ok(true)` and `load` gives the new `read_at`; a closure that returns false leaves the file's bytes as they were.
+3. `change` on a file holding `null` is `CoreError::Parse`, as `load` is.
+4. The new test in `state_files_431.rs`: a `save` started while another thread is inside `change` for that repo ends after it, the file holds the saved snapshot, and no lock or temp file is left in the folder.
+5. The three earlier tests of `state_files_431.rs` and every test of `gh_snapshot_store.rs`, `gh_snapshot_store_review.rs` and `gh_snapshot_unreadable.rs` pass unedited.
+6. GLOSSARY.md's `**State file**` entry and the SPEC.md paragraph read as `what` says; `state_file.rs`'s header names the four stores left unlocked.
+7. Every `verify` command gives its expected result, and the `tools/ci.sh` part for what changed passes; the output is in the PR body.
+
+Verify:
+- `grep -q 'pub fn change' crates/core/src/github/snapshot.rs` (fail-before)
+- `cargo test -p switchboard-core --test state_files_431` (pass)
+- `tools/ci.sh rust` (pass)
+- `tools/ci.sh lint` (pass)
+
+Roadmap node: `roadmap/nodes/state-file-locks.json` (wave 6 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 2 (lock the snapshot store only; the other stores are left; the GLOSSARY entry is reworded to match), on the `unspecified:` gap `state-file-locks`.
+
+---
+
+## The question this node was, before the ruling
+
+Kept for its context (where the code is, what differs on purpose). Where it and the text above differ, the text above is right: the ruling chose, and the work was split over this node and the ones that come after it in wave 6.
+
 # core: decide whether the five unlocked state files need the file lock
 
 Node `state-file-locks`. This is the body of issue 556, copied on 2026-12-23; if the two differ, the issue is right.

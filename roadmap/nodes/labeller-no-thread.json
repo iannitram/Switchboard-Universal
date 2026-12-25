@@ -1,0 +1,110 @@
+{
+  "id": "labeller-no-thread",
+  "issue": 621,
+  "what": "FD-2, FD-11, REP-1. Node `labeller-tally` puts a paid labeller call's tokens and cost on the chat's thread. An ask that ends with no thread (a Claude handoff outside a chat, or an ask that fails) still drops them. My ruling of 2026-12-25 (the third set; it replaces the fleet-ledger one): Switchboard keeps its own small file of these costs in its data folder and Reports adds it; nothing writes into the fleet's ledger and no thread is opened for it. The Budget view does not change in this node and must not: every number in it is a pool's percent of its window as `fleet budget --json` gives it (the header of crates/core/src/budget.rs), the fleet tool does not read Switchboard's data folder, and dollars cannot be added to a percent. (1) New file crates/core/src/frontdoor/label_costs.rs, declared in crates/core/src/frontdoor/mod.rs as `pub mod label_costs;` after `implicit_log`. Its `//!` header says: FD-2, FD-11: the paid labeller calls of asks that ended with no chat thread, one JSON Lines row each in `<data>/labelling-costs.jsonl`, in the job-log row shape (CORE-4); `frontdoor::ask` writes it and Reports reads it; the fleet's ledger is never written. It holds exactly these items and no test module: `pub const LABEL_COSTS_FILE: &str = \"labelling-costs.jsonl\";` `pub const LABEL_COSTS_LOCK_WAIT: Duration = Duration::from_secs(10);` `pub fn path(data_dir: &Path) -> PathBuf` (`data_dir.join(LABEL_COSTS_FILE)`). `pub fn row(spent: &LabelSpent, now: UnixSeconds) -> JobRow`: `JobRow { id: Some(format!(\"labelling-{now}\")), role: Some(LABELLER_ROLE.to_string()), lane: Some(spent.service.clone()), model: Some(spent.model.clone()), tokens_in: spent.tokens_in, tokens_out: spent.tokens_out, tokens: <their sum when both are there, else None>, cost_usd: spent.cost_usd, source: RowSource::Chat, ..JobRow::default() }` (`LABELLER_ROLE` is `frontdoor::answer::LABELLER_ROLE`; `handoff_id` stays `None`). `pub fn record(data_dir: &Path, spent: &LabelSpent, now: UnixSeconds) -> Result<(), CoreError>`: `std::fs::create_dir_all(data_dir)` (an error is `CoreError::Io(format!(\"{}: {e}\", data_dir.display()))`), then `let _lock = crate::lock::FileLock::take(&path(data_dir), LABEL_COSTS_LOCK_WAIT)?;`, then `crate::line_file::append(&path(data_dir), &[line])` where `line` is `serde_json::to_string(&row(spent, now))` (its error is `CoreError::Parse(format!(\"{}: {e}\", path.display()))`). `pub fn read(data_dir: &Path) -> Result<Vec<JobRow>, CoreError>`: `crate::line_file::read(&path(data_dir))?` (a missing file is no rows), each line parsed with `serde_json::from_str::<JobRow>`; a line that does not parse, a blank one included, is `CoreError::Parse(format!(\"{}: line {n}: {e}\", path.display()))` with the number `line_file::read` gave, and the whole read fails, as a thread's does. No lock is taken to read. (2) crates/core/src/line_file.rs: only its `//!` header changes: the list of stores on the module gains this one (`frontdoor::label_costs`, the labelling costs with no chat thread). No function changes. (3) crates/core/src/frontdoor/ask.rs. `labeller-tally` left in `ask_on`, after the reply is made, the code that takes the labeller's spend and appends the thread's row. Move that code into a new function and call it for every real ask: `pub fn tally_label(data_dir: &Path, spent: &LabelSpent, thread: Option<&str>, now: UnixSeconds) -> Result<(), CoreError>`: with `Some(id)` it appends to thread `id` the row `labeller-tally` specified, unchanged, with `ThreadStore::append`; with `None` it is `label_costs::record(data_dir, spent, now)`. Then the real ask, everything in `ask_on` after the `if dry_run { .. }` block up to and including the `let reply = match fallback { .. };`, moves unchanged into a private `fn real_reply(fleet: &FleetBridge, data_dir: &Path, message: &str, handoff_id: Option<&str>, seams: &Seams) -> Result<ChatReply, CoreError>`, which makes its own `router` closure and `complexity` as the top of `ask_on` does (the dry run keeps the ones in `ask_on`). `ask_on` then ends with exactly: `let result = real_reply(fleet, data_dir, message, handoff_id, seams); if let Some(spent) = seams.small.and_then(|small| small.take_spent()) { let thread = result.as_ref().ok().and_then(|reply| reply.handoff_id.as_deref()); if let Err(e) = tally_label(data_dir, &spent, thread, SystemClock.now()) { eprintln!(\"switchboard: the labeller's call was not logged: {e}\"); } } let reply = result?; Ok(Asked { reply, dry_run, budget_snapshot: None, refresh_first: Vec::new() })`. So a reply with a thread gets the thread's row as before; a reply with no thread, and an ask that ends in an error whatever thread it named, get a row in the file; the error is returned as it was; a dry run takes no spend and writes nothing. Import `crate::clock::{Clock, SystemClock}`. (4) crates/core/src/reports.rs: `pub const LABELLING_ID: &str = \"labelling\";`, `pub const LABELLING_TITLE: &str = \"Labelling calls not on a chat thread\";`, `pub const LABELLING_NOT_CHECKED: &str = \"a labelling call runs no build, test or lint\";` and `pub fn from_labelling(rows: &[JobRow]) -> Option<Report>`: `None` for no rows; otherwise one report, `Report { id: LABELLING_ID.to_string(), title: Some(LABELLING_TITLE.to_string()), project: None, at: None, outcome: NOT_RECORDED.to_string(), failure_mode: None, changed: Changed::default(), checked: Vec::new(), not_checked: vec![LABELLING_NOT_CHECKED.to_string()], cost: Cost { pool: <the last row's lane>, tokens: total(<every row's tokens>), usd: total(<every row's cost_usd>), seconds: None }, moves: Vec::new() }` (`total` is the file's private helper: `None` when no row has the number). `ReportsAnswer` gains a last field, `#[serde(skip_serializing_if = \"Option::is_none\")] pub labelling: Option<String>` (doc: why the labelling costs file was left out, when it did not read). crates/core/tests/reports_thread_warning.rs builds `ReportsAnswer` field by field twice (in `the_answer_has_an_empty_warnings_field_when_there_are_none` and `the_answer_carries_the_thread_id_and_reason_of_a_warning`): each literal gets the one line `labelling: None,` and nothing else in that file changes. (5) crates/core/src/read/reports.rs: `ReportsRead` gains `pub labelling: Option<String>` (doc: why the labelling costs were left out). `load`, after `reports::load(..)?` has given the reports: when `data` is `Some`, `label_costs::read(data)`; `Ok(rows)` goes to `reports::from_labelling(&rows)`, and that report is pushed as the last report when there is no filter or `reports::filter(std::slice::from_ref(&report), filter)` keeps it; `Err(e)` adds no report and sets `labelling: Some(e.to_string())`. With no `data` there is no report and no warning. `ReportsRead::warnings` adds, after the threads' warnings, `Warning { file: \"labelling costs\".to_string(), reason }` when `labelling` is set; the CLI and MCP print it through the code they have (`switchboard reports: labelling costs: <reason>; left out`), so crates/cli/src does not change. The `//!` header and the doc comments say so. (6) app/src-tauri/src/commands.rs, the `reports` command: its `ReportsAnswer { .. }` literal gets `labelling: read.labelling,`. Nothing else there changes. (7) app/src/views/Reports.tsx: `ReportsAnswer` becomes `{ reports: Report[]; warnings: ThreadWarning[]; labelling?: string | null }`. `answerOf` keeps `labelling` only when the raw answer has a non-empty string there: for the object form `{ reports: raw.reports ?? [], warnings: raw.warnings ?? [], ...(raw.labelling ? { labelling: raw.labelling } : {}) }`; the list form is unchanged. A new state `const [labelling, setLabelling] = useState<string | null>(null);` is set with `setLabelling(answer.labelling ?? null)` at both places that call `setWarnings(answer.warnings)`. The alert block shows when `error || warnings.length > 0 || labelling`, and after the thread warnings it renders `{labelling ? <p>{`Labelling costs not on a chat thread were left out: ${labelling}`}</p> : null}`. (8) SPEC.md, the FD-2 row only: in its first cell, right after `(never on a dry run).`, insert ` A paid labelling call's tokens and cost are logged: on the chat's thread, or, when the ask ends with no thread, in `labelling-costs.jsonl` in the app data folder, which Reports shows as one report; the fleet's ledger is not written and the budget panel does not count it.` The cell stays at most 800 characters; write no issue number. (9) docs/code-map.md: a new line for `crates/core/src/frontdoor/label_costs.rs` (status `present`) after the `implicit_log.rs` line, `label_costs` added to the `src/frontdoor/` line of the tree block, and the line of each source file you change brought up to date (find it by file name; line numbers move; a line stays under 400 bytes and holds no issue number); re-date the map's first `Updated:` line and keep the code map tests green. Write the tests first, in four new files. crates/core/tests/fd_label_costs.rs (temp folders as crates/core/tests/fd_thread_lock.rs makes them; `ask_on` called as crates/core/tests/fd_labeller_tally.rs calls it, with a `SmallLabeller` of the test's own whose `take_spent` gives a fixed `LabelSpent` once and then `None`; that file's ask whose reply has no thread is the model for one here, and crates/core/tests/fd_headless.rs's `an_empty_message_is_refused_dry_or_not` for an ask that fails). crates/core/tests/read_reports_labelling.rs (copy the `scratch`, `read` and `ids` helpers of crates/core/tests/read_reports.rs, which is locked; write the costs with `label_costs::record`). crates/cli/tests/reports_labelling_cli.rs (copy the helpers crates/cli/tests/waiting_reports_cli.rs uses for `reports`: `stub_root`, `reports_data`, `switchboard`, `stdout`, `stderr`; its test `reports_names_a_damaged_thread_on_stderr_and_lists_the_others` is the model). app/src/views/ReportsLabelling.test.tsx (app/src/views/ReportsWarning.test.tsx is the model for mocking `call` and for the `REPORT` fixture). Every failure in these tests is made in a way that is the same on Windows, Mac and Linux, with no file permission: a damaged file is the text `not a row` followed by a line end written to `<data>/labelling-costs.jsonl`, and a file that cannot be written is a folder made at that path with `std::fs::create_dir_all`. If you add a `#[cfg(test)] mod` to any source file, it is the last item of that file; this node needs none.",
+  "expectations": [
+    "`label_costs::record(data, &spent, 100)` and `record(data, &spent, 200)` into a data folder that did not exist: `read(data)` is two rows with ids `labelling-100` and `labelling-200`, role `labeller`, the spend's service as `lane`, its model, `tokens_in` 12, `tokens_out` 3, `tokens` 15, its cost, `source` chat and no `handoff_id`, `kind`, `text` or `outcome`; the file is `<data>/labelling-costs.jsonl` with two lines and `<data>/threads` does not exist.",
+    "A spend with no `tokens_out` gives a row with `tokens: None`. `read` of a folder with no such file, and of a folder that does not exist, is `Ok` and empty.",
+    "A file holding one good row and then the line `not a row` reads as `CoreError::Parse` whose text holds `labelling-costs.jsonl` and `line 2`. With a folder at `<data>/labelling-costs.jsonl`, `record` is `CoreError::Io` whose text holds that path.",
+    "Two threads that each call `record` 25 times leave 50 rows that all read.",
+    "`tally_label(data, &spent, Some(\"chat-1\"), now)` leaves one `labeller` row on thread `chat-1` and no `labelling-costs.jsonl`; `tally_label(data, &spent, None, now)` leaves one row in `labelling-costs.jsonl` and no `threads` folder.",
+    "Through `ask_on` with the test's labeller, which reports a spend whatever it was asked: a real ask whose reply has no thread leaves one row in the file and no thread; an ask that is refused (an empty message) returns the same refusal and leaves one row in the file; a real ask whose reply has a thread leaves the `labeller` row on that thread and no file; a dry run leaves no file and no thread.",
+    "`reports::from_labelling(&[])` is `None`. Over two rows (lane `gemini`, 15 tokens, 0.001 dollars; then lane `deepseek`, 20 tokens, 0.002 dollars) it is one report: id `labelling`, title `Labelling calls not on a chat thread`, outcome `not recorded`, pool `deepseek`, tokens 35, dollars 0.003 (to within 1e-9), no seconds, no project, no time, `checked` empty, `not_checked` exactly `[\"a labelling call runs no build, test or lint\"]`, no moves. Rows with no cost give `usd: None`.",
+    "`read::reports::load` over the fixture of `read_reports.rs` with two recorded costs: the ids are `chat-good`, `job-a`, `job-b` and `labelling`, the `labelling` report is the last one, and there is no warning. With the filter `outcome: failed` only `job-b` is left; with the filter `pool: gemini` (both costs on lane `gemini`) only `labelling` is left. With no data folder there is no `labelling` report.",
+    "With `not a row` in the file, `load` still gives the three other reports, `labelling` (the field) holds `line 1`, and `warnings()` ends with one whose `file` is `labelling costs`.",
+    "`ReportsAnswer` with `labelling: Some(..)` serialises with the key `labelling`; with `None` its JSON is `{\"reports\": [], \"warnings\": []}` as before. `reports_thread_warning.rs` differs only by the two `labelling: None,` lines.",
+    "`switchboard reports --json` over a data folder with one recorded cost has an object with id `labelling` and that cost in `cost.usd`; the text form has the head line `Labelling calls not on a chat thread | not recorded | not recorded`. With `not a row` in the file it exits 0, lists the other reports and stderr has a line that starts `switchboard reports: labelling costs: ` and ends `; left out`.",
+    "The Reports view, given an answer with `labelling: \"labelling-costs.jsonl: line 2: bad\"`, shows in its alert `Labelling costs not on a chat thread were left out: labelling-costs.jsonl: line 2: bad` and still shows the reports; with no `labelling` and no warnings there is no alert; `answerOf([REPORT])` still equals `{ reports: [REPORT], warnings: [] }`.",
+    "SPEC.md's FD-2 row has the new sentence, its first cell at most 800 characters, and no other row changed. The code map has a line for `crates/core/src/frontdoor/label_costs.rs` under 400 bytes with no issue number, and the header of `line_file.rs` names this store.",
+    "`label_costs.rs` writes only `labelling-costs.jsonl` and its lock file, in the data folder it is given: nothing under the pipeline checkout or the fleet state folder. crates/core/src/budget.rs, crates/core/src/read/budget.rs and app/src/views/Budget.tsx are unchanged.",
+    "`fd_labeller_tally.rs`, `fd_headless.rs`, `fd_thread.rs`, `line_file.rs`, `read_reports.rs`, `reports_load.rs`, `reports_build.rs`, `waiting_reports_cli.rs`, `mcp_read.rs`, `Reports.test.tsx`, `ReportsWarning.test.tsx` and `ReportsFilter.test.tsx` pass unedited."
+  ],
+  "files_allowed": [
+    "crates/core/src/frontdoor/label_costs.rs",
+    "crates/core/src/frontdoor/mod.rs",
+    "crates/core/src/frontdoor/ask.rs",
+    "crates/core/src/line_file.rs",
+    "crates/core/src/reports.rs",
+    "crates/core/src/read/reports.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Reports.tsx",
+    "crates/core/tests/fd_label_costs.rs",
+    "crates/core/tests/read_reports_labelling.rs",
+    "crates/core/tests/reports_thread_warning.rs",
+    "crates/cli/tests/reports_labelling_cli.rs",
+    "app/src/views/ReportsLabelling.test.tsx",
+    "SPEC.md",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fd_label_costs.rs",
+    "crates/core/tests/read_reports_labelling.rs",
+    "crates/cli/tests/reports_labelling_cli.rs",
+    "app/src/views/ReportsLabelling.test.tsx",
+    "crates/core/tests/reports_thread_warning.rs",
+    "crates/core/tests/fd_labeller_tally.rs",
+    "crates/core/tests/fd_headless.rs",
+    "crates/core/tests/fd_thread.rs",
+    "crates/core/tests/line_file.rs",
+    "crates/core/tests/read_reports.rs",
+    "crates/core/tests/reports_load.rs",
+    "crates/core/tests/reports_build.rs",
+    "crates/cli/tests/waiting_reports_cli.rs",
+    "crates/cli/tests/mcp_read.rs",
+    "app/src/views/Reports.test.tsx",
+    "app/src/views/ReportsWarning.test.tsx",
+    "app/src/views/ReportsFilter.test.tsx"
+  ],
+  "verify": [
+    {
+      "name": "fd_label_costs",
+      "cmd": "cargo test -p switchboard-core --test fd_label_costs",
+      "expect": "fail-before"
+    },
+    {
+      "name": "read_reports_labelling",
+      "cmd": "cargo test -p switchboard-core --test read_reports_labelling",
+      "expect": "fail-before"
+    },
+    {
+      "name": "reports_labelling_cli",
+      "cmd": "cargo test -p switchboard-cli --test reports_labelling_cli",
+      "expect": "fail-before"
+    },
+    {
+      "name": "face",
+      "cmd": "cd app && npm test -- ReportsLabelling",
+      "expect": "fail-before"
+    },
+    {
+      "name": "rust",
+      "cmd": "tools/ci.sh rust",
+      "expect": "pass"
+    },
+    {
+      "name": "app",
+      "cmd": "tools/ci.sh app",
+      "expect": "pass"
+    },
+    {
+      "name": "face",
+      "cmd": "tools/ci.sh face",
+      "expect": "pass"
+    },
+    {
+      "name": "lint",
+      "cmd": "tools/ci.sh lint",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/label_costs.rs",
+    "crates/core/src/frontdoor/mod.rs",
+    "crates/core/src/frontdoor/ask.rs",
+    "crates/core/src/line_file.rs",
+    "crates/core/src/reports.rs",
+    "crates/core/src/read/reports.rs",
+    "app/src-tauri/src/commands.rs",
+    "app/src/views/Reports.tsx"
+  ]
+}

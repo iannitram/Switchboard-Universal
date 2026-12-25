@@ -1,3 +1,44 @@
+What: My ruling of 2026-12-25 on the line-file question: one shared module, with rules (a), (b) and (c) as the brief proposed them. This node builds the module and moves the first store, the chat thread store. (1) New file crates/core/src/line_file.rs, declared in crates/core/src/lib.rs as `pub mod line_file;` beside `lock` and `state_file`. It starts with a `//!` header that names the three operations, says the store, not the module, takes the lock, and says which stores are on it: the chat thread store, the bug ledger and the pool edit ledger; the fleet error record (`fleet_errors.rs`) keeps its own read and write code, because it mends a line cut by a crash, syncs each append to disk, reads bytes that are not UTF-8 and trims itself to a cap, none of which this module does (my ruling of 2026-12-25). Exactly three public functions and no lock taken inside any of them: `pub fn read(path: &Path) -> Result<Vec<(usize, String)>, CoreError>` gives every line as text with its 1-based number, blank lines included; a missing file gives an empty list; any other read error is `CoreError::Io("<path>: <e>")`. `pub fn append(path: &Path, lines: &[String]) -> Result<(), CoreError>` writes the given lines, each ended with `\n`, in one `write_all` to a file opened with create and append; an error is `CoreError::Io("<path>: <e>")`; it makes no folder. `pub fn rewrite(path: &Path, lines: &[String]) -> Result<(), CoreError>` writes the given lines, each ended with `\n`, as the whole file through `lock::write_whole`. (2) crates/core/src/frontdoor/thread.rs: `ThreadStore` uses the module inside `append_unlocked`, `rewrite_unlocked` and `read`. `locked`, every public function, `THREAD_LOCK_WAIT` and every error text stay as they are: a line that does not parse (a blank one included) is still `CoreError::Parse("<path>: line <n>: <e>")`, with the number `read` gave. (3) Write the tests first, in the new file crates/core/tests/line_file.rs (temp folders as in crates/core/tests/fd_thread_lock.rs). No existing file under crates/core/tests changes. (4) docs/code-map.md gains one line for `crates/core/src/line_file.rs` (status `present`) and the `crates/core/src/frontdoor/thread.rs` line names the module; re-date the map's first `Updated:` line. The bug ledger and the pool edit ledger move in the nodes `line-file-bugs` and `line-file-pool-edits`; the fleet error record is not moved, now or later: it stays on its own code (my ruling of 2026-12-25). Update the `docs/code-map.md` line of each source file you change (find it by file name; line numbers move; a line stays under 400 bytes) and keep the code map tests green.
+
+Where (change only these):
+- `crates/core/src/line_file.rs`
+- `crates/core/src/lib.rs`
+- `crates/core/src/frontdoor/thread.rs`
+- `crates/core/tests/line_file.rs`
+- `docs/code-map.md`
+
+Locked tests (must pass unedited, except where "What" names an edit):
+- `crates/core/tests/fd_thread.rs`
+- `crates/core/tests/fd_thread_lock.rs`
+- `crates/core/tests/fd_rating_log.rs`
+- `crates/core/tests/fd_implicit_log.rs`
+
+Size: Medium (Rust and, where a file under `app/` is listed, the face; any platform)
+
+Done when:
+1. `line_file::read` of a missing file is `Ok` and empty; after `append(path, &["a".into()])` it is `[(1, "a")]`.
+2. A file holding `a`, an empty line and `b` reads as `[(1, "a"), (2, ""), (3, "b")]`.
+3. Two threads that each take `FileLock` on the file and append 50 lines one at a time leave 100 whole lines, none cut or joined.
+4. `rewrite(path, lines)` leaves exactly the given lines, and the folder holds no other file afterwards.
+5. `read` of a path that is a folder is `CoreError::Io` whose text starts with the path.
+6. `fd_thread.rs`, `fd_thread_lock.rs`, `fd_rating_log.rs` and `fd_implicit_log.rs` pass unedited; `line_file.rs` has exactly three `pub fn`.
+7. The code map has a line for `crates/core/src/line_file.rs`, and the `thread.rs` line names the module; both are under 400 bytes with no issue number.
+8. The `//!` header of `line_file.rs` names the three stores on the module and says the fleet error record is not one of them.
+9. Every `verify` command gives its expected result, and the `tools/ci.sh` part for what changed passes; the output is in the PR body.
+
+Verify:
+- `cargo test -p switchboard-core --test line_file` (fail-before)
+- `tools/ci.sh rust` (pass)
+- `tools/ci.sh lint` (pass)
+
+Roadmap node: `roadmap/nodes/line-file-stores.json` (wave 6 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 1 (one shared module, rules a, b and c as proposed), on the `unspecified:` gap `line-file-stores`. Changed on 2026-12-25 by the owner's second set of rulings that day, ruling 26 (the fleet error record stays on its own code): the module's header says which stores are on it.
+
+---
+
+## The question this node was, before the ruling
+
+Kept for its context (where the code is, what differs on purpose). Where it and the text above differ, the text above is right: the ruling chose, and the work was split over this node and the ones that come after it in wave 6.
+
 # core: decide whether the line-file stores share one module
 
 Node `line-file-stores`. This is the body of issue 555, copied on 2026-12-23; if the two differ, the issue is right.
