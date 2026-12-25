@@ -282,7 +282,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
 `crates/core/src/autopilot/passes.rs` · present · The review, roadmap, merge and weekly passes, and the job starter behind them (AUTO-2 to AUTO-5): `after_poll_with`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
 `crates/core/src/autopilot/instructions.rs` · present · Writes a worktree's untracked instruction file and names drifted copies (AUTO-7, AUTO-8): `place`, `drifted`; only tests call them.
-`crates/core/src/autopilot/review.rs` · present · R25's review ladder (AUTO-3): `step`, `first_rung`, `review_job`; a review pass starts only the first try, and only tests call `step`.
+`crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`; R25's ladder `step` has no caller, only tests call it.
 
 ### runner
 `crates/core/src/runner/mod.rs` · present · The workflow runner (runner-spec node): declares `spec`, `engine`, `state`, `waiting` and the `roadmap_run`, `bug_loop` and `score` drivers.
