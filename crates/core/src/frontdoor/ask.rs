@@ -2,6 +2,9 @@
 //! MCP's `ask` all route and answer here (FD-1, FD-11); "Send as a fleet job" (FD-12) is
 //! `send_as_job`. A dry run routes and stops: nothing is sent, stored or spent.
 //!
+//! FD-4: `ask_on` reads the ledger's and the chat threads' rows once per ask and the router
+//! picks by them (`router::route_with_rows`).
+//!
 //! The local Qwen fallback (FD-3) is applied in `ask_on` and nowhere else, so the window, the
 //! CLI and MCP share it. On a dry run the CLI prints `Asked.budget_snapshot` as
 //! `budget snapshot: stale (...)` and each `Asked.refresh_first` line as it is. `send_as_job` is
@@ -18,8 +21,10 @@ use super::thread::ThreadStore;
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::fleet::FleetBridge;
 use crate::it::Loadout;
-use crate::CoreError;
+use crate::joblog::{self, JobRow};
+use crate::{reports, CoreError};
 use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// What one ask came to: the Chat view's reply (the route, and the answer when one was made),
@@ -65,6 +70,24 @@ fn summary_allowed(fleet: &FleetBridge, service: &str) -> bool {
     })
 }
 
+/// FD-4: the rows the router picks by: the ledger's, then every chat thread's. A ledger that
+/// cannot be read gives no ledger rows and a thread that cannot be read is skipped, so this
+/// never fails an ask.
+fn routing_rows(
+    fleet: &FleetBridge,
+    data_dir: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<JobRow> {
+    let named = env(reports::FLEET_STATE_DIR_ENV).map(OsString::from);
+    let state = reports::state_dir(fleet.root(), named.as_deref());
+    let events = joblog::read_ledger(&joblog::ledger_files(fleet.root(), &state));
+    let chat: Vec<JobRow> = reports::thread_rows(data_dir)
+        .into_iter()
+        .flat_map(|(_, rows)| rows)
+        .collect();
+    joblog::read_all(&events.unwrap_or_default(), &chat)
+}
+
 /// `ask` over its seams. The route is `chat::route_in_thread_on` with the real router; a wait
 /// for budget then falls back to the local Qwen lane when it is up (`chat::qwen_fallback_on`,
 /// FD-3). Unless `dry_run`, `answer` then answers it and stores the turn; a dry run's reply is
@@ -83,8 +106,9 @@ pub fn ask_on(
     dry_run: bool,
     seams: &Seams,
 ) -> Result<Asked, CoreError> {
+    let rows = routing_rows(fleet, data_dir, seams.env);
     let router = |message: &str, index: &_, gate: &dyn router::BudgetGate, complexity| {
-        router::route(message, index, gate, complexity, seams.small)
+        router::route_with_rows(message, index, gate, complexity, seams.small, &rows)
     };
     let complexity = chat::estimate_complexity(message);
     if dry_run {

@@ -1,15 +1,20 @@
 //! FD-4: `route_with_rows` picks a request kind's model by its ratings (`learned_pick`), and
 //! keeps the `first` walk when the learned model cannot be taken. The index is the stub's
 //! action table and models with a few more model rows; rows and the budget gate are built in
-//! code; no service is called.
+//! code; no service is called. The last test goes through `ask::ask_on`, whose dry run reads
+//! the rows from the thread store and the ledger.
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use switchboard_core::abilities::{AbilitiesIndex, FleetModels};
 use switchboard_core::fleet::FleetBridge;
+use switchboard_core::frontdoor::adapters::{ChatTransport, HttpChatTransport};
+use switchboard_core::frontdoor::ask::{ask_on, Seams};
+use switchboard_core::frontdoor::chat::ChatPick;
 use switchboard_core::frontdoor::router::{
     route, route_with_rows, BudgetGate, Complexity, Pick, Route, Step,
 };
+use switchboard_core::frontdoor::thread::ThreadStore;
 use switchboard_core::joblog::{JobRow, RowSource};
 
 const GEMINI_MODEL: &str = "gemini-3.8-flash-medium";
@@ -129,4 +134,78 @@ fn a_learned_pick_on_claude_is_a_handoff() {
     assert!(matches!(r.pick, Pick::ClaudeHandoff(_)), "{:?}", r.pick);
     let r = go(LOOKUP, &["claude"], &six);
     assert_eq!(r.pick, service("qwen", QWEN_MODEL));
+}
+
+#[test]
+fn a_dry_run_ask_picks_by_the_rows_of_the_threads_and_the_ledger() {
+    let dir = std::env::temp_dir().join(format!("sb-fd594-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let stub = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fleet-stub");
+    let root = dir.join("pipeline");
+    for sub in ["tools/fleet", "answers"] {
+        std::fs::create_dir_all(root.join(sub)).unwrap();
+    }
+    for file in [
+        "tools/fleet/fleet.py",
+        "answers/actions.json",
+        "answers/budget.json",
+    ] {
+        std::fs::copy(stub.join(file), root.join(file)).unwrap();
+    }
+    // A dry run reads `fleet budget --json`, which names the local qwen pool too; the learned
+    // pool (gemini) needs a reading under budget.
+    let budget_file = root.join("answers/budget.json");
+    let mut budget: Value =
+        serde_json::from_str(&std::fs::read_to_string(&budget_file).unwrap()).unwrap();
+    budget["qwen"] = json!({ "verdict": "on-pace", "stale": false });
+    budget["gemini"] = json!({ "verdict": "on-pace", "stale": false });
+    std::fs::write(&budget_file, budget.to_string()).unwrap();
+    let config = json!({ "machines": { "strix-halo": {
+        "qwen_model": QWEN_MODEL,
+        "qwen_server_url": "http://127.0.0.1:9/v1/models"
+    } } });
+    std::fs::write(root.join("tools/fleet/config.json"), config.to_string()).unwrap();
+
+    let state = dir.join("state");
+    let data = dir.join("data");
+    let route = || {
+        let env =
+            |name: &str| (name == "FLEET_STATE_DIR").then(|| state.to_string_lossy().into_owned());
+        let transport = || -> Box<dyn ChatTransport> { Box::new(HttpChatTransport::new()) };
+        let seams = Seams {
+            machine: Some("strix-halo"),
+            small: None,
+            env: &env,
+            transport: &transport,
+            qwen_up: &|_| false,
+        };
+        let fleet = FleetBridge::with_root(&root);
+        ask_on(&fleet, &data, LOOKUP, None, true, &seams)
+            .unwrap()
+            .reply
+            .route
+            .pick
+    };
+    let picked = |service: &str, model: &str| ChatPick::Service {
+        service: service.to_string(),
+        model: model.to_string(),
+    };
+    let store = ThreadStore::new(&data);
+    let rows = rated("quick-lookup", "gemini", GEMINI_MODEL, 6);
+
+    // No thread and no ledger file, then five rated rows: the `first` list's pick.
+    assert_eq!(route(), picked("qwen", QWEN_MODEL));
+    store.append_all("chat-a", &rows[..5]).unwrap();
+    assert_eq!(route(), picked("qwen", QWEN_MODEL));
+    // The sixth, in another thread.
+    store.append_all("chat-b", &rows[5..]).unwrap();
+    assert_eq!(route(), picked("gemini", GEMINI_MODEL));
+
+    // Fourteen ledger rows of the kind make twenty, so N is 7 and six rated rows are too few.
+    let ledger: String = (0..14)
+        .map(|i| format!("{{\"event\":\"end\",\"id\":\"j{i}\",\"kind\":\"quick-lookup\"}}\n"))
+        .collect();
+    std::fs::create_dir_all(state.join("ledger")).unwrap();
+    std::fs::write(state.join("ledger/box.jsonl"), ledger).unwrap();
+    assert_eq!(route(), picked("qwen", QWEN_MODEL));
 }
