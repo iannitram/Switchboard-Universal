@@ -78,6 +78,10 @@ _Avoid_: snapshot (that is the cached GitHub read), archive, mirror
 A JSON file Switchboard owns and rewrites whole; a store that two processes change takes a lock for the change.
 _Avoid_: data file, database
 
+**Line file**:
+A file Switchboard owns that holds one JSON row per line; rows are appended, or the file is rewritten whole.
+_Avoid_: log file, journal
+
 ## Local only (after 1.0)
 
 **Local only**:

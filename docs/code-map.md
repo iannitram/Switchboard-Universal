@@ -232,7 +232,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### bug
 `crates/core/src/bug/mod.rs` · present · the bug-loop's two rows: `Bug` (one of `bugs.jsonl`) and `OwnerRow`, the owner table read by `parse_owners`.
-`crates/core/src/bug/intake.rs` · present · the intake steps: `scan`, `capture`, `validate`, `owner`, `dedupe`, `link_duplicate`, `issue_text`, `record` and `archive`; private words are refused.
+`crates/core/src/bug/intake.rs` · present · the intake steps: `scan`, `capture`, `validate`, `owner`, `dedupe`, `link_duplicate`, `issue_text`, `record` and `archive`; private words are refused; `bugs.jsonl` is a line file.
 `crates/core/src/bug/fix.rs` · present · chooses a bug, writes its repro and fix jobs, stops and parks it and checks its record (`next`, `job`, `attempts`, `park`, `lesson_check`, `signature_check`, `put_status_row`).
 `crates/core/src/bug/sweep.rs` · present · `sweep` searches the sister apps for a bug class's patterns (`Search`) and queues one `sibling-sweep` issue per app with a hit.
 

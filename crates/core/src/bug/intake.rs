@@ -8,7 +8,7 @@
 
 use super::{Bug, OwnerRow};
 use crate::lock::{self, FileLock};
-use crate::CoreError;
+use crate::{line_file, CoreError};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -321,14 +321,12 @@ pub fn issue_text(
 
 /// Read `bugs.jsonl`; a missing file is no rows, a line that does not parse is an error.
 pub fn read_bugs(ledger: &Path) -> Result<Vec<Bug>, CoreError> {
-    let text = match std::fs::read_to_string(ledger) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(io(ledger, e)),
-    };
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).map_err(|e| CoreError::Parse(format!("bugs.jsonl: {e}"))))
+    line_file::read(ledger)?
+        .iter()
+        .filter(|(_, l)| !l.trim().is_empty())
+        .map(|(_, l)| {
+            serde_json::from_str(l).map_err(|e| CoreError::Parse(format!("bugs.jsonl: {e}")))
+        })
         .collect()
 }
 
@@ -340,12 +338,11 @@ fn edit_ledger<T>(
     let _lock = FileLock::take(ledger, Duration::from_secs(10))?;
     let mut bugs = read_bugs(ledger)?;
     let out = change(&mut bugs)?;
-    let mut text = String::new();
-    for b in &bugs {
-        text.push_str(&serde_json::to_string(b).map_err(|e| CoreError::Parse(e.to_string()))?);
-        text.push('\n');
-    }
-    lock::write_whole(ledger, text.as_bytes())?;
+    let lines = bugs
+        .iter()
+        .map(|b| serde_json::to_string(b).map_err(|e| CoreError::Parse(e.to_string())))
+        .collect::<Result<Vec<_>, _>>()?;
+    line_file::rewrite(ledger, &lines)?;
     Ok(out)
 }
 
