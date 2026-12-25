@@ -119,6 +119,10 @@ pub struct ChatReply {
     /// answered instead: why, said plainly. The chat is not moved by it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// FD-6: the one line the chat shows when a move carried the earlier summary because no model
+    /// could write a new one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary_note: Option<String>,
     /// FD-8 (#378): on a Claude handoff that moves an open chat, the text the new Claude
     /// session starts from: the packet (`packet::as_prompt`), then the ask.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -330,6 +334,19 @@ struct Move {
     spent: Spent,
     /// Whether this move's own summary call spent something to count (`Spent::counts`).
     called: bool,
+    /// Whether no summary was written because the outgoing pool may not spend.
+    unwritten: bool,
+}
+
+/// FD-6: the line the reply of `planned` shows when no model could write its summary.
+fn summary_note(planned: &Move) -> Option<String> {
+    planned.unwritten.then(|| {
+        format!(
+            "The summary was not rewritten: {} may not spend now and local Qwen did not write \
+             it. The packet carries the summary from before.",
+            planned.from.service
+        )
+    })
 }
 
 /// #433: a stable content hash of `turns` (each one's role, text and outcome), so a cached
@@ -500,9 +517,9 @@ fn plan_move(
     let mut links: Vec<String> = turns.iter().flat_map(|t| links_in(&t.text)).collect();
     links.extend(links_in(message));
     let questions = open_questions(&rows);
-    let rewritten = if unchanged && covered == Some(now) {
+    let (rewritten, unwritten) = if unchanged && covered == Some(now) {
         // #428: no new turn since the summary: it is reused, and no model is asked.
-        None
+        (None, false)
     } else {
         rewrite_summary(
             store,
@@ -536,6 +553,7 @@ fn plan_move(
         covers_hash,
         spent,
         called,
+        unwritten,
     })
 }
 
@@ -544,7 +562,8 @@ fn plan_move(
 /// one when there is no summary yet), or, for a summary stored before #428, the turns since the
 /// last move. Returns the new
 /// summary, which covers every turn of the thread, with what its calls spent (FD-11; the second
-/// ask's too when it answered), or None when the model asked cannot be reached. When the
+/// ask's too when it answered), or None when the model asked cannot be reached; and, second,
+/// whether it is None because the outgoing pool may not spend. When the
 /// outgoing pool may not spend (`ctx.may_spend`, AUTO-1) the same request goes to local Qwen, if
 /// the chat is not on it, its URL and model are set and its pool may spend; else None and
 /// nothing is sent.
@@ -559,15 +578,16 @@ fn rewrite_summary(
     links: &[String],
     questions: &[String],
     ctx: &AnswerContext,
-) -> Result<Option<(String, Spent)>, CoreError> {
-    let (service, model) = if (ctx.may_spend)(&from.service) {
+) -> Result<(Option<(String, Spent)>, bool), CoreError> {
+    let may_spend = (ctx.may_spend)(&from.service);
+    let (service, model) = if may_spend {
         (from.service.as_str(), from.model.as_str())
     } else {
         match (ctx.qwen_base_url, ctx.qwen_model) {
             (Some(_), Some(model)) if from.service != "qwen" && (ctx.may_spend)("qwen") => {
                 ("qwen", model)
             }
-            _ => return Ok(None),
+            _ => return Ok((None, true)),
         }
     };
     let summary = match adapter_for(service, ctx) {
@@ -636,7 +656,8 @@ fn rewrite_summary(
         }
         Err(_) => None,
     };
-    Ok(summary)
+    let unwritten = !may_spend && summary.is_none();
+    Ok((summary, unwritten))
 }
 
 /// Store the rolling summary (replaced, never stacked). The row also carries the running total
@@ -892,6 +913,7 @@ pub(crate) fn route_alone(route: ChatRoute) -> ChatReply {
         moved_from: None,
         moved_why: None,
         fallback: None,
+        summary_note: None,
         packet: None,
     }
 }
@@ -952,6 +974,7 @@ fn answer(
         return Ok(ChatReply {
             handoff_id: Some(id.to_string()),
             moved_from: Some(moved_from(&planned.from)),
+            summary_note: summary_note(&planned),
             moved_why: Some(planned.why),
             packet: Some(prompt),
             ..route_alone(route)
@@ -1016,6 +1039,7 @@ fn answer(
         handoff: answer.handoff,
         queued: None,
         moved_from: planned.as_ref().map(|p| moved_from(&p.from)),
+        summary_note: planned.as_ref().and_then(summary_note),
         moved_why: planned.map(|p| p.why),
         fallback: fallback.map(str::to_string),
         packet: None,

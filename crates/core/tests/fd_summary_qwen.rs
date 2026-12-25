@@ -347,3 +347,63 @@ fn an_ask_sends_the_summary_to_the_fleet_configs_qwen_model() {
     assert!(calls[0].0.starts_with(QWEN_URL), "{}", calls[0].0);
     assert_eq!(calls[0].1["model"], QWEN_MODEL);
 }
+
+#[test]
+fn a_move_no_model_could_summarise_says_so_in_the_reply() {
+    let note = |reply: &ChatReply| {
+        let json = serde_json::to_value(reply).unwrap();
+        let keyed = json.get("summary_note").is_some();
+        assert_eq!(keyed, reply.summary_note.is_some(), "{json}");
+        reply.summary_note.clone()
+    };
+    let text = "The summary was not rewritten: deepseek may not spend now and local Qwen did \
+                not write it. The packet carries the summary from before.";
+
+    // A move to a Claude handoff and a move to another model, with no Qwen model named.
+    for (name, route) in [
+        ("note-handoff", ask_claude()),
+        ("note-move", to("qwen", "q")),
+    ] {
+        let data = root(name).join("data");
+        let mut chat = Chat::new(&data);
+        opened(&chat, deepseek());
+        chat.braked = vec!["deepseek"];
+        chat.qwen_model = None;
+        assert_eq!(
+            note(&chat.send(route, "refactor it")).as_deref(),
+            Some(text)
+        );
+    }
+
+    // Qwen cannot be reached.
+    let data = root("note-down").join("data");
+    let mut chat = Chat::new(&data);
+    opened(&chat, deepseek());
+    chat.braked = vec!["deepseek"];
+    chat.down = true;
+    assert_eq!(
+        note(&chat.send(ask_claude(), "refactor it")).as_deref(),
+        Some(text)
+    );
+    // A turn after the handoff moves the chat off nothing.
+    let again = chat.send(deepseek(), "and a functor");
+    assert_eq!(note(&again), None, "no move off a model: {again:?}");
+
+    // Qwen wrote the summary; then a turn with no move.
+    let data = root("note-written").join("data");
+    let mut chat = Chat::new(&data);
+    opened(&chat, deepseek());
+    assert_eq!(note(&chat.send(deepseek(), "and a functor")), None);
+    chat.braked = vec!["deepseek"];
+    assert_eq!(note(&chat.send(ask_claude(), "refactor it")), None);
+    // No new turn since that summary: it is reused, and nothing is left to say.
+    chat.qwen_model = None;
+    assert_eq!(note(&chat.send(ask_claude(), "refactor it again")), None);
+
+    // The outgoing pool may spend, but its model cannot be reached.
+    let data = root("note-may-spend").join("data");
+    let mut chat = Chat::new(&data);
+    opened(&chat, to("qwen", "q"));
+    chat.down = true;
+    assert_eq!(note(&chat.send(ask_claude(), "refactor it")), None);
+}

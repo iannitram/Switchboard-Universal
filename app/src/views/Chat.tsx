@@ -148,6 +148,8 @@ export type ChatRoute = {
   moved_why?: string;
   /** FD-3 (#377): the picked pool was braked, so the local Qwen lane answered this turn; why. */
   fallback?: string;
+  /** FD-6: the move carried the earlier summary, and this line says so. */
+  summary_note?: string;
   /** FD-8 (#378): a Claude handoff that moved an open chat: the packet the Claude session starts from. */
   packet?: string;
   /** FD-5 (#433): on a Claude handoff, its model as the core labels it: `Claude <model>`, or not chosen. */
@@ -417,6 +419,7 @@ export function Chat({
         )}
         {route?.queued && <p role="status">{`Queued: ${route.queued}. The ask is kept in this chat.`}</p>}
         {route?.fallback && <p role="status" data-part="fallback">{`Qwen answered: ${route.fallback}.`}</p>}
+        {route?.summary_note && <p role="status" data-part="summary-note">{route.summary_note}</p>}
         {route && moveLine(route) && <p data-part="move">{`Moved: ${moveLine(route)}`}</p>}
       </div>
     </div>

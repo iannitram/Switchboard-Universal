@@ -207,6 +207,7 @@ fn ask_text(asked: &Asked) -> String {
         }
     };
     line("fallback", &reply.fallback);
+    line("summary", &reply.summary_note);
     line("thread", &reply.handoff_id);
     line("moved from", &reply.moved_from);
     line("moved because", &reply.moved_why);
