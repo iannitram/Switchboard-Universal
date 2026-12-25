@@ -16,14 +16,16 @@ use super::adapters::{ChatTransport, HttpChatTransport};
 use super::answer::{self, AnswerContext, ChatReply};
 use super::chat;
 use super::labeller::SmallLabeller;
+use super::rating_log::rating_id;
 use super::router;
-use super::thread::ThreadStore;
+use super::thread::{is_turn, ThreadStore};
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::fleet::FleetBridge;
 use crate::it::Loadout;
 use crate::joblog::{self, JobRow};
 use crate::{reports, CoreError};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -70,7 +72,24 @@ fn summary_allowed(fleet: &FleetBridge, service: &str) -> bool {
     })
 }
 
-/// FD-4: the rows the router picks by: the ledger's, then every chat thread's. A ledger that
+/// FD-4: a thread's rows with each thumbs row given the cost of the answer it rates, found by
+/// `rating_log::rating_id`. A stored thumbs row has no cost of its own, and the router takes the
+/// cheapest model by the cost on the rated rows.
+fn with_answer_costs((handoff_id, mut rows): (String, Vec<JobRow>)) -> Vec<JobRow> {
+    let costs: HashMap<String, f64> = (0..)
+        .zip(rows.iter().filter(|row| is_turn(row)))
+        .filter_map(|(turn, row)| Some((rating_id(&handoff_id, turn), row.cost_usd?)))
+        .collect();
+    for row in &mut rows {
+        if row.rating.is_some() && row.cost_usd.is_none() {
+            row.cost_usd = row.id.as_ref().and_then(|id| costs.get(id)).copied();
+        }
+    }
+    rows
+}
+
+/// FD-4: the rows the router picks by: the ledger's, then every chat thread's, each thumbs row
+/// with its answer's cost (`with_answer_costs`). A ledger that
 /// cannot be read gives no ledger rows and a thread that cannot be read is skipped, so this
 /// never fails an ask.
 fn routing_rows(
@@ -83,7 +102,7 @@ fn routing_rows(
     let events = joblog::read_ledger(&joblog::ledger_files(fleet.root(), &state));
     let chat: Vec<JobRow> = reports::thread_rows(data_dir)
         .into_iter()
-        .flat_map(|(_, rows)| rows)
+        .flat_map(with_answer_costs)
         .collect();
     joblog::read_all(&events.unwrap_or_default(), &chat)
 }
