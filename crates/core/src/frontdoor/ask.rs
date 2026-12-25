@@ -16,14 +16,14 @@
 use super::adapters::{ChatTransport, HttpChatTransport};
 use super::answer::{self, AnswerContext, ChatReply};
 use super::chat;
-use super::labeller::SmallLabeller;
+use super::labeller::{LabelSpent, SmallLabeller};
 use super::rating_log::rating_id;
 use super::router;
 use super::thread::{is_turn, ThreadStore};
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::fleet::FleetBridge;
 use crate::it::Loadout;
-use crate::joblog::{self, JobRow};
+use crate::joblog::{self, JobRow, RowSource};
 use crate::{reports, CoreError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -108,6 +108,26 @@ fn routing_rows(
     joblog::read_all(&events.unwrap_or_default(), &chat)
 }
 
+/// FD-2, FD-11: the row of a paid labeller call on `thread`: what it spent, and no kind, text
+/// or outcome, so it is no turn and the router does not count it.
+fn label_row(spent: LabelSpent, thread: &str) -> JobRow {
+    JobRow {
+        role: Some(answer::LABELLER_ROLE.to_string()),
+        lane: Some(spent.service),
+        model: Some(spent.model),
+        tokens_in: spent.tokens_in,
+        tokens_out: spent.tokens_out,
+        tokens: spent
+            .tokens_in
+            .zip(spent.tokens_out)
+            .map(|(tokens_in, tokens_out)| tokens_in.saturating_add(tokens_out)),
+        cost_usd: spent.cost_usd,
+        handoff_id: Some(thread.to_string()),
+        source: RowSource::Chat,
+        ..JobRow::default()
+    }
+}
+
 /// `ask` over its seams. The route is `chat::route_in_thread_on` with the real router; a wait
 /// for budget then falls back to the local Qwen lane when it is up (`chat::qwen_fallback_on`,
 /// FD-3). Unless `dry_run`, `answer` then answers it and stores the turn; a dry run's reply is
@@ -184,6 +204,14 @@ pub fn ask_on(
         Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx)?,
         None => answer::answer_route(route, message, handoff_id, &ctx)?,
     };
+    if let Some(spent) = seams.small.and_then(|small| small.take_spent()) {
+        if let Some(thread) = reply.handoff_id.as_deref() {
+            let row = label_row(spent, thread);
+            if let Err(e) = ThreadStore::new(data_dir).append(thread, &row) {
+                eprintln!("switchboard: the labeller's call was not logged: {e}");
+            }
+        }
+    }
     Ok(Asked {
         reply,
         dry_run,

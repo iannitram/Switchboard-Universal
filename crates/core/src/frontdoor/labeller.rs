@@ -11,6 +11,25 @@ use super::packet::Turn;
 use super::router::{any_model, BudgetGate, CHEAPEST_FIRST};
 use crate::abilities::AbilitiesIndex;
 use crate::CoreError;
+use std::sync::Mutex;
+
+/// FD-2, FD-11: what one paid labeller call spent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelSpent {
+    pub service: String,
+    pub model: String,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+    pub cost_usd: Option<f64>,
+}
+
+/// The slot a labeller keeps its last paid call's spend in. A panic while it was held leaves
+/// a whole value, so a poisoned lock is still read.
+fn slot(spent: &Mutex<Option<LabelSpent>>) -> std::sync::MutexGuard<'_, Option<LabelSpent>> {
+    spent
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// The rule table: a lowercase phrase and the request kind it names. A phrase matches only as
 /// whole words (case and punctuation ignored, so "trade-off" matches "Trade-off."). When more
@@ -55,6 +74,11 @@ pub fn by_rules(message: &str) -> Option<String> {
 /// A model that labels, behind a trait so tests stub it.
 pub trait SmallLabeller: Send + Sync {
     fn label(&self, message: &str, kinds: &[String]) -> Option<String>;
+
+    /// What the last paid call spent, given once.
+    fn take_spent(&self) -> Option<LabelSpent> {
+        None
+    }
 }
 
 /// FD-2: rules, then the small model if there is one. The small model is asked only when the
@@ -133,6 +157,7 @@ fn known_kind(content: &str, kinds: &[String]) -> Option<String> {
 pub struct PaidLabeller {
     adapter: Box<dyn ChatAdapter>,
     model: String,
+    spent: Mutex<Option<LabelSpent>>,
 }
 
 impl PaidLabeller {
@@ -160,7 +185,11 @@ impl PaidLabeller {
             }
             // Use the key already checked, rather than looking it up a second time.
             let adapter = paid_adapter_for(service, &|_| Some(key.clone()), transport).ok()?;
-            return Some(Self { adapter, model });
+            return Some(Self {
+                adapter,
+                model,
+                spent: Mutex::new(None),
+            });
         }
         None
     }
@@ -179,7 +208,18 @@ impl SmallLabeller for PaidLabeller {
                 }],
             )
             .ok()?;
+        *slot(&self.spent) = Some(LabelSpent {
+            service: reply.service,
+            model: reply.model,
+            tokens_in: reply.tokens_in,
+            tokens_out: reply.tokens_out,
+            cost_usd: reply.cost_usd,
+        });
         known_kind(&reply.text, kinds)
+    }
+
+    fn take_spent(&self) -> Option<LabelSpent> {
+        slot(&self.spent).take()
     }
 }
 
@@ -187,11 +227,16 @@ impl SmallLabeller for PaidLabeller {
 pub struct FallbackLabeller<F> {
     local: LlamaLabeller,
     paid: F,
+    spent: Mutex<Option<LabelSpent>>,
 }
 
 impl<F> FallbackLabeller<F> {
     pub fn new(local: LlamaLabeller, paid: F) -> Self {
-        Self { local, paid }
+        Self {
+            local,
+            paid,
+            spent: Mutex::new(None),
+        }
     }
 }
 
@@ -199,7 +244,16 @@ impl<F: Fn() -> Option<PaidLabeller> + Send + Sync> SmallLabeller for FallbackLa
     fn label(&self, message: &str, kinds: &[String]) -> Option<String> {
         match self.local.try_label(message, kinds) {
             Ok(kind) => kind,
-            Err(_) => (self.paid)().and_then(|paid| paid.label(message, kinds)),
+            Err(_) => {
+                let paid = (self.paid)()?;
+                let kind = paid.label(message, kinds);
+                *slot(&self.spent) = paid.take_spent();
+                kind
+            }
         }
+    }
+
+    fn take_spent(&self) -> Option<LabelSpent> {
+        slot(&self.spent).take()
     }
 }

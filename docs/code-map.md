@@ -243,7 +243,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Waiting.tsx` · present · WAIT-1, CORE-3, GH-1: the Waiting on you view (`Waiting`, `WaitingList`), its snapshot age and Refresh line, each item's one action (`act`: a web link opened, a Claude handoff's prompt copied by `openHandoff` or shown to copy by hand, any other link copied) and the confirm or drop step of a guarded request (`guardedRequest`, `shownItem`).
 
 ### reports
-`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`, `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
+`crates/core/src/reports.rs` · present · REP-1, REP-2, REP-3: the fixed report from a done card or chat thread, its moves and filters (`from_card`, `from_thread`: a labeller row only adds cost; `moves`, `filter`, `load`, `thread_rows_checked`); `thread_rows` has only test callers.
 `crates/core/src/read/reports.rs` · present · REP-1, REP-3: the Reports read model the window, `reports` and MCP share (`load`): the reports and the chat threads left out, each also as a `Warning` (`ReportsRead::warnings`).
 `app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`) and filter bar (`FilterBar`).
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
@@ -261,7 +261,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### frontdoor
 `crates/core/src/frontdoor/mod.rs` · present · The front door's module list (FD-1): the router is code, not a model, and routes by the abilities index's request kinds.
 `crates/core/src/frontdoor/router.rs` · present · Where a message goes (FD-1, FD-3): `route`, `pick_for_kind`, `Route`, `Pick`, `BudgetGate`; `route_with_rows` picks by the FD-4 learned pick (`pick_for_kind_learned`, `sample_size`, `learned_pick`).
-`crates/core/src/frontdoor/labeller.rs` · present · Names a message's request kind, rules first, then a local model, then a paid one if local fails (FD-2): `by_rules`, `label`, `SmallLabeller`, `LlamaLabeller`, `PaidLabeller`, `FallbackLabeller`.
+`crates/core/src/frontdoor/labeller.rs` · present · Names a message's request kind, rules first, then a local model, then a paid one if local fails (FD-2): `by_rules`, `label`, `SmallLabeller` (`take_spent`: a paid call's `LabelSpent`), `LlamaLabeller`, `PaidLabeller`, `FallbackLabeller`.
 `crates/core/src/frontdoor/adapters.rs` · present · One chat adapter per service, none for the Claude subscription (FD-11): `ChatAdapter`, `ChatTransport`, `QwenAdapter`, `DeepSeekAdapter`, `ChatGptAdapter`, `GeminiAdapter`, `ClaudeApiAdapter`, `log_row`.
 `crates/core/src/frontdoor/packet.rs` · present · The packet a moving chat carries, and the check on its summary (FD-6, FD-7, FD-8): `Turn`, `Packet`, `build`, `as_prompt`, `checked_summary`, `missing_from_summary`.
 `crates/core/src/frontdoor/sticky.rs` · present · What moves a sticky chat, and the rating and implicit-signal rows (FD-5, FD-9, FD-10): `signals`, `open_chat`, `move_signals`, `rating_row`, `implicit_row`, `with_move`, `thumbs_down_counts`.
@@ -270,7 +270,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/chat.rs` · present · Routes one chat message, holds an open chat on its model, and the local Qwen fallback (FD-1, FD-3, FD-5): `route_in_thread_on`, `qwen_fallback_on`, `live_labeller`, `SnapshotGate`, `claude_label`.
 `crates/core/src/frontdoor/answer.rs` · present · Answers, stores or queues a routed turn, adds a Claude handoff to Waiting on you, moves a chat with its packet (summary call gated by `may_spend`, else local Qwen; tallied; FD-3, FD-5, FD-6, FD-7, FD-11, FD-13): `answer_route`, `answer_fallback`, `send_thread_as_job`, `ChatReply` (`summary_note`: no new summary; `handoff_note`: not listed).
-`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`; an ask that needs the router loads the ledger's and the threads' rows and routes with them (FD-4); passes the local Qwen URL and model on.
+`crates/core/src/frontdoor/ask.rs` · present · The front door as one call for the window, CLI and MCP, and sending a held request as a fleet job (FD-1, FD-11, FD-12): `ask`, `ask_headless`, `ask_on`, `send_as_job`, `held_request`; an ask needing the router loads the ledger's and threads' rows (FD-4); passes the local Qwen URL and model on; logs a paid labeller call on the thread.
 `app/src/views/Chat.tsx` · present · The Chat view: composer, messages, the step that picked, thumbs, Open in Claude (which calls `handoff_opened`), move and queued lines, a held request (FD-1, FD-3, FD-5, FD-6, FD-8, FD-9, FD-12), the unwritten-summary and unlisted-handoff lines: `Chat`, `ChatHandoff`, `ChatHeld`, `moveLine`.
 
 ### autopilot

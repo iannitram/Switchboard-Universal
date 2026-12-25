@@ -139,6 +139,8 @@ pub struct ChatReply {
 
 /// The `role` of a thread's rolling-summary row (one per thread, rewritten at each move).
 pub const SUMMARY_ROLE: &str = "summary";
+/// The `role` of the row of a paid labeller call on a thread (FD-2, FD-11).
+pub const LABELLER_ROLE: &str = "labeller";
 /// The `role` of a move row: the packet the incoming model was sent, as its text.
 pub const MOVE_ROLE: &str = "move";
 
