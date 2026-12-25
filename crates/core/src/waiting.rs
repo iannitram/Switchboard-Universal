@@ -10,7 +10,8 @@
 //! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, or
 //! by `add_chat_handoff` for a chat that moved, with its prompt kept in
 //! `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). The prompt is kept
-//! nowhere else and is never printed. A handoff leaves only by being opened. No
+//! nowhere else and is never printed. A handoff leaves by being opened, or after
+//! `HANDOFF_EXPIRY_DAYS` unopened: the reads leave it out and the next one kept removes it. No
 //! face builds CalDAV items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
 //! `since` is the read that first showed it: `record_seen` keeps those times in
 //! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
@@ -237,6 +238,16 @@ pub fn handoff_item(handoff_id: &str, at: UnixSeconds) -> Item {
     }
 }
 
+/// WAIT-1: the days a Claude handoff stays in the list unopened.
+pub const HANDOFF_EXPIRY_DAYS: i64 = 7;
+
+/// WAIT-1: true when `item` is a Claude handoff listed `HANDOFF_EXPIRY_DAYS` ago or more; no
+/// other source expires.
+pub fn handoff_expired(item: &Item, now: UnixSeconds) -> bool {
+    matches!(item.source, Source::Handoff { .. })
+        && now - item.since >= HANDOFF_EXPIRY_DAYS * 86_400
+}
+
 /// The handoff id of a handoff that has no chat thread, from its prompt: `ask-` and the prompt's
 /// 64-bit FNV-1a hash as 16 hex digits, so the same ask is the same handoff.
 pub fn handoff_key(prompt: &str) -> String {
@@ -288,9 +299,19 @@ fn keep_handoff(
         Some(HANDOFF_HOLDER),
         |prompts: &mut BTreeMap<String, String>| {
             let local = LocalItems::new(data_dir);
+            let mut expired = false;
+            for old in local.load()? {
+                if let Source::Handoff { handoff_id } = &old.source {
+                    if handoff_expired(&old, now) {
+                        local.remove(&old.source)?;
+                        prompts.remove(handoff_id);
+                        expired = true;
+                    }
+                }
+            }
             if prompts.get(key).map(String::as_str) == Some(prompt) {
                 local.add_new(item)?;
-                return Ok(((), false));
+                return Ok(((), expired));
             }
             local.add(item)?;
             prompts.insert(key.to_string(), prompt.to_string());
@@ -728,7 +749,8 @@ pub fn load(data_dir: &Path) -> Result<Vec<Item>, CoreError> {
 /// (`runner_items`). The snapshot's items keep the `since` `seen.json` gives them (`carry_seen`).
 pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
-    let local = LocalItems::new(data_dir).load()?;
+    let mut local = LocalItems::new(data_dir).load()?;
+    local.retain(|item| !handoff_expired(item, now));
     Ok(merge(vec![
         carry_seen(data_dir, from_snapshots(&snaps)),
         local,
