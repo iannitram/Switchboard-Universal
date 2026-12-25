@@ -10,7 +10,8 @@
 //! like one that finds Qwen down, and the route reason says plainly when Qwen is the fallback.
 //!
 //! FD-4: `route_with_rows` picks by the learned pick (`sample_size`, `learned_pick`) over the
-//! rows it is given. The front door passes the rows in `learned-pick-ask`'s change.
+//! rows it is given: the fleet ledger's and every chat thread's, which the front door
+//! (`ask::ask_on`) reads. `route` is given none, so it never picks by ratings.
 
 use crate::abilities::AbilitiesIndex;
 use crate::joblog::{JobRow, RowSource};
@@ -109,9 +110,11 @@ pub fn pick_for_kind(index: &AbilitiesIndex, kind: &str, budget: &dyn BudgetGate
 }
 
 /// FD-4: `pick_for_kind`, unless `rows` teach another pick: `learned_pick` names a Pool and
-/// model, `budget` allows that Pool and the index still gives `kind` that model there. The
-/// learned pick need not be in the kind's `first` list, and on the `claude` Pool it is the
-/// handoff, never a call. An id that is not a request kind waits, as `pick_for_kind` has it.
+/// model, the index still gives `kind` that model there and `budget` allows that Pool. The
+/// index is looked at first, so `budget` is never asked about a Pool this kind no longer has (a
+/// fleet that does not know it would fail the ask). The learned pick need not be in the kind's
+/// `first` list, and on the `claude` Pool it is the handoff, never a call. An id that is not a
+/// request kind waits, as `pick_for_kind` has it.
 pub fn pick_for_kind_learned(
     index: &AbilitiesIndex,
     kind: &str,
@@ -123,7 +126,7 @@ pub fn pick_for_kind_learned(
         .filter(|ability| ability.request)
         .and_then(|_| learned_pick(kind, rows))
         .filter(|(pool, model)| {
-            budget.allows(pool) && index.model(kind, pool) == Some(model.as_str())
+            index.model(kind, pool) == Some(model.as_str()) && budget.allows(pool)
         });
     match learned {
         Some((pool, _)) if pool == CLAUDE_SUBSCRIPTION => claude_handoff(kind),

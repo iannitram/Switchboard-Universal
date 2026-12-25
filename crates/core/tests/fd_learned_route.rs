@@ -127,6 +127,24 @@ fn fallback_rows_and_rows_for_another_model_change_nothing() {
     assert_eq!(go(LOOKUP, &[], &no_row).pick, service("qwen", QWEN_MODEL));
 }
 
+/// A gate that fails the test when it is asked about a pool other than these.
+struct Knows(&'static [&'static str]);
+
+impl BudgetGate for Knows {
+    fn allows(&self, service: &str) -> bool {
+        assert!(self.0.contains(&service), "asked about {service}");
+        true
+    }
+}
+
+#[test]
+fn the_gate_is_not_asked_about_a_pool_the_index_does_not_give_the_kind() {
+    let gate = Knows(&["qwen", "gemini"]);
+    let gone = rated("quick-lookup", "retired", "old-model", 6);
+    let r = route_with_rows(LOOKUP, &index(), &gate, Complexity::Small, None, &gone);
+    assert_eq!(r.pick, service("qwen", QWEN_MODEL));
+}
+
 #[test]
 fn a_learned_pick_on_claude_is_a_handoff() {
     let six = rated("quick-lookup", "claude", CLAUDE_MODEL, 6);
