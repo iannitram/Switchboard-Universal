@@ -6,6 +6,9 @@
 //! review and Project Manager passes start jobs only through a `JobStarter`: `FleetStarter` in
 //! the app and CLI, a fake in the tests.
 //!
+//! AUTO-7: a job's prompt starts with the target repo's `AGENTS.md` when this machine's clone of
+//! the repo has one (`with_repo_rules`).
+//!
 //! AUTO-5: `FleetStarter` removes the worktree and branch of a Project Manager job that ended
 //! `infra` with nothing pushed. A Project Manager launcher that exits 75 with no output is
 //! started once more after `FleetStarter::retry_wait` (`PM_RETRY_WAIT` in the app and CLI); the
@@ -1082,9 +1085,22 @@ pub fn clear_vanished_merges(
 /// #433: how many PRs `clear_vanished_merges` looks up in one pass at most.
 pub const VANISHED_LOOKUPS_PER_PASS: usize = 5;
 
+/// AUTO-7: `brief` under the rules of `repo`, the `AGENTS.md` of its clone on this machine.
+/// `brief` alone when that file cannot be read as text or holds only white space.
+pub fn with_repo_rules(clone: &Path, repo: &str, brief: &str) -> String {
+    match std::fs::read_to_string(clone.join("AGENTS.md")) {
+        Ok(text) if !text.trim().is_empty() => format!(
+            "The rules of {repo}, from its AGENTS.md:\n\n{}\n\nYour task:\n\n{brief}",
+            text.trim()
+        ),
+        _ => brief.to_string(),
+    }
+}
+
 /// Write `job` and its brief for `fleet run`: the brief to `<jobs_dir>/<id>.md`, the job to
-/// `<jobs_dir>/<id>.json` with `prompt_file` and `clone` (`<dev_root>/<name>`) set. Answers
-/// the job file's path.
+/// `<jobs_dir>/<id>.json` with `prompt_file` and `clone` (`<dev_root>/<name>`) set. The
+/// prompt starts with the target repo's `AGENTS.md` when that clone has one (AUTO-7,
+/// `with_repo_rules`). Answers the job file's path.
 pub fn write_job(
     jobs_dir: &Path,
     dev_root: &Path,
@@ -1101,7 +1117,8 @@ pub fn write_job(
     std::fs::create_dir_all(jobs_dir)
         .map_err(|e| CoreError::Io(format!("{}: {e}", jobs_dir.display())))?;
     let brief_path = jobs_dir.join(format!("{id}.md"));
-    std::fs::write(&brief_path, brief)
+    let prompt = with_repo_rules(&dev_root.join(name), repo, brief);
+    std::fs::write(&brief_path, prompt)
         .map_err(|e| CoreError::Io(format!("{}: {e}", brief_path.display())))?;
     let mut full = job.clone();
     if let Some(obj) = full.as_object_mut() {
