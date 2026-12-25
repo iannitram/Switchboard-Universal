@@ -11,7 +11,7 @@
 //! started once more after `FleetStarter::retry_wait` (`PM_RETRY_WAIT` in the app and CLI); the
 //! `<job id>.retry` file beside the job marks it, and a second 75 is a fleet error that says so.
 
-use super::review::{first_rung, review_job, Rung};
+use super::review::{first_rung, next_review, review_job, Next, Rung};
 use super::weekly::{roadmap_changed, weekly_due};
 use crate::abilities::FleetModels;
 use crate::clock::UnixSeconds;
@@ -41,8 +41,12 @@ pub const REVIEW_LANES: [&str; 3] = ["chatgpt", "gemini", "claudeapi"];
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutopilotState {
-    /// `owner/name#pr` of every review started, oldest first.
+    /// `owner/name#pr` of every review started (`owner/name#pr@<round>` for a later round),
+    /// oldest first.
     pub reviews_started: Vec<String>,
+    /// `owner/name#pr@<round>` of every review job found ended, oldest first; the round is
+    /// over, with a verdict or without one.
+    pub reviews_ended: Vec<String>,
     /// AUTO-2: each repo's ROADMAP.md as last acted on, in the order first seen.
     pub roadmaps: Vec<(String, Option<String>)>,
     /// AUTO-5: when the weekly run last started.
@@ -84,6 +88,10 @@ pub trait JobStarter {
     fn peek_finished(&mut self, job_id: &str) -> Result<bool, CoreError> {
         self.finished(job_id)
     }
+    /// Does the PASS on an older commit of `pr` in `repo` carry over to its head by patch-id?
+    fn carried_over(&mut self, _repo: &str, _pr: &PullRequest) -> bool {
+        false
+    }
 }
 
 /// A dry run's starter (#385): it asks the real one whether a lane may spend and whether a job
@@ -103,6 +111,10 @@ impl JobStarter for DryStarter<'_> {
 
     fn finished(&mut self, job_id: &str) -> Result<bool, CoreError> {
         self.inner.peek_finished(job_id)
+    }
+
+    fn carried_over(&mut self, repo: &str, pr: &PullRequest) -> bool {
+        self.inner.carried_over(repo, pr)
     }
 }
 
@@ -180,7 +192,19 @@ pub fn size_letter(rung: Rung) -> &'static str {
     }
 }
 
-/// The full fleet job for try 1 of the review of `repo#pr`, on the `reviewer` lane.
+/// The id of the review job of `repo#pr`'s round `round`: `review-<name>-<pr>`, with
+/// `-r<round>` for a later round.
+pub fn review_job_id(repo: &str, pr: u64, round: usize) -> String {
+    let name = repo.split_once('/').map_or(repo, |(_, name)| name);
+    let first = format!("review-{}-{pr}", id_part(name));
+    if round > 1 {
+        format!("{first}-r{round}")
+    } else {
+        first
+    }
+}
+
+/// The full fleet job for round 1 of the review of `repo#pr`, on the `reviewer` lane.
 pub fn review_fleet_job(
     repo: &str,
     pr: u64,
@@ -189,11 +213,24 @@ pub fn review_fleet_job(
     builder: &str,
     reviewer: &str,
 ) -> Value {
-    let mut job = review_job(repo, pr, issue, rung, 1, builder);
-    let name = repo.split_once('/').map_or(repo, |(_, name)| name);
+    review_round_job(repo, pr, issue, rung, builder, reviewer, 1)
+}
+
+/// `review_fleet_job` for round `round` (1-based).
+pub fn review_round_job(
+    repo: &str,
+    pr: u64,
+    issue: u64,
+    rung: Rung,
+    builder: &str,
+    reviewer: &str,
+    round: usize,
+) -> Value {
+    let mut job = review_job(repo, pr, issue, rung, round as u8, builder);
+    let again = if round > 1 { " again" } else { "" };
     let extra = json!({
-        "id": format!("review-{}-{pr}", id_part(name)),
-        "title": format!("Review {repo}#{pr} (closes #{issue})"),
+        "id": review_job_id(repo, pr, round),
+        "title": format!("Review {repo}#{pr}{again} (closes #{issue})"),
         "kind": "adversarial-review-pr-diff",
         "size": size_letter(rung),
         "base": "main",
@@ -219,8 +256,10 @@ pub fn review_brief(repo: &str, pr: u64, issue: u64, head_sha: &str) -> String {
     )
 }
 
-/// AUTO-3: start the one review of each open PR `machine` opened that has no verdict yet and
-/// closes an issue, on the first review lane that is not the builder's and may spend.
+/// AUTO-3: for each open PR `machine` opened that closes an issue, start the review
+/// `next_review` asks for (at most 2 a PR), on the first review lane that is not the builder's
+/// and may spend. A round is over one pass after its job is seen ended (`reviews_ended`). A job
+/// that failed is over at once, and its error is the pass's.
 pub fn review_pass(
     snaps: &[RepoSnapshot],
     machine: &str,
@@ -234,14 +273,27 @@ pub fn review_pass(
         pulls.sort_by_key(|p| p.number);
         for pull in pulls {
             let key = format!("{}#{}", snap.repo, pull.number);
-            if pull.state != "open"
-                || !pull.labels.contains(&by)
-                || !pull.verdicts.is_empty()
-                || state.reviews_started.contains(&key)
-            {
+            if pull.state != "open" || !pull.labels.contains(&by) {
                 continue;
             }
             let Some(&issue) = pull.closes.first() else {
+                continue;
+            };
+            let later = format!("{key}@");
+            let rounds = state
+                .reviews_started
+                .iter()
+                .filter(|k| **k == key || k.starts_with(&later))
+                .count();
+            let running = review_running(state, starter, &snap.repo, pull.number, rounds)?;
+            let stale_pass = pull
+                .verdicts
+                .last()
+                .is_some_and(|v| v.verdict == "PASS" && v.sha != pull.head_sha);
+            let carried = !running && stale_pass && starter.carried_over(&snap.repo, pull);
+            let Next::Start { round } =
+                next_review(rounds, running, &pull.verdicts, &pull.head_sha, carried)
+            else {
                 continue;
             };
             let size = snap
@@ -262,16 +314,59 @@ pub fn review_pass(
             let Some(reviewer) = reviewer else {
                 continue;
             };
-            let job = review_fleet_job(&snap.repo, pull.number, issue, rung, builder, reviewer);
+            let job = review_round_job(
+                &snap.repo,
+                pull.number,
+                issue,
+                rung,
+                builder,
+                reviewer,
+                round,
+            );
             let brief = review_brief(&snap.repo, pull.number, issue, &pull.head_sha);
             starter.start(&job, &brief)?;
-            state.reviews_started.push(key);
+            state.reviews_started.push(if round > 1 {
+                format!("{later}{round}")
+            } else {
+                key
+            });
             if let Some(id) = job["id"].as_str() {
                 started.push(id.to_string());
             }
         }
     }
     Ok(started)
+}
+
+/// AUTO-3: is the review of `repo#pr`'s latest round (`rounds`, 0 for none) still to be counted
+/// as running? A job seen ended is recorded in `reviews_ended` and counts as running for this
+/// pass still: the snapshot in hand may be older than its verdict. A job that ended with an
+/// error is recorded too, and the error is returned.
+fn review_running(
+    state: &mut AutopilotState,
+    starter: &mut dyn JobStarter,
+    repo: &str,
+    pr: u64,
+    rounds: usize,
+) -> Result<bool, CoreError> {
+    if rounds == 0 {
+        return Ok(false);
+    }
+    let mark = format!("{repo}#{pr}@{rounds}");
+    if state.reviews_ended.contains(&mark) {
+        return Ok(false);
+    }
+    match starter.finished(&review_job_id(repo, pr, rounds)) {
+        Ok(false) => Ok(true),
+        Ok(true) => {
+            state.reviews_ended.push(mark);
+            Ok(true)
+        }
+        Err(e) => {
+            state.reviews_ended.push(mark);
+            Err(e)
+        }
+    }
 }
 
 /// AUTO-2, AUTO-5: the lanes a Project Manager job may run on, in the order they are asked: the
@@ -1138,6 +1233,12 @@ impl JobStarter for FleetStarter {
 
     fn peek_finished(&mut self, job_id: &str) -> Result<bool, CoreError> {
         self.ended(job_id, false)
+    }
+
+    fn carried_over(&mut self, repo: &str, pr: &PullRequest) -> bool {
+        let name = repo.split_once('/').map_or(repo, |(_, name)| name);
+        let clone = self.dev_root.join(name);
+        clone.is_dir() && carried_over_by_patch_id(&clone, pr)
     }
 }
 
