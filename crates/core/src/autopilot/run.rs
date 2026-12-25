@@ -347,9 +347,13 @@ fn poll_passes(
                 rv.started = out.review_started;
                 rm.started = out.roadmap_started;
                 if let Some(e) = out.review_error {
-                    rv.fail("", e);
-                    rm.notes
-                        .push("not run: the review pass failed first".to_string());
+                    // With no review asked for, the error is of the capped PRs' items.
+                    let report = if review { &mut rv } else { &mut rm };
+                    report.fail("", e);
+                    if !out.roadmap_ran {
+                        rm.notes
+                            .push("not run: the review pass failed first".to_string());
+                    }
                 }
                 if let Some(e) = out.roadmap_error {
                     rm.fail("", e);

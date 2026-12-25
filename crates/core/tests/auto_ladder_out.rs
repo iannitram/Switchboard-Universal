@@ -8,8 +8,11 @@ use switchboard_core::autopilot::passes::{
     after_poll_with, record_capped, review_pass_capped, AfterPoll, AutopilotState, Capped,
     JobStarter, PollOutcome, PollPasses,
 };
+use switchboard_core::autopilot::run::{run_poll_passes, Pass, RunEnv};
+use switchboard_core::clock::FixedClock;
 use switchboard_core::github::queue::Create;
 use switchboard_core::github::snapshot::SnapshotStore;
+use switchboard_core::github::transport::{GitHubTransport, RestAnswer};
 use switchboard_core::github::{Issue, PullRequest, RepoSnapshot, ReviewVerdict};
 use switchboard_core::it::{ladder_out_create, ladder_out_title};
 use switchboard_core::waiting::{ladder_out_item, Item, LocalItems, Source};
@@ -384,4 +387,47 @@ fn an_item_that_could_not_be_saved_is_added_at_a_later_poll_and_the_bug_filed_on
         );
     }
     assert_eq!(starter.filed.len(), 1);
+}
+
+/// The poll passes here read nothing from GitHub.
+struct NoGitHub;
+
+impl GitHubTransport for NoGitHub {
+    fn graphql(&self, _: &str, _: &Value) -> Result<Value, CoreError> {
+        panic!("no read is expected");
+    }
+    fn rest_get(&self, _: &str, _: Option<&str>) -> Result<RestAnswer, CoreError> {
+        panic!("no read is expected");
+    }
+}
+
+#[test]
+fn an_item_that_cannot_be_saved_fails_the_pass_that_ran_and_the_roadmap_pass_is_not_called_unrun() {
+    for (which, failed) in [
+        (&[Pass::Review, Pass::Roadmap][..], "review"),
+        (&[Pass::Roadmap][..], "roadmap"),
+    ] {
+        let data = data_with(failed, &demo(&["feature:sky"]), &[7]);
+        std::fs::create_dir_all(data.join("waiting")).unwrap();
+        std::fs::write(data.join("waiting").join("local.json"), "[oops").unwrap();
+        let clock = FixedClock::at(1_000);
+        let env = RunEnv {
+            data_dir: &data,
+            pipeline_root: &data,
+            dev_root: &data,
+            machine: Some("strix-halo"),
+            clock: &clock,
+            utc_offset_secs: None,
+            transport: &NoGitHub,
+            dry_run: false,
+            lock_wait: std::time::Duration::ZERO,
+            backup: &|_| Ok(Vec::new()),
+        };
+        let reports = run_poll_passes(&env, which, &mut FakeStarter::default()).unwrap();
+        assert_eq!(reports.len(), which.len());
+        for report in &reports {
+            assert_eq!(report.failed(), report.pass == failed, "{report:?}");
+            assert!(report.notes.is_empty(), "{report:?}");
+        }
+    }
 }

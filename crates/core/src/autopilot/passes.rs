@@ -703,7 +703,11 @@ pub struct PollOutcome {
     /// The PRs the review pass found capped, those before its error too.
     pub review_capped: Vec<Capped>,
     pub roadmap_started: Vec<String>,
-    /// The review pass's error; the roadmap pass then did not run.
+    /// Did the roadmap pass run? Not when it was not asked for, nor after a review pass that
+    /// failed.
+    pub roadmap_ran: bool,
+    /// The review pass's error, or that of saving the capped PRs' items (`record_capped`),
+    /// which comes after both passes.
     pub review_error: Option<CoreError>,
     pub roadmap_error: Option<CoreError>,
 }
@@ -859,6 +863,7 @@ fn run_passes(
         }
     }
     if which.roadmap {
+        out.roadmap_ran = true;
         match roadmap_pass(snaps, state, starter) {
             Ok(ids) => out.roadmap_started = ids,
             Err(e) => out.roadmap_error = Some(e),
