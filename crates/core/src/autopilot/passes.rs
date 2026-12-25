@@ -734,10 +734,66 @@ pub fn after_poll_with(
         &mut out,
     );
     state.save(ctx.data_dir)?;
-    if let Err(e) = record_capped(ctx.data_dir, &snaps, &out.review_capped) {
+    let recorded = capped_owed(ctx.data_dir, &snaps, &state, &out.review_capped)
+        .and_then(|owed| record_capped(ctx.data_dir, &snaps, &owed));
+    if let Err(e) = recorded {
         out.review_error.get_or_insert(e);
     }
     Ok(out)
+}
+
+/// WAIT-1, IT-4: the capped PRs whose Waiting on you item is owed: `capped`, then each open PR
+/// whose `!cap` mark is in `state` and that has no item. The mark is saved before the item, so
+/// an item that could not be saved at an earlier poll is added at this one; the bug is not
+/// filed again. Whether a bug was filed is read from the issue's labels as they are now.
+fn capped_owed(
+    data_dir: &Path,
+    snaps: &[RepoSnapshot],
+    state: &AutopilotState,
+    capped: &[Capped],
+) -> Result<Vec<Capped>, CoreError> {
+    let mut owed = capped.to_vec();
+    let mut marked = Vec::new();
+    for snap in snaps.iter().filter(|s| !s.archived) {
+        for pull in snap.pulls.iter().filter(|p| p.state == "open") {
+            let mark = format!("{}#{}!cap", snap.repo, pull.number);
+            let new = capped
+                .iter()
+                .any(|c| c.repo == snap.repo && c.pr == pull.number);
+            if !new && state.reviews_started.contains(&mark) {
+                marked.push((snap, pull));
+            }
+        }
+    }
+    if marked.is_empty() {
+        return Ok(owed);
+    }
+    let items = LocalItems::new(data_dir).load()?;
+    for (snap, pull) in marked {
+        let source = Source::LadderOut {
+            repo: snap.repo.clone(),
+            pr: pull.number,
+        };
+        let Some(&issue) = pull.closes.first() else {
+            continue;
+        };
+        if items.iter().any(|item| item.source == source) {
+            continue;
+        }
+        let labels = snap
+            .issues
+            .iter()
+            .find(|i| i.number == issue)
+            .map_or(&[][..], |i| &i.labels);
+        owed.push(Capped {
+            repo: snap.repo.clone(),
+            pr: pull.number,
+            issue,
+            bug_filed: ladder_out_create(&snap.repo, issue, pull.number, labels).is_some(),
+            at: snap.read_at,
+        });
+    }
+    Ok(owed)
 }
 
 /// WAIT-1, IT-4: put each capped PR in Waiting on you (an item already there keeps its

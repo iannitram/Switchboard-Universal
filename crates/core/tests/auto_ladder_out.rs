@@ -359,3 +359,29 @@ fn a_damaged_waiting_file_is_the_review_error() {
         "{out:?}"
     );
 }
+
+#[test]
+fn an_item_that_could_not_be_saved_is_added_at_a_later_poll_and_the_bug_filed_once() {
+    let data = data_with("owed", &demo(&["feature:sky"]), &[7]);
+    let file = data.join("waiting").join("local.json");
+    std::fs::create_dir_all(data.join("waiting")).unwrap();
+    std::fs::write(&file, "[oops").unwrap();
+    let mut starter = FakeStarter::default();
+    assert!(poll(&data, &mut starter, false).review_error.is_some());
+    assert_eq!(starter.filed, [bug()]);
+
+    std::fs::remove_file(&file).unwrap();
+    let mut later = demo(&["feature:sky"]);
+    later.read_at = 2_000;
+    SnapshotStore::new(&data).save(&later).unwrap();
+    for _ in 0..2 {
+        let out = poll(&data, &mut starter, false);
+        assert_eq!(out.review_error, None);
+        assert!(out.review_capped.is_empty());
+        assert_eq!(
+            LocalItems::new(&data).load().unwrap(),
+            [ladder_out_item("iannitram/demo", 7, 12, true, 2_000)]
+        );
+    }
+    assert_eq!(starter.filed.len(), 1);
+}
