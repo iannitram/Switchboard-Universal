@@ -8,7 +8,7 @@ use switchboard_core::autopilot::passes::{
     after_poll_with, record_capped, review_pass_capped, AfterPoll, AutopilotState, Capped,
     JobStarter, PollOutcome, PollPasses,
 };
-use switchboard_core::autopilot::run::{run_poll_passes, Pass, RunEnv};
+use switchboard_core::autopilot::run::{run_poll_passes, status, status_text, Pass, RunEnv};
 use switchboard_core::clock::FixedClock;
 use switchboard_core::github::queue::Create;
 use switchboard_core::github::snapshot::SnapshotStore;
@@ -430,4 +430,18 @@ fn an_item_that_cannot_be_saved_fails_the_pass_that_ran_and_the_roadmap_pass_is_
             assert!(report.notes.is_empty(), "{report:?}");
         }
     }
+}
+
+#[test]
+fn the_status_counts_the_reviews_and_not_the_cap_mark() {
+    let data = temp_dir("status");
+    let mut state = two_reviews(&[7]);
+    state.reviews_started.push("iannitram/demo#7!cap".into());
+    state.save(&data).unwrap();
+    let status = status(&data, None, 1_000, None).unwrap();
+    assert_eq!(
+        status["state"]["reviews_started"],
+        serde_json::json!(["iannitram/demo#7", "iannitram/demo#7@2"])
+    );
+    assert!(status_text(&status).contains("reviews started: 2\n"));
 }
