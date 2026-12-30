@@ -66,7 +66,7 @@ impl FakeStarter {
 impl JobStarter for FakeStarter {
     fn may_spend(&mut self, lane: &str) -> Result<bool, CoreError> {
         self.asked.push(lane.to_string());
-        Ok(self.open && self.only.map_or(true, |only| only == lane))
+        Ok(self.open && self.only.is_none_or(|only| only == lane))
     }
     fn start(&mut self, job: &Value, brief: &str) -> Result<(), CoreError> {
         self.jobs.push((job.clone(), brief.to_string()));

@@ -94,6 +94,24 @@ impl ChatAdapter for StubAdapter {
 
 /// FD-11: the one HTTP call an adapter makes, behind a trait so tests record it. `post_json`
 /// sends `body` as JSON to `url` and returns the parsed reply.
+/// Prefix marking a refusal that occurred after at least one output token had already been emitted.
+pub const AFTER_OUTPUT_PREFIX: &str = "failed after output: ";
+
+/// True when `err` failed after at least one output token was emitted, forbidding silent fallback.
+pub fn failed_after_output(err: &CoreError) -> bool {
+    matches!(err, CoreError::Refused(why) if why.starts_with(AFTER_OUTPUT_PREFIX))
+}
+
+fn wrap_stream_error(emitted: bool, redacted: String) -> CoreError {
+    if emitted {
+        CoreError::Refused(format!("{AFTER_OUTPUT_PREFIX}{redacted}"))
+    } else if redacted.starts_with(AFTER_OUTPUT_PREFIX) {
+        CoreError::Refused(format!("upstream error: {redacted}"))
+    } else {
+        CoreError::Refused(redacted)
+    }
+}
+
 pub trait ChatTransport: Send + Sync {
     fn post_json(
         &self,
@@ -112,6 +130,22 @@ pub trait ChatTransport: Send + Sync {
         Err(CoreError::Refused(
             "this transport sends no headers".to_string(),
         ))
+    }
+
+    /// Streamed POST notifying `on_token` as output tokens arrive so callers can distinguish
+    /// pre-output failures from mid-stream failures (#494, part 2).
+    fn post_stream(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        body: &serde_json::Value,
+        _on_token: &mut dyn FnMut(&str),
+    ) -> Result<Option<serde_json::Value>, CoreError> {
+        if headers.is_empty() {
+            self.post_json(url, body).map(Some)
+        } else {
+            self.post_json_headers(url, headers, body).map(Some)
+        }
     }
 }
 
@@ -201,10 +235,26 @@ impl ChatAdapter for QwenAdapter {
         }
         let body = serde_json::json!({"model": model, "messages": messages});
         let url = format!("{}/v1/chat/completions", self.base_url);
-        let reply = self.transport.post_json(&url, &body).map_err(|e| match e {
-            CoreError::Refused(why) => CoreError::Refused(why),
-            other => CoreError::Refused(other.to_string()),
-        })?;
+        let mut emitted = false;
+        let mut streamed = String::new();
+        let reply = self
+            .transport
+            .post_stream(&url, &[], &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => why,
+                    other => other.to_string(),
+                };
+                wrap_stream_error(emitted, why)
+            })?
+            .unwrap_or_else(
+                || serde_json::json!({"choices": [{"message": {"content": streamed}}]}),
+            );
         let Some(content) = reply["choices"][0]["message"]["content"].as_str() else {
             return Err(CoreError::Refused(format!(
                 "qwen: no reply content from {url}"
@@ -278,13 +328,26 @@ impl ChatAdapter for DeepSeekAdapter {
             "Authorization".to_string(),
             format!("Bearer {}", self.api_key),
         )];
+        let mut emitted = false;
+        let mut streamed = String::new();
         let reply = self
             .transport
-            .post_json_headers(&url, &headers, &body)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => CoreError::Refused(self.redact(&why)),
-                other => CoreError::Refused(self.redact(&other.to_string())),
-            })?;
+            .post_stream(&url, &headers, &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => self.redact(&why),
+                    other => self.redact(&other.to_string()),
+                };
+                wrap_stream_error(emitted, why)
+            })?
+            .unwrap_or_else(
+                || serde_json::json!({"choices": [{"message": {"content": streamed}}]}),
+            );
         let Some(content) = reply["choices"][0]["message"]["content"].as_str() else {
             return Err(CoreError::Refused(format!(
                 "deepseek: no reply content from {url}"
@@ -357,13 +420,26 @@ impl ChatAdapter for ChatGptAdapter {
             "Authorization".to_string(),
             format!("Bearer {}", self.api_key),
         )];
+        let mut emitted = false;
+        let mut streamed = String::new();
         let reply = self
             .transport
-            .post_json_headers(&url, &headers, &body)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => CoreError::Refused(self.redact(&why)),
-                other => CoreError::Refused(self.redact(&other.to_string())),
-            })?;
+            .post_stream(&url, &headers, &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => self.redact(&why),
+                    other => self.redact(&other.to_string()),
+                };
+                wrap_stream_error(emitted, why)
+            })?
+            .unwrap_or_else(
+                || serde_json::json!({"choices": [{"message": {"content": streamed}}]}),
+            );
         let Some(content) = reply["choices"][0]["message"]["content"].as_str() else {
             return Err(CoreError::Refused(format!(
                 "chatgpt: no reply content from {url}"
@@ -438,16 +514,29 @@ impl ChatAdapter for GeminiAdapter {
             "{}/v1beta/models/{}:generateContent?key={}",
             self.base_url, model, self.api_key
         );
-        let reply = self.transport.post_json(&url, &body).map_err(|e| {
-            let why = match e {
-                CoreError::Refused(why) => why,
-                other => other.to_string(),
-            };
-            CoreError::Refused(format!(
-                "gemini: request failed: {}",
-                self.redact(&why, &url)
-            ))
-        })?;
+        let mut emitted = false;
+        let mut streamed = String::new();
+        let reply = self
+            .transport
+            .post_stream(&url, &[], &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => why,
+                    other => other.to_string(),
+                };
+                wrap_stream_error(
+                    emitted,
+                    format!("gemini: request failed: {}", self.redact(&why, &url)),
+                )
+            })?
+            .unwrap_or_else(|| {
+                serde_json::json!({"candidates": [{"content": {"parts": [{"text": streamed}]}}]})
+            });
         let joined: String = reply["candidates"][0]["content"]["parts"]
             .as_array()
             .map(|parts| {
@@ -536,13 +625,26 @@ impl ChatAdapter for ClaudeApiAdapter {
             ("x-api-key".to_string(), self.api_key.clone()),
             ("anthropic-version".to_string(), "2023-06-01".to_string()),
         ];
+        let mut emitted = false;
+        let mut streamed = String::new();
         let reply = self
             .transport
-            .post_json_headers(&url, &headers, &body)
-            .map_err(|e| match e {
-                CoreError::Refused(why) => CoreError::Refused(self.redact(&why)),
-                other => CoreError::Refused(self.redact(&other.to_string())),
-            })?;
+            .post_stream(&url, &headers, &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => self.redact(&why),
+                    other => self.redact(&other.to_string()),
+                };
+                wrap_stream_error(emitted, why)
+            })?
+            .unwrap_or_else(
+                || serde_json::json!({"content": [{"type": "text", "text": streamed}]}),
+            );
         let texts: Vec<&str> = reply["content"]
             .as_array()
             .map(|blocks| {

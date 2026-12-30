@@ -235,7 +235,7 @@ impl<'a> Headless<'a> {
         if log.errors.is_empty() {
             return;
         }
-        if let Some(data) = &self.data {
+        if let Some(data = &self.data) {
             for e in &log.errors {
                 if let Err(e) = fleet_errors::record(data, e) {
                     report.errors.push(format!("fleet error not kept: {e}"));
@@ -296,7 +296,7 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
     let headless = Headless::from_env(&clock, &transport, &real_backup);
     let cwd = std::env::current_dir().ok();
     // Cannot tell where we are: fail closed, as a job worktree.
-    let in_job_worktree = cwd.as_deref().map_or(true, rules::is_job_worktree);
+    let in_job_worktree = cwd.as_deref().is_none_or(rules::is_job_worktree);
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
     command_with(argv, &headless, in_job_worktree, &mut out, &mut err)
