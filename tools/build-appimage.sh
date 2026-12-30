@@ -24,13 +24,33 @@ done
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then
   case "$CARGO_TARGET_DIR" in
     /*) ;;
-    *) CARGO_TARGET_DIR="$PWD/$CARGO_TARGET_DIR" ;;
+    *) CARGO_TARGET_DIR="$(pwd)/$CARGO_TARGET_DIR" ;;
   esac
   export CARGO_TARGET_DIR
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+
+# Where the bundle and the CLI binary land (#433): CARGO_TARGET_DIR when it is set (made
+# absolute above), else the target folder cargo reports, else <root>/target.
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+  target_dir="$CARGO_TARGET_DIR"
+  cli_bin="$target_dir/release/switchboard"
+elif [ "$dry_run" -eq 1 ]; then
+  target_dir="target"
+  cli_bin="../target/release/switchboard"
+else
+  target_dir="$(cargo metadata --no-deps --format-version 1 2>/dev/null \
+    | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p' || true)"
+  target_dir="${target_dir:-$root/target}"
+  cli_bin="$target_dir/release/switchboard"
+fi
+if [ "$dry_run" -eq 1 ]; then
+  triple="<host triple>"
+else
+  triple="$(rustc --print host-tuple)"
+fi
 
 step() {
   echo "+ $*"
@@ -42,19 +62,10 @@ step() {
 echo "+ cd app"
 cd app
 step npm ci
-step env NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --bundles appimage
+step cargo build --release -p switchboard-cli
+step install -D "$cli_bin" "src-tauri/binaries/switchboard-$triple"
+step env NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --bundles appimage --config src-tauri/tauri.appimage.conf.json
 
-# Where the bundle lands (#433): CARGO_TARGET_DIR when it is set (made absolute above), else the
-# target folder cargo reports, else <root>/target.
-if [ -n "${CARGO_TARGET_DIR:-}" ]; then
-  target_dir="$CARGO_TARGET_DIR"
-elif [ "$dry_run" -eq 1 ]; then
-  target_dir="target"
-else
-  target_dir="$(cargo metadata --no-deps --format-version 1 2>/dev/null \
-    | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p' || true)"
-  target_dir="${target_dir:-$root/target}"
-fi
 bundle_dir="$target_dir/release/bundle/appimage"
 if [ "$dry_run" -eq 1 ]; then
   echo "AppImage: $bundle_dir/ (dry run, nothing built)"
@@ -67,3 +78,4 @@ if [ -z "$appimage" ]; then
   exit 1
 fi
 echo "AppImage: $appimage"
+echo "CLI inside: usr/bin/switchboard"
