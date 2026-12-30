@@ -171,3 +171,42 @@ fn autopilot_state_is_never_read_half_written() {
     assert_eq!(AutopilotState::load(&data).unwrap(), state(299));
     assert_eq!(left_over(&data, &[STATE_FILE]), Vec::<String>::new());
 }
+
+/// A save from another writer waits while a `change` of that repo is under way, so it lands
+/// after it, not between its read and its write.
+#[test]
+fn a_save_waits_for_a_change_of_the_same_repo_under_way() {
+    let data = data_dir("snap-change");
+    SnapshotStore::new(&data)
+        .save(&snapshot("owner/demo", 1, 3))
+        .unwrap();
+    let (inside, entered) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let changer = {
+        let data = data.clone();
+        std::thread::spawn(move || {
+            SnapshotStore::new(&data).change("owner/demo", |_| {
+                inside.send(()).unwrap();
+                released.recv().unwrap();
+                false
+            })
+        })
+    };
+    entered.recv().unwrap();
+    let saver = {
+        let data = data.clone();
+        std::thread::spawn(move || SnapshotStore::new(&data).save(&snapshot("owner/demo", 2, 3)))
+    };
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert!(!saver.is_finished(), "the save did not wait for the change");
+    let store = SnapshotStore::new(&data);
+    assert_eq!(store.load("owner/demo").unwrap().unwrap().read_at, 1);
+    release.send(()).unwrap();
+    assert!(!changer.join().unwrap().unwrap(), "nothing changed");
+    saver.join().unwrap().unwrap();
+    assert_eq!(store.load("owner/demo").unwrap().unwrap().read_at, 2);
+    assert_eq!(
+        left_over(&data.join("snapshot"), &["owner__demo.json"]),
+        Vec::<String>::new()
+    );
+}

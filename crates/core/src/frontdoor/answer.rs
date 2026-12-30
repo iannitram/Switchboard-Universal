@@ -28,6 +28,7 @@ use super::packet::{self, Packet, Turn};
 use super::rating_log::rating_id;
 use super::sticky::{handoff_step, open_chat, signals, with_move, OpenChat, Signal};
 use super::thread::{is_turn, ThreadStore};
+use crate::abilities::FleetModels;
 use crate::budget::config_path;
 use crate::clock::{Clock, SystemClock};
 use crate::fleet::FleetBridge;
@@ -73,6 +74,8 @@ pub struct AnswerContext<'a> {
     pub data_dir: &'a Path,
     /// The local qwen server's base URL (see `qwen_base_url`), None when the fleet config has none.
     pub qwen_base_url: Option<&'a str>,
+    /// The local Qwen model's name, `None` when the fleet config names none.
+    pub qwen_model: Option<&'a str>,
     /// The value of an environment variable, by name (the real one is `std::env::var`).
     pub env: &'a dyn Fn(&str) -> Option<String>,
     /// Makes a transport for one call (the real one is `HttpChatTransport::new`).
@@ -116,6 +119,10 @@ pub struct ChatReply {
     /// answered instead: why, said plainly. The chat is not moved by it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// FD-6: the one line the chat shows when a move carried the earlier summary because no model
+    /// could write a new one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary_note: Option<String>,
     /// FD-8 (#378): on a Claude handoff that moves an open chat, the text the new Claude
     /// session starts from: the packet (`packet::as_prompt`), then the ask.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,10 +131,16 @@ pub struct ChatReply {
     /// `chat::CLAUDE_MODEL_NOT_CHOSEN` when Switchboard chose none (`chat::claude_label`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude_label: Option<String>,
+    /// WAIT-1: set when this turn's Claude handoff could not be added to Waiting on you; the
+    /// line the chat shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff_note: Option<String>,
 }
 
 /// The `role` of a thread's rolling-summary row (one per thread, rewritten at each move).
 pub const SUMMARY_ROLE: &str = "summary";
+/// The `role` of the row of a paid labeller call on a thread (FD-2, FD-11).
+pub const LABELLER_ROLE: &str = "labeller";
 /// The `role` of a move row: the packet the incoming model was sent, as its text.
 pub const MOVE_ROLE: &str = "move";
 
@@ -166,6 +179,12 @@ pub fn qwen_base_url(fleet: &FleetBridge, machine: Option<&str>) -> Option<Strin
     let text = std::fs::read_to_string(config_path(fleet)).ok()?;
     let config: Value = serde_json::from_str(&text).ok()?;
     qwen_base_from_config(&config, machine)
+}
+
+/// The local Qwen model's name for `machine` (`FleetModels::read_qwen_endpoint`); None when the
+/// fleet config names none.
+pub fn qwen_model(fleet: &FleetBridge, machine: Option<&str>) -> Option<String> {
+    FleetModels::read_qwen_endpoint(fleet, machine).map(|(model, _)| model)
 }
 
 /// The adapter for `service`, with its key read through `ctx.env`. A paid service with no key
@@ -321,6 +340,19 @@ struct Move {
     spent: Spent,
     /// Whether this move's own summary call spent something to count (`Spent::counts`).
     called: bool,
+    /// Whether no summary was written because the outgoing pool may not spend.
+    unwritten: bool,
+}
+
+/// FD-6: the line the reply of `planned` shows when no model could write its summary.
+fn summary_note(planned: &Move) -> Option<String> {
+    planned.unwritten.then(|| {
+        format!(
+            "The summary was not rewritten: {} may not spend now and local Qwen did not write \
+             it. The packet carries the summary from before.",
+            planned.from.service
+        )
+    })
 }
 
 /// #433: a stable content hash of `turns` (each one's role, text and outcome), so a cached
@@ -435,8 +467,9 @@ pub fn open_questions(rows: &[JobRow]) -> Vec<String> {
 /// rolling summary the outgoing model rewrites, checked by `packet::checked_summary` (asked once
 /// more when it leaves out a link or an open question the core logged for the thread,
 /// `open_questions`; the outgoing model is told the open questions, since a queued ask is not
-/// among the turns it saw). When the outgoing model cannot be reached, or its pool may not
-/// spend (`ctx.may_spend`), the earlier summary is kept as it is.
+/// among the turns it saw). When the outgoing model's pool may not spend (`ctx.may_spend`),
+/// local Qwen rewrites it instead. When the model asked cannot be reached, or neither may be
+/// asked, the earlier summary is kept as it is.
 fn plan_move(
     store: &ThreadStore,
     handoff_id: &str,
@@ -490,9 +523,9 @@ fn plan_move(
     let mut links: Vec<String> = turns.iter().flat_map(|t| links_in(&t.text)).collect();
     links.extend(links_in(message));
     let questions = open_questions(&rows);
-    let rewritten = if unchanged && covered == Some(now) {
+    let (rewritten, unwritten) = if unchanged && covered == Some(now) {
         // #428: no new turn since the summary: it is reused, and no model is asked.
-        None
+        (None, false)
     } else {
         rewrite_summary(
             store,
@@ -526,16 +559,20 @@ fn plan_move(
         covers_hash,
         spent,
         called,
+        unwritten,
     })
 }
 
-/// FD-6, FD-7 (#428): the outgoing model rewrites the summary `earlier`, which covers the
+/// FD-6, FD-7 (#428): the outgoing model, or local Qwen in its place, rewrites the summary `earlier`, which covers the
 /// first `covered` of the thread's turns: it is sent only the turns since (answered ones; every
 /// one when there is no summary yet), or, for a summary stored before #428, the turns since the
 /// last move. Returns the new
 /// summary, which covers every turn of the thread, with what its calls spent (FD-11; the second
-/// ask's too when it answered), or None when the model cannot be reached
-/// or its pool may not spend (`ctx.may_spend`, AUTO-1; nothing is sent).
+/// ask's too when it answered), or None when the model asked cannot be reached; and, second,
+/// whether it is None because the outgoing pool may not spend. When the
+/// outgoing pool may not spend (`ctx.may_spend`, AUTO-1) the same request goes to local Qwen, if
+/// the chat is not on it, its URL and model are set and its pool may spend; else None and
+/// nothing is sent.
 #[allow(clippy::too_many_arguments)]
 fn rewrite_summary(
     store: &ThreadStore,
@@ -547,12 +584,20 @@ fn rewrite_summary(
     links: &[String],
     questions: &[String],
     ctx: &AnswerContext,
-) -> Result<Option<(String, Spent)>, CoreError> {
-    if !(ctx.may_spend)(&from.service) {
-        return Ok(None);
-    }
-    let summary = match adapter_for(&from.service, ctx) {
-        Ok(outgoing) => {
+) -> Result<(Option<(String, Spent)>, bool), CoreError> {
+    let may_spend = (ctx.may_spend)(&from.service);
+    let (service, model) = if may_spend {
+        (from.service.as_str(), from.model.as_str())
+    } else {
+        match (ctx.qwen_base_url, ctx.qwen_model) {
+            (Some(_), Some(model)) if from.service != "qwen" && (ctx.may_spend)("qwen") => {
+                ("qwen", model)
+            }
+            _ => return Ok((None, true)),
+        }
+    };
+    let summary = match adapter_for(service, ctx) {
+        Ok(writer) => {
             let (system, since_move) = context(store, handoff_id)?;
             let mut asked: Vec<Turn> = match covered {
                 Some(covered) => thread_turns
@@ -584,7 +629,7 @@ fn rewrite_summary(
                 role: "user".to_string(),
                 text: ask,
             });
-            match outgoing.send(&from.model, &system, &asked) {
+            match writer.send(model, &system, &asked) {
                 Ok(first) => {
                     let spent = Cell::new(Spent::of(&first));
                     let mut again = |missing: &[String]| -> String {
@@ -600,7 +645,7 @@ fn rewrite_summary(
                                 missing.join(", ")
                             ),
                         });
-                        outgoing.send(&from.model, &system, &turns).map_or_else(
+                        writer.send(model, &system, &turns).map_or_else(
                             |_| first.text.clone(),
                             |a| {
                                 spent.set(spent.get().add(Spent::of(&a)));
@@ -617,7 +662,8 @@ fn rewrite_summary(
         }
         Err(_) => None,
     };
-    Ok(summary)
+    let unwritten = !may_spend && summary.is_none();
+    Ok((summary, unwritten))
 }
 
 /// Store the rolling summary (replaced, never stacked). The row also carries the running total
@@ -873,17 +919,20 @@ pub(crate) fn route_alone(route: ChatRoute) -> ChatReply {
         moved_from: None,
         moved_why: None,
         fallback: None,
+        summary_note: None,
         packet: None,
+        handoff_note: None,
     }
 }
 
 /// WAIT-1: a Claude handoff that could not be added to Waiting on you is still handed off
-/// (FD-8): the ask does not fail, and in a moved chat the move is stored by then. Stderr gets one
-/// line with the store's error, which names the file and never the prompt.
-fn listed(added: Result<(), CoreError>) {
-    if let Err(e) = added {
-        eprintln!("switchboard: this Claude handoff is not in Waiting on you: {e}");
-    }
+/// (FD-8): the ask does not fail, and in a moved chat the move is stored by then. The reply
+/// carries the line this returns (`handoff_note`), with the store's error, which names the file
+/// and never the prompt.
+fn listed(added: Result<(), CoreError>) -> Option<String> {
+    added
+        .err()
+        .map(|e| format!("This handoff could not be added to Waiting on you: {e}"))
 }
 
 /// `fallback`: the fallback's reason and the route it waited on (#377, #427).
@@ -906,8 +955,10 @@ fn answer(
     let ChatPick::Service { service, model } = &route.pick else {
         // A Claude handoff: nothing is sent to it. In an open chat it is a move.
         let (Some(id), Some(from)) = (handoff_id, open) else {
-            listed(add_handoff(ctx.data_dir, message, SystemClock.now()));
-            return Ok(route_alone(route));
+            return Ok(ChatReply {
+                handoff_note: listed(add_handoff(ctx.data_dir, message, SystemClock.now())),
+                ..route_alone(route)
+            });
         };
         // #428, #433: the move stores a Claude model only when one was chosen: the route's
         // (named in the ask or by its kind), else the thread's earlier one; else none.
@@ -924,7 +975,7 @@ fn answer(
         let planned = plan_move(&store, id, from, message, why, ctx)?;
         record_move(&store, id, &planned, (CLAUDE_LANE, to.as_deref()))?;
         let prompt = format!("{}\n\nAsk\n{message}", packet::as_prompt(&planned.packet));
-        listed(add_chat_handoff(
+        let note = listed(add_chat_handoff(
             ctx.data_dir,
             id,
             &prompt,
@@ -933,8 +984,10 @@ fn answer(
         return Ok(ChatReply {
             handoff_id: Some(id.to_string()),
             moved_from: Some(moved_from(&planned.from)),
+            summary_note: summary_note(&planned),
             moved_why: Some(planned.why),
             packet: Some(prompt),
+            handoff_note: note,
             ..route_alone(route)
         });
     };
@@ -997,10 +1050,12 @@ fn answer(
         handoff: answer.handoff,
         queued: None,
         moved_from: planned.as_ref().map(|p| moved_from(&p.from)),
+        summary_note: planned.as_ref().and_then(summary_note),
         moved_why: planned.map(|p| p.why),
         fallback: fallback.map(str::to_string),
         packet: None,
         claude_label: None,
+        handoff_note: None,
         route,
     })
 }

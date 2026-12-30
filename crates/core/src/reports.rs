@@ -270,7 +270,7 @@ pub fn from_thread(thread_id: &str, rows: &[JobRow]) -> Report {
     let last = kept
         .iter()
         .rev()
-        .find(|r| r.role.as_deref() != Some(SUMMARY_ROLE))
+        .find(|r| !matches!(r.role.as_deref(), Some(SUMMARY_ROLE | LABELLER_ROLE)))
         .copied();
 
     Report {
@@ -299,6 +299,8 @@ pub fn from_thread(thread_id: &str, rows: &[JobRow]) -> Report {
 const MOVE_ROLE: &str = "move";
 /// The `role` of a front door thread's rolling summary row (`frontdoor::answer::SUMMARY_ROLE`).
 const SUMMARY_ROLE: &str = "summary";
+/// The `role` of a front door thread's labeller row (`frontdoor::answer::LABELLER_ROLE`).
+const LABELLER_ROLE: &str = "labeller";
 /// The lane of a move row to a Claude handoff (`frontdoor::answer::CLAUDE_LANE`).
 const CLAUDE_LANE: &str = "claude";
 /// #433: the model a work-tree line shows for a Claude handoff Switchboard chose no model for.

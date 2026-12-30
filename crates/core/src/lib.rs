@@ -26,6 +26,7 @@ pub mod github;
 pub mod guarded;
 pub mod it;
 pub mod joblog;
+pub mod line_file;
 pub mod lock;
 pub mod parity;
 pub mod platform;

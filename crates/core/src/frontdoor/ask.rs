@@ -2,6 +2,10 @@
 //! MCP's `ask` all route and answer here (FD-1, FD-11); "Send as a fleet job" (FD-12) is
 //! `send_as_job`. A dry run routes and stops: nothing is sent, stored or spent.
 //!
+//! FD-4: when an ask needs the router, `ask_on` reads the ledger's and the chat threads' rows
+//! once and the router picks by them (`router::route_with_rows`). An open chat that stays on its
+//! model asks no router, so its follow-ups read none.
+//!
 //! The local Qwen fallback (FD-3) is applied in `ask_on` and nowhere else, so the window, the
 //! CLI and MCP share it. On a dry run the CLI prints `Asked.budget_snapshot` as
 //! `budget snapshot: stale (...)` and each `Asked.refresh_first` line as it is. `send_as_job` is
@@ -12,14 +16,18 @@
 use super::adapters::{ChatTransport, HttpChatTransport};
 use super::answer::{self, AnswerContext, ChatReply};
 use super::chat;
-use super::labeller::SmallLabeller;
+use super::labeller::{LabelSpent, SmallLabeller};
+use super::rating_log::rating_id;
 use super::router;
-use super::thread::ThreadStore;
+use super::thread::{is_turn, ThreadStore};
 use crate::abilities::{AbilitiesIndex, FleetModels};
 use crate::fleet::FleetBridge;
 use crate::it::Loadout;
-use crate::CoreError;
+use crate::joblog::{self, JobRow, RowSource};
+use crate::{reports, CoreError};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// What one ask came to: the Chat view's reply (the route, and the answer when one was made),
@@ -65,6 +73,61 @@ fn summary_allowed(fleet: &FleetBridge, service: &str) -> bool {
     })
 }
 
+/// FD-4: a thread's rows with each thumbs row given the cost of the answer it rates, found by
+/// `rating_log::rating_id`. A stored thumbs row has no cost of its own, and the router takes the
+/// cheapest model by the cost on the rated rows.
+fn with_answer_costs((handoff_id, mut rows): (String, Vec<JobRow>)) -> Vec<JobRow> {
+    let costs: HashMap<String, f64> = (0..)
+        .zip(rows.iter().filter(|row| is_turn(row)))
+        .filter_map(|(turn, row)| Some((rating_id(&handoff_id, turn), row.cost_usd?)))
+        .collect();
+    for row in &mut rows {
+        if row.rating.is_some() && row.cost_usd.is_none() {
+            row.cost_usd = row.id.as_ref().and_then(|id| costs.get(id)).copied();
+        }
+    }
+    rows
+}
+
+/// FD-4: the rows the router picks by: the ledger's, then every chat thread's, each thumbs row
+/// with its answer's cost (`with_answer_costs`). A ledger that
+/// cannot be read gives no ledger rows and a thread that cannot be read is skipped, so this
+/// never fails an ask.
+fn routing_rows(
+    fleet: &FleetBridge,
+    data_dir: &Path,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<JobRow> {
+    let named = env(reports::FLEET_STATE_DIR_ENV).map(OsString::from);
+    let state = reports::state_dir(fleet.root(), named.as_deref());
+    let events = joblog::read_ledger(&joblog::ledger_files(fleet.root(), &state));
+    let chat: Vec<JobRow> = reports::thread_rows(data_dir)
+        .into_iter()
+        .flat_map(with_answer_costs)
+        .collect();
+    joblog::read_all(&events.unwrap_or_default(), &chat)
+}
+
+/// FD-2, FD-11: the row of a paid labeller call on `thread`: what it spent, and no kind, text
+/// or outcome, so it is no turn and the router does not count it.
+fn label_row(spent: LabelSpent, thread: &str) -> JobRow {
+    JobRow {
+        role: Some(answer::LABELLER_ROLE.to_string()),
+        lane: Some(spent.service),
+        model: Some(spent.model),
+        tokens_in: spent.tokens_in,
+        tokens_out: spent.tokens_out,
+        tokens: spent
+            .tokens_in
+            .zip(spent.tokens_out)
+            .map(|(tokens_in, tokens_out)| tokens_in.saturating_add(tokens_out)),
+        cost_usd: spent.cost_usd,
+        handoff_id: Some(thread.to_string()),
+        source: RowSource::Chat,
+        ..JobRow::default()
+    }
+}
+
 /// `ask` over its seams. The route is `chat::route_in_thread_on` with the real router; a wait
 /// for budget then falls back to the local Qwen lane when it is up (`chat::qwen_fallback_on`,
 /// FD-3). Unless `dry_run`, `answer` then answers it and stores the turn; a dry run's reply is
@@ -83,8 +146,10 @@ pub fn ask_on(
     dry_run: bool,
     seams: &Seams,
 ) -> Result<Asked, CoreError> {
+    // Asked at most once, and not for an open chat that stays on its model or moves back to it.
     let router = |message: &str, index: &_, gate: &dyn router::BudgetGate, complexity| {
-        router::route(message, index, gate, complexity, seams.small)
+        let rows = routing_rows(fleet, data_dir, seams.env);
+        router::route_with_rows(message, index, gate, complexity, seams.small, &rows)
     };
     let complexity = chat::estimate_complexity(message);
     if dry_run {
@@ -126,9 +191,11 @@ pub fn ask_on(
     )?;
     let fallback = chat::qwen_fallback_on(fleet, seams.machine, &route, seams.qwen_up)?;
     let qwen = answer::qwen_base_url(fleet, seams.machine);
+    let qwen_model = answer::qwen_model(fleet, seams.machine);
     let ctx = AnswerContext {
         data_dir,
         qwen_base_url: qwen.as_deref(),
+        qwen_model: qwen_model.as_deref(),
         env: seams.env,
         transport: seams.transport,
         may_spend: &|service| summary_allowed(fleet, service),
@@ -137,6 +204,14 @@ pub fn ask_on(
         Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx)?,
         None => answer::answer_route(route, message, handoff_id, &ctx)?,
     };
+    if let Some(spent) = seams.small.and_then(|small| small.take_spent()) {
+        if let Some(thread) = reply.handoff_id.as_deref() {
+            let row = label_row(spent, thread);
+            if let Err(e) = ThreadStore::new(data_dir).append(thread, &row) {
+                eprintln!("switchboard: the labeller's call was not logged: {e}");
+            }
+        }
+    }
     Ok(Asked {
         reply,
         dry_run,
@@ -231,11 +306,13 @@ pub fn send_as_job(
         return send(request);
     };
     let qwen = answer::qwen_base_url(fleet, FleetModels::local_machine().as_deref());
+    let qwen_model = answer::qwen_model(fleet, FleetModels::local_machine().as_deref());
     let env = |name: &str| std::env::var(name).ok();
     let transport = || -> Box<dyn ChatTransport> { Box::new(HttpChatTransport::new()) };
     let ctx = AnswerContext {
         data_dir,
         qwen_base_url: qwen.as_deref(),
+        qwen_model: qwen_model.as_deref(),
         env: &env,
         transport: &transport,
         may_spend: &|service| summary_allowed(fleet, service),

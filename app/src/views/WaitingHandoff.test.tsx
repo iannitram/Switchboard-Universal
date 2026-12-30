@@ -12,7 +12,7 @@ const mockCall = vi.mocked(call);
 
 const PROMPT = "Summary\nMonads.\n\nAsk\nrefactor it";
 const ITEM: WaitingItemData = {
-  what: "Open the Claude handoff: refactor it",
+  what: "Open a Claude handoff",
   why: "A chat was handed to Claude and is not opened yet (FD-8).",
   source: { Handoff: { handoff_id: "ask-0123" } },
   link: "handoff:ask-0123",

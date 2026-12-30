@@ -439,7 +439,7 @@ fn a_refused_merge_item_goes_when_its_pr_merges_or_closes() {
         100,
     )
     .unwrap();
-    let handoff = switchboard_core::waiting::handoff_item("h-1", "a handoff", 50);
+    let handoff = switchboard_core::waiting::handoff_item("h-1", 50);
     local.add(handoff.clone()).unwrap();
     let with = |number: u64, state: &str| PullRequest {
         number,

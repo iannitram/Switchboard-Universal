@@ -46,9 +46,9 @@ fn whats(items: &[Item]) -> Vec<&str> {
 #[test]
 fn a_handoff_not_yet_opened() {
     assert_eq!(
-        handoff_item("h-42", "Plan the backup restore", NOW),
+        handoff_item("h-42", NOW),
         Item {
-            what: "Open the Claude handoff: Plan the backup restore".to_string(),
+            what: "Open a Claude handoff".to_string(),
             why: "A chat was handed to Claude and is not opened yet (FD-8).".to_string(),
             source: Source::Handoff {
                 handoff_id: "h-42".to_string()
@@ -180,7 +180,7 @@ fn a_missing_store_loads_empty_and_is_not_created() {
 fn added_items_load_back_in_the_order_added() {
     let d = data_dir("add");
     let store = LocalItems::new(&d);
-    let a = handoff_item("h-1", "First ask", NOW);
+    let a = handoff_item("h-1", NOW);
     let b = item("Land the deepseek pool edit", NOW + 5, pool("deepseek"));
     store.add(a.clone()).unwrap();
     store.add(b.clone()).unwrap();

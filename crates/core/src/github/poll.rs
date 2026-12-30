@@ -432,17 +432,18 @@ impl Poller<'_> {
             }
             match &stored {
                 Some(old) => match unchanged(self.transport, repo, old.etag.as_deref()) {
-                    Ok((true, etag)) => {
-                        let mut snap = old.clone();
+                    // Set on the snapshot in the file now: another writer may have saved
+                    // one since `old` was read.
+                    Ok((true, etag)) => match self.store.change(repo, |snap| {
                         snap.read_at = now;
-                        snap.etag = etag;
-                        match self.store.save(&snap) {
-                            Ok(()) => read.push(repo.clone()),
-                            Err(e) => {
-                                first_error.get_or_insert(e);
-                            }
+                        snap.etag = etag.clone();
+                        true
+                    }) {
+                        Ok(_) => read.push(repo.clone()),
+                        Err(e) => {
+                            first_error.get_or_insert(e);
                         }
-                    }
+                    },
                     Ok((false, etag)) => match self.read_one(repo, etag) {
                         Ok(()) => read.push(repo.clone()),
                         Err(e) => {

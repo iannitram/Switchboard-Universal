@@ -452,27 +452,28 @@ fn detail(err: CoreError) -> String {
 /// One JSON line appended to `log`, its parent folders created first. Gives back the way to
 /// take the line off again.
 fn append_line<'a>(log: &'a std::path::Path, row: &Value) -> Result<LedgerUndo<'a>, CoreError> {
-    use std::io::Write;
     let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", log.display()));
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
     }
-    let len = match std::fs::metadata(log) {
-        Ok(meta) if meta.is_file() => Some(meta.len()),
-        Ok(_) => None,
-        Err(_) => None,
-    };
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log)
-        .map_err(io)?;
-    let line = format!("{row}\n");
-    if let Err(e) = file.write_all(line.as_bytes()) {
+    let len = file_len(log);
+    if let Err(e) = crate::line_file::append(log, &[row.to_string()]) {
+        // Nothing was written (a folder or a read-only file in the way): nothing to take back.
+        if file_len(log) == len {
+            return Err(e);
+        }
         let stuck: Vec<String> = LedgerUndo { log, len }.undo().err().into_iter().collect();
-        return Err(with_undo_failures(io(e), stuck));
+        return Err(with_undo_failures(e, stuck));
     }
     Ok(LedgerUndo { log, len })
+}
+
+/// The length of the file at `path`; `None` when there is no file there.
+fn file_len(path: &std::path::Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|meta| meta.is_file())
+        .map(|meta| meta.len())
 }
 
 /// Write `text` to `path` whole through `lock::write_whole`, so a failed write never leaves a

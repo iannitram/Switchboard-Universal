@@ -3,14 +3,15 @@
 //! an item whose source clears drops at the next read (WAIT-3).
 //!
 //! `Source` names the kinds: CalDAV task (U7), needing-me issue or PR, review FAIL, ladder at
-//! Fable, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
+//! Fable, a PR with no PASS after 2 reviews, handoff, guarded action, IT ticket, refused backup, stale priority copy, pool edit
 //! (U5) and a runner's owner step. `load` merges, newest first, the snapshot's items, the local
 //! ones, the priority copy's and the runner's open steps (`runner_items`). Items no snapshot
 //! holds are kept in `<data>/waiting/local.json` (`LocalItems`), and every change to it is one
 //! read, change and write under the file's lock. A Claude handoff is added by `add_handoff`, or
 //! by `add_chat_handoff` for a chat that moved, with its prompt kept in
 //! `<data>/waiting/handoffs.json`, and taken out by `open_handoff` (FD-8). The prompt is kept
-//! nowhere else and is never printed. A handoff leaves only by being opened. No
+//! nowhere else and is never printed. A handoff leaves by being opened, or after
+//! `HANDOFF_EXPIRY_DAYS` unopened: the reads leave it out and the next one kept removes it. No
 //! face builds CalDAV items yet, and only tests call `tick_caldav` and `from_caldav`. An item's
 //! `since` is the read that first showed it: `record_seen` keeps those times in
 //! `<data>/waiting/seen.json` and `carry_seen` gives them back to a read (WAIT-3).
@@ -47,6 +48,11 @@ pub enum Source {
     },
     /// A PR whose review ladder reached Fable.
     LadderAtFable {
+        repo: String,
+        pr: u64,
+    },
+    /// A PR with no PASS after its 2 reviews.
+    LadderOut {
         repo: String,
         pr: u64,
     },
@@ -188,10 +194,40 @@ pub fn from_snapshots(snaps: &[RepoSnapshot]) -> Vec<Item> {
     items
 }
 
-/// WAIT-1, FD-8: a Claude handoff not yet opened; `summary` is the chat's one-line ask.
-pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
+/// WAIT-1, IT-4: the item of a PR with no PASS after its 2 reviews, closing `issue`. With
+/// `bug_filed` it links to a search for the bug's title: the queue gives the number later.
+pub fn ladder_out_item(repo: &str, pr: u64, issue: u64, bug_filed: bool, at: UnixSeconds) -> Item {
+    let (why, link, action) = if bug_filed {
+        (
+            format!("No PASS after 2 reviews. A bug was filed in {repo}."),
+            format!("https://github.com/{repo}/issues?q=is%3Aissue+in%3Atitle+%22PR+{pr}+has+no+PASS+after+2+reviews%22"),
+            "Open bug",
+        )
+    } else {
+        (
+            format!("No PASS after 2 reviews. No bug was filed: issue #{issue} does not carry exactly one feature: label."),
+            format!("https://github.com/{repo}/pull/{pr}"),
+            "Open PR",
+        )
+    };
     Item {
-        what: format!("Open the Claude handoff: {summary}"),
+        what: format!("Review {repo}#{pr}"),
+        why,
+        source: Source::LadderOut {
+            repo: repo.to_string(),
+            pr,
+        },
+        link,
+        action: action.to_string(),
+        since: at,
+    }
+}
+
+/// WAIT-1, FD-8: a Claude handoff not yet opened. The ask's words are not shown: every role that
+/// can read Waiting on you sees the item.
+pub fn handoff_item(handoff_id: &str, at: UnixSeconds) -> Item {
+    Item {
+        what: "Open a Claude handoff".to_string(),
         why: "A chat was handed to Claude and is not opened yet (FD-8).".to_string(),
         source: Source::Handoff {
             handoff_id: handoff_id.to_string(),
@@ -200,6 +236,16 @@ pub fn handoff_item(handoff_id: &str, summary: &str, at: UnixSeconds) -> Item {
         action: "Open in Claude".to_string(),
         since: at,
     }
+}
+
+/// WAIT-1: the days a Claude handoff stays in the list unopened.
+pub const HANDOFF_EXPIRY_DAYS: i64 = 7;
+
+/// WAIT-1: true when `item` is a Claude handoff listed `HANDOFF_EXPIRY_DAYS` ago or more; no
+/// other source expires.
+pub fn handoff_expired(item: &Item, now: UnixSeconds) -> bool {
+    matches!(item.source, Source::Handoff { .. })
+        && now - item.since >= HANDOFF_EXPIRY_DAYS * 86_400
 }
 
 /// The handoff id of a handoff that has no chat thread, from its prompt: `ask-` and the prompt's
@@ -219,17 +265,6 @@ const HANDOFF_HOLDER: &str = "a change to the Claude handoffs";
 /// The prompts of the handoffs not yet opened, by handoff id.
 fn handoffs_file(data_dir: &Path) -> PathBuf {
     data_dir.join("waiting").join("handoffs.json")
-}
-
-/// The one line a handoff's item shows: the first line of the ask with text, at most 100
-/// characters. A moved chat's prompt is the packet and then the ask under `Ask`.
-fn ask_line(prompt: &str) -> String {
-    let ask = match prompt.rsplit_once("\n\nAsk\n") {
-        Some((packet, ask)) if packet.starts_with("Summary\n") => ask,
-        _ => prompt,
-    };
-    let line = ask.lines().map(str::trim).find(|line| !line.is_empty());
-    line.unwrap_or_default().chars().take(100).collect()
 }
 
 /// WAIT-1, FD-8: add the item of the handoff whose prompt is `prompt` and keep the prompt, under
@@ -257,16 +292,26 @@ fn keep_handoff(
     prompt: &str,
     now: UnixSeconds,
 ) -> Result<(), CoreError> {
-    let item = handoff_item(key, &ask_line(prompt), now);
+    let item = handoff_item(key, now);
     crate::state_file::change(
         &handoffs_file(data_dir),
         LOCAL_LOCK_WAIT,
         Some(HANDOFF_HOLDER),
         |prompts: &mut BTreeMap<String, String>| {
             let local = LocalItems::new(data_dir);
+            let mut expired = false;
+            for old in local.load()? {
+                if let Source::Handoff { handoff_id } = &old.source {
+                    if handoff_expired(&old, now) {
+                        local.remove(&old.source)?;
+                        prompts.remove(handoff_id);
+                        expired = true;
+                    }
+                }
+            }
             if prompts.get(key).map(String::as_str) == Some(prompt) {
                 local.add_new(item)?;
-                return Ok(((), false));
+                return Ok(((), expired));
             }
             local.add(item)?;
             prompts.insert(key.to_string(), prompt.to_string());
@@ -704,7 +749,8 @@ pub fn load(data_dir: &Path) -> Result<Vec<Item>, CoreError> {
 /// (`runner_items`). The snapshot's items keep the `since` `seen.json` gives them (`carry_seen`).
 pub fn load_at(data_dir: &Path, now: UnixSeconds) -> Result<Vec<Item>, CoreError> {
     let snaps = SnapshotStore::new(data_dir).load_all()?;
-    let local = LocalItems::new(data_dir).load()?;
+    let mut local = LocalItems::new(data_dir).load()?;
+    local.retain(|item| !handoff_expired(item, now));
     Ok(merge(vec![
         carry_seen(data_dir, from_snapshots(&snaps)),
         local,

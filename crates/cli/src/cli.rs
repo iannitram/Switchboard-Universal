@@ -682,10 +682,13 @@ fn refresh_one(
     let old = store.load(repo).ok().flatten();
     let old_etag = old.as_ref().and_then(|snap| snap.etag.as_deref());
     let (same, etag) = poll::unchanged(transport, repo, old_etag)?;
-    if let (true, Some(mut snap)) = (same, old) {
-        snap.read_at = clock.now();
-        snap.etag = etag;
-        store.save(&snap)?;
+    if same && old.is_some() {
+        let now = clock.now();
+        store.change(repo, |snap| {
+            snap.read_at = now;
+            snap.etag = etag.clone();
+            true
+        })?;
         return Ok("unchanged");
     }
     Poller {
@@ -696,10 +699,10 @@ fn refresh_one(
     }
     .refresh_all()?;
     // Keep the ETag this check answered, so the next refresh can say `unchanged` (GH-2).
-    if let Some(mut snap) = store.load(repo)? {
-        snap.etag = etag;
-        store.save(&snap)?;
-    }
+    store.change(repo, |snap| {
+        snap.etag = etag.clone();
+        true
+    })?;
     Ok("refreshed")
 }
 

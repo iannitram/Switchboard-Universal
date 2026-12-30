@@ -3,9 +3,9 @@
 //! format fleet-state will carry later (`chat-sync`, After 1.0).
 
 use crate::joblog::JobRow;
+use crate::line_file;
 use crate::lock::FileLock;
 use crate::CoreError;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,6 +17,16 @@ pub const THREAD_LOCK_WAIT: Duration = Duration::from_secs(10);
 /// implicit signal, a summary or a move).
 pub fn is_turn(row: &JobRow) -> bool {
     matches!(row.role.as_deref(), Some("user") | Some("assistant"))
+}
+
+/// `rows` as the lines of the thread file at `path`.
+fn lines_of(path: &Path, rows: &[JobRow]) -> Result<Vec<String>, CoreError> {
+    rows.iter()
+        .map(|row| {
+            serde_json::to_string(row)
+                .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))
+        })
+        .collect()
 }
 
 pub struct ThreadStore {
@@ -66,36 +76,14 @@ impl ThreadStore {
     /// Append `rows` to the thread's file (created on first write). The caller holds the lock.
     fn append_unlocked(&self, handoff_id: &str, rows: &[JobRow]) -> Result<(), CoreError> {
         let path = self.file(handoff_id);
-        let mut text = String::new();
-        for row in rows {
-            text.push_str(
-                &serde_json::to_string(row)
-                    .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))?,
-            );
-            text.push('\n');
-        }
-        let io_err = |e: std::io::Error| CoreError::Io(format!("{}: {e}", path.display()));
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .map_err(io_err)?;
-        file.write_all(text.as_bytes()).map_err(io_err)
+        line_file::append(&path, &lines_of(&path, rows)?)
     }
 
-    /// Write `rows` as the whole thread file (`lock::write_whole`), so a reader never sees half
+    /// Write `rows` as the whole thread file (`line_file::rewrite`), so a reader never sees half
     /// a file. The caller holds the lock.
     fn rewrite_unlocked(&self, handoff_id: &str, rows: &[JobRow]) -> Result<(), CoreError> {
         let path = self.file(handoff_id);
-        let mut text = String::new();
-        for row in rows {
-            text.push_str(
-                &serde_json::to_string(row)
-                    .map_err(|e| CoreError::Parse(format!("{}: {e}", path.display())))?,
-            );
-            text.push('\n');
-        }
-        crate::lock::write_whole(&path, text.as_bytes())
+        line_file::rewrite(&path, &lines_of(&path, rows)?)
     }
 
     /// Append one row to the thread's file (created on first write), under the thread's lock.
@@ -182,16 +170,11 @@ impl ThreadStore {
     pub fn read(&self, handoff_id: &str) -> Result<Vec<JobRow>, CoreError> {
         check_id(handoff_id)?;
         let path = self.file(handoff_id);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(CoreError::Io(format!("{}: {e}", path.display()))),
-        };
-        text.lines()
-            .enumerate()
-            .map(|(i, line)| {
-                serde_json::from_str::<JobRow>(line).map_err(|e| {
-                    CoreError::Parse(format!("{}: line {}: {e}", path.display(), i + 1))
+        line_file::read(&path)?
+            .into_iter()
+            .map(|(number, line)| {
+                serde_json::from_str::<JobRow>(&line).map_err(|e| {
+                    CoreError::Parse(format!("{}: line {number}: {e}", path.display()))
                 })
             })
             .collect()
