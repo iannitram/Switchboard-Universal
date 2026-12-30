@@ -452,8 +452,7 @@ fn touch_if_mine(path: &Path, token: &str) -> bool {
         .open(path)
     else {
         return false;
-    }
-    ;
+    };
     let mut text = String::new();
     if file.read_to_string(&mut text).is_err() || Holder::parse(&text).token != token {
         return false;
