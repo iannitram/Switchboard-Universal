@@ -36,6 +36,13 @@ modules:
 - mcp-reply-budget: crates/cli/src/mcp.rs (present)
 - cli-setup-doctor: crates/cli/src/setup.rs (present)
 - cli-setup-doctor: crates/core/src/platform.rs (present)
+- roadmap-cli-faces: crates/cli/src/cli_roadmap.rs (present)
+- unit-frontier-claim-cli: crates/cli/src/cli_unit.rs (present)
+- unit-build-land-cli: crates/cli/src/cli_unit.rs (present)
+- bug-loop-cli: crates/cli/src/cli_bug.rs (present)
+- runner-waiting-score-cli: crates/cli/src/cli_score.rs (present)
+- runner-waiting-score-cli: crates/core/src/fleet.rs (present)
+- runner-waiting-score-cli: crates/core/src/runner/engine.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -105,7 +112,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Repos.tsx` · present · CORE-5, SKY-9: `Repos`, the Settings picker for the repos to watch (`repos_get`, `repos_save`), showing the core's note when a save takes repos off the list.
 
 ### core-fleet
-`crates/core/src/fleet.rs` · present · CORE-1, CORE-2, AUTO-1: `FleetBridge` runs the pipeline's `fleet.py <cmd> --json` and parses it; a failure is a `FleetError`, kept in `FleetErrorLog`, never a guessed value; `clean_child_env` cleans a child's environment.
+`crates/core/src/fleet.rs` · present · CORE-1, CORE-2, AUTO-1: `FleetBridge` runs `fleet.py <cmd> --json` (`run_json`, `run_status`, and `run_outcome` preserving JSON on non-zero `fleet pick` exits); failures are `FleetError`s, never guessed values; `clean_child_env` scrubs child env.
 
 ### core-fleet-errors
 `crates/core/src/fleet_errors.rs` · present · CORE-2, IT-2: the recorded fleet errors in `<data>/fleet-errors.jsonl`, the last 50; `record` appends one, `load` reads newest first and counts unreadable lines in `Recorded`.
@@ -305,7 +312,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/runner/spec.rs` · present · runner-spec node: the workflow document types (`Spec`, `Step`, `Actor`, `Scorer`) and their `load`, `parse` and `Spec::validate`, which run no command; `switchboard spec validate` calls `load`.
 
-`crates/core/src/runner/engine.rs` · present · runner-engine node: `Engine::step` runs a unit's next step and saves its state, answering a `StepReport`; callers give a `StepRunner` and a `Checker` (`BasicChecks`), and pipeline commands go through `FleetBridge`.
+`crates/core/src/runner/engine.rs` · present · runner-engine node: `Engine::step` runs a unit's next step and saves its state (`StepReport`); callers give a `StepRunner` and `Checker` (`BasicChecks`), and pipeline commands run via `FleetBridge::run_outcome` keeping JSON on non-zero `pick` exits.
 
 `crates/core/src/runner/state.rs` · present · runner-engine node: `RunState` (state, failures, pending retry, halt) and `StateStore`, one JSON file per spec and unit, so a restart resumes at the same step.
 
@@ -325,7 +332,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 `crates/core/src/unit/frontier.rs` · present · unit-frontier node: pure `frontier` (open, unclaimed units with every blocker resolved) and `next` over `Inputs`, `EMPTY_EXIT`; called by `runner::roadmap_run`, no face yet.
 
-`crates/core/src/unit/claim.rs` · present · unit-claim node: the claim file on the fleet-state branch as a unit's lock, mirrored to GitHub (`Store`, `Mirror`, `Activity`, `claim`, `release`, `reap`, `reconcile`); no face calls it yet.
+`crates/core/src/unit/claim.rs` · present · unit-claim node: the claim file on the fleet-state branch as a unit's lock, mirrored to GitHub (`Store` with `existing` and `list`, `Mirror`, `Activity`, `claim`, `release`, `reap`, `reconcile`), driven by `switchboard unit` and `switchboard bug`.
 
 `crates/core/src/unit/job.rs` · present · unit-job node: `read_node`, `build` and `write` make the fleet job and brief of a claimed unit from its node spec, with the code map lines of its entries (`code_map_lines`); no face calls it yet.
 
@@ -341,9 +348,13 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
-`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, `roadmap lint`.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `waiting list` and `score`, hands other commands to `cli.rs`, and serves the MCP read core.
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, and `USAGE`.
 `crates/cli/src/setup.rs` · present · Transactional `switchboard setup` (MCP client config plan, diff, backup, atomic write, re-read validation and rollback via `platform::mcp_client_paths`) and `switchboard doctor` stdio check.
+`crates/cli/src/cli_roadmap.rs` · present · CLI faces for `switchboard roadmap` (`lint`, `units`, `wire` and `drift`) over `roadmap::{lint,graph,units,drift}`, `sky::features` and `SnapshotStore`.
+`crates/cli/src/cli_unit.rs` · present · CLI faces for `switchboard unit` (`frontier`, `next`, `claim`, `release`, `job`, `red-check`, `codemap-check`, `open-pr` and `resolve`) over `unit::{frontier,claim,job,proof,land}` and `sky::codemap`.
+`crates/cli/src/cli_bug.rs` · present · CLI faces for all fourteen `switchboard bug` subcommands (`scan`, `capture`, `validate`, `owner`, `dedupe`, `record`, `archive`, `next`, `job`, `attempts`, `lesson-check`, `signature-check`, `status-row` and `sweep`).
+`crates/cli/src/cli_score.rs` · present · CLI faces for `switchboard waiting list` (open `RunnerItems` oldest first, exit 75 when empty) and `switchboard score sample` over `runner::score::score_sample`.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
