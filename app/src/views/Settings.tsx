@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, type CoreError, type CoreResult } from "../core";
+import { Repos } from "./Repos";
 
 // CORE-5: the Settings view. Shows the three paths, says which are not set, and saves them
 // through settings_get and settings_save (commands.rs). Plain text fields: no folder picker.
@@ -110,6 +111,7 @@ export function Settings() {
       </button>
       {saved && <p className="hint ok">Saved</p>}
       {saveError && <Failed error={saveError} />}
+      <Repos />
     </section>
   );
 }

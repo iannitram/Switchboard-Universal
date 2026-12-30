@@ -3,7 +3,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import pkg from "../package.json";
 
-export const ISSUES_URL = "https://github.com/iannitram/switchboard/issues/new";
+export const ISSUES_URL = "https://github.com/iannitram/Switchboard-Universal/issues/new";
 
 export function buildBugReportUrl(version: string, view: string): string {
   const params = new URLSearchParams({

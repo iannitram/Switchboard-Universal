@@ -80,6 +80,16 @@ pub fn is_cap_warning(warning: &Warning) -> bool {
         .is_some_and(|rest| rest.starts_with(CAP_START) && rest.ends_with(CAP_ENDING))
 }
 
+/// The warning for a ledger job id whose bare repo name matches two or more snapshots.
+pub fn ambiguous_warning(id: &str) -> Warning {
+    Warning {
+        file: id.to_string(),
+        reason: format!(
+            "{id}: the ledger names this job's repo without an owner and two repos have that name; the job is marked on neither"
+        ),
+    }
+}
+
 /// The warning for the fleet ledger `files` that `joblog::read_ledger` failed on with `error`:
 /// `reason` is the error's text, `file` the first file that fails when read alone (the first
 /// listed, should none fail a second time).

@@ -1,6 +1,6 @@
 # Roadmap: Switchboard
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 features:
 - core: The core and the fleet bridge, with the abilities index (release: 1.0)
@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7, the `runner` feature, Waves 1 to 13, and the first six nodes of Wave 14 (`#622`) are merged on `main`; fourteen nodes remain across Wave 14 (`labeller-no-thread`) and Waves 15 to 17 under "Build waves" below before stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 17 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -213,10 +213,10 @@ Waves **1 to 13** and the first six nodes of **Wave 14** (`handoff-neutral`, `ha
 | 11 | Done | IT ticket item repo attribution; weekly backup outcome preserved on Waiting record error | `it-ticket-repo`, `backup-record-error` | merged (`#590`) |
 | 12 | Done | Stale mentions cleanup, `settings::temp_path` removal, 7-view list sync, roadmap lint spec wording | `stale-mentions`, `settings-temp-path`, `view-list`, `lint-feature-node` | merged (`#590`) |
 | 13 | Done | 2-round review cap with budget gate, project bug + Waiting item at cap, PM batch rules, `AGENTS.md` prompt prefix, removal of `autopilot/instructions.rs` | `review-rounds`, `review-second-round`, `ladder-out-bug`, `planner-brief-rules`, `instruction-place-out`, `prompt-agents` | merged (`#622`) |
-| 14 | 6/7 Done | Neutral 7-day expiring handoffs, Qwen summary fallback, summary/handoff chat notes, paid labeller tally on thread (done) and threadless file (`labeller-no-thread` open) | Done: `handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`. **Open:** `labeller-no-thread` | `labeller-no-thread` (`#621`) is unblocked now |
-| 15 | Open | Open-only cap warnings, held-restore manifest re-check, ambiguous ownerless ledger warning, banner warning dedup, bug report repo URL, scoped confirm lock | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, then `confirm-lock-scope` | parallel except `held-restore-check` before `confirm-lock-scope` (`confirm.rs`) and `banner-warnings` before `confirm-lock-scope` (`commands.rs`) |
-| 16 | Open | Self-written `priority.json` (`picked: true`), unpicked repo filtering + `Taken off the list` notice in CLI and Settings, bundled `switchboard` CLI inside AppImage and argv handoff | `priority-write` -> `priority-unpick` -> `priority-cli` -> `priority-settings`; `appimage-cli-bundle` -> `appimage-cli-run` | priority chain sequential; `appimage-cli-bundle` parallel; `appimage-cli-run` after `priority-settings` (`commands.rs`, `main.rs`) |
-| 17 | Open | GitHub milestone hygiene: every open issue of a `release: 1.0` feature carries `1.0` | `milestone-1-0` | GitHub metadata verification task, no repo file edits |
+| 14 | Done | Neutral 7-day expiring handoffs, Qwen summary fallback, summary/handoff chat notes, paid labeller tally on thread and threadless `labelling-costs.jsonl` report | `handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`, `labeller-no-thread` | completed |
+| 15 | Done | Open-only cap warnings, held-restore manifest re-check, ambiguous ownerless ledger warning, banner warning dedup, bug report repo URL, scoped confirm lock | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, `confirm-lock-scope` | completed |
+| 16 | Done | Self-written `priority.json` (`picked: true`), unpicked repo filtering + `Taken off the list` notice in CLI and Settings, bundled `switchboard` CLI inside AppImage and argv handoff | `priority-write` -> `priority-unpick` -> `priority-cli` -> `priority-settings`; `appimage-cli-bundle` -> `appimage-cli-run` | completed |
+| 17 | Done | GitHub milestone hygiene: every open issue of a `release: 1.0` feature carries `1.0` | `milestone-1-0` | verified on GitHub |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

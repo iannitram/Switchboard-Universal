@@ -53,6 +53,10 @@ pub fn load(
             warnings,
         });
     }
+    let repos: Vec<String> = snaps.iter().map(|s| s.repo.clone()).collect();
+    for id in crate::sky::jobs::ambiguous_ids(&events, &repos) {
+        warnings.push(super::ambiguous_warning(&id));
+    }
     let model = model::build_from(data, &snaps, &events, now)?;
     let rows = model
         .constellations

@@ -21,7 +21,9 @@ REFUSAL = (
 DRY_RUN = (
     "+ cd app\n"
     "+ npm ci\n"
-    "+ env NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --bundles appimage\n"
+    "+ cargo build --release -p switchboard-cli\n"
+    "+ install -D ../target/release/switchboard src-tauri/binaries/switchboard-<host triple>\n"
+    "+ env NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --bundles appimage --config src-tauri/tauri.appimage.conf.json\n"
     "AppImage: target/release/bundle/appimage/ (dry run, nothing built)\n"
 )
 
@@ -83,6 +85,10 @@ class BuildAppImage(unittest.TestCase):
         self.assertEqual(conf["bundle"]["targets"], ["appimage"])
         self.assertEqual(conf["build"]["frontendDist"], "../dist")
         self.assertEqual(conf["build"]["beforeBuildCommand"], "npm run build")
+
+    def test_the_appimage_config_bundles_the_cli(self):
+        conf = json.loads((ROOT / "app" / "src-tauri" / "tauri.appimage.conf.json").read_text(encoding="utf-8"))
+        self.assertEqual(conf["bundle"]["externalBin"], ["binaries/switchboard"])
 
 
 if __name__ == "__main__":

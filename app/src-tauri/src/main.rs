@@ -149,6 +149,21 @@ fn autopilot_after_poll(
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some((path, cli_args)) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| commands::cli_beside(&exe, &args))
+    {
+        let code = match std::process::Command::new(path).args(cli_args).status() {
+            Ok(status) => status.code().unwrap_or(1),
+            Err(e) => {
+                eprintln!("switchboard: could not start the bundled command line: {e}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -242,6 +257,8 @@ fn main() {
             commands::settings_missing,
             commands::settings_get,
             commands::settings_save,
+            commands::repos_get,
+            commands::repos_save,
             commands::fleet_errors,
             commands::budget_rows,
             commands::budget_refresh,

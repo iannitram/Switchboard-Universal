@@ -96,7 +96,7 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      <sky | waiting | reports | errors | budget [--refresh] | loadout | settings | \
                      ask \"<text>\" [--dry-run] [--thread <id>] | \
                      ask_as_job <kind> \"<text>\" [--unmet <need>[,<need>]] [--thread <id>] | \
-                     rate <thread> <turn> <up|down> | queued | \
+                     rate <thread> <turn> <up|down> | queued | repos [set <owner/name>...] | \
                      star <repo>#<n> | refresh | backup <repo> | backup --all | archive <repo> | \
                      restore <repo> | confirm restore <owner/name> --into <owner/new-name> | \
                      drop <archive | restore> <repo> | merge <repo>#<pr> | set_pool_cap <pool> <cap> | \
@@ -563,6 +563,7 @@ pub fn run_with(
         },
         Some("waiting") => waiting(args.json),
         Some("queued") => queued_command(args.json),
+        Some("repos") => repos_command(&args, cwd, err),
         Some("reports") => reports(args.json, &filter),
         Some("errors") => errors_command(args.json),
         Some("spec") => spec_command(&args),
@@ -630,7 +631,8 @@ pub fn refresh_with(
         return die(
             ErrorCode::File,
             1,
-            "switchboard: refresh: no repos (no snapshot and no priority copy)".to_string(),
+            "switchboard: refresh: no repos to read (none is picked and no snapshot is stored)"
+                .to_string(),
             None,
             json,
             err,
@@ -1774,6 +1776,93 @@ fn queued_command(json: bool) -> ExitCode {
         ));
     }
     emit(&text)
+}
+
+/// CLI-1, SKY-9: `switchboard repos` lists the picked repos; `switchboard repos set <owner/name>...`
+/// writes `<data>/priority.json` through `github::live::pick` and names any repos taken off.
+fn repos_command(args: &super::Args, cwd: &Path, err: &mut dyn Write) -> ExitCode {
+    match args.command.get(1..) {
+        Some([]) => {
+            let data = match data_or_fail() {
+                Ok(data) => data,
+                Err(fail) => return exit_with(fail, args.json),
+            };
+            let copy = match switchboard_core::sky::priority::read(&data) {
+                Ok(copy) => copy,
+                Err(e) => {
+                    return exit_with(fail_core(&e, format!("switchboard repos: {e}")), args.json);
+                }
+            };
+            let (order, updated_at) = match copy {
+                Some(c) => (c.order, Some(c.updated_at)),
+                None => (Vec::new(), None),
+            };
+            if args.json {
+                return print_json(
+                    "repos",
+                    serde_json::to_string_pretty(&json!({
+                        "order": order,
+                        "updated_at": updated_at,
+                    })),
+                );
+            }
+            if order.is_empty() {
+                return emit("No repos are picked.\n");
+            }
+            let mut text = String::new();
+            for repo in &order {
+                text.push_str(&format!("{}\n", terminal_safe(repo)));
+            }
+            emit(&text)
+        }
+        Some([word, rest @ ..]) if word == "set" && !rest.is_empty() => {
+            if switchboard_core::rules::is_job_worktree(cwd) {
+                return die(
+                    ErrorCode::Refused,
+                    1,
+                    "switchboard repos: refused in a job worktree".to_string(),
+                    None,
+                    args.json,
+                    err,
+                );
+            }
+            let data = match data_or_fail() {
+                Ok(data) => data,
+                Err(fail) => return exit_with(fail, args.json),
+            };
+            let now = SystemClock.now();
+            let removed = match live::pick(&data, rest, now) {
+                Ok(removed) => removed,
+                Err(e) => {
+                    return exit_with(fail_core(&e, format!("switchboard repos: {e}")), args.json);
+                }
+            };
+            let line = live::taken_off_line(&removed);
+            if args.json {
+                if let Some(line) = &line {
+                    let _ = writeln!(err, "{}", terminal_safe(line));
+                }
+                return print_json(
+                    "repos",
+                    serde_json::to_string_pretty(&json!({
+                        "order": rest,
+                        "updated_at": now,
+                        "taken_off": removed,
+                    })),
+                );
+            }
+            let mut text = format!("Watching {} repo(s).\n", rest.len());
+            if let Some(line) = line {
+                text.push_str(&format!("{}\n", terminal_safe(&line)));
+            }
+            emit(&text)
+        }
+        _ => usage_failure(
+            "repos takes nothing, or set <owner/name>...",
+            args.json,
+            err,
+        ),
+    }
 }
 
 /// Validate a workflow document through the core; JSON failures retain an errors array.

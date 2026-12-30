@@ -30,7 +30,22 @@ if [ "$1" = "metadata" ] && [ -n "${FAKE_METADATA_TARGET:-}" ]; then
   printf '{"packages":[],"target_directory":"%s","version":1}\\n' "$FAKE_METADATA_TARGET"
   exit 0
 fi
+if [ "$1" = "build" ]; then
+  exit 0
+fi
 exit 101
+"""
+
+FAKE_RUSTC = """#!/usr/bin/env bash
+if [ "$1" = "--print" ] && [ "$2" = "host-tuple" ]; then
+  echo "x86_64-unknown-linux-gnu"
+  exit 0
+fi
+exit 1
+"""
+
+FAKE_INSTALL = """#!/usr/bin/env bash
+exit 0
 """
 
 
@@ -38,11 +53,11 @@ def run(*args, target=None, fake_target=None, metadata_target=None, cwd=None):
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        for name, text in (("npm", FAKE_NPM), ("cargo", FAKE_CARGO)):
+        for name, text in (("npm", FAKE_NPM), ("cargo", FAKE_CARGO), ("rustc", FAKE_RUSTC), ("install", FAKE_INSTALL)):
             tool = bin_dir / name
             tool.write_text(text, encoding="utf-8")
             tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
-        env = {k: v for k, v in os.environ.items() if k not in ("CARGO_TARGET_DIR", "CONTAINER_ID")}
+        env = {k: v for k, v in os.environ.items() if k not in ("CARGO_TARGET_DIR", "CONTAINER_ID", "PWD")}
         env["CONTAINER_ID"] = "craft-build"
         env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
         if target is not None:
@@ -70,12 +85,17 @@ class TargetDir(unittest.TestCase):
                 f"AppImage: {target}/release/bundle/appimage/Switchboard_0.0.1_amd64.AppImage",
                 out.stdout,
             )
+            self.assertIn("CLI inside: usr/bin/switchboard", out.stdout)
 
     def test_dry_run_names_the_target_dir_folder(self):
         out = run("--dry-run", target="/some/where")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(
             "AppImage: /some/where/release/bundle/appimage/ (dry run, nothing built)", out.stdout
+        )
+        self.assertIn(
+            "+ install -D /some/where/release/switchboard src-tauri/binaries/switchboard-<host triple>",
+            out.stdout,
         )
 
     def test_a_missing_bundle_still_exits_1_and_names_the_folder(self):

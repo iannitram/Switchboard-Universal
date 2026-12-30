@@ -16,11 +16,13 @@
 use super::adapters::{ChatTransport, HttpChatTransport};
 use super::answer::{self, AnswerContext, ChatReply};
 use super::chat;
+use super::label_costs;
 use super::labeller::{LabelSpent, SmallLabeller};
 use super::rating_log::rating_id;
 use super::router;
 use super::thread::{is_turn, ThreadStore};
 use crate::abilities::{AbilitiesIndex, FleetModels};
+use crate::clock::{Clock, SystemClock, UnixSeconds};
 use crate::fleet::FleetBridge;
 use crate::it::Loadout;
 use crate::joblog::{self, JobRow, RowSource};
@@ -110,11 +112,11 @@ fn routing_rows(
 
 /// FD-2, FD-11: the row of a paid labeller call on `thread`: what it spent, and no kind, text
 /// or outcome, so it is no turn and the router does not count it.
-fn label_row(spent: LabelSpent, thread: &str) -> JobRow {
+fn label_row(spent: &LabelSpent, thread: &str) -> JobRow {
     JobRow {
         role: Some(answer::LABELLER_ROLE.to_string()),
-        lane: Some(spent.service),
-        model: Some(spent.model),
+        lane: Some(spent.service.clone()),
+        model: Some(spent.model.clone()),
         tokens_in: spent.tokens_in,
         tokens_out: spent.tokens_out,
         tokens: spent
@@ -125,6 +127,58 @@ fn label_row(spent: LabelSpent, thread: &str) -> JobRow {
         handoff_id: Some(thread.to_string()),
         source: RowSource::Chat,
         ..JobRow::default()
+    }
+}
+
+/// FD-2, FD-11: log a paid labeller call on `thread` when one exists, or in
+/// `<data>/labelling-costs.jsonl` when the ask ended with no chat thread.
+pub fn tally_label(
+    data_dir: &Path,
+    spent: &LabelSpent,
+    thread: Option<&str>,
+    now: UnixSeconds,
+) -> Result<(), CoreError> {
+    match thread {
+        Some(id) => ThreadStore::new(data_dir).append(id, &label_row(spent, id)),
+        None => label_costs::record(data_dir, spent, now),
+    }
+}
+
+fn real_reply(
+    fleet: &FleetBridge,
+    data_dir: &Path,
+    message: &str,
+    handoff_id: Option<&str>,
+    seams: &Seams,
+) -> Result<ChatReply, CoreError> {
+    let router = |message: &str, index: &_, gate: &dyn router::BudgetGate, complexity| {
+        let rows = routing_rows(fleet, data_dir, seams.env);
+        router::route_with_rows(message, index, gate, complexity, seams.small, &rows)
+    };
+    let complexity = chat::estimate_complexity(message);
+    let route = chat::route_in_thread_on(
+        fleet,
+        seams.machine,
+        data_dir,
+        handoff_id,
+        message,
+        complexity,
+        router,
+    )?;
+    let fallback = chat::qwen_fallback_on(fleet, seams.machine, &route, seams.qwen_up)?;
+    let qwen = answer::qwen_base_url(fleet, seams.machine);
+    let qwen_model = answer::qwen_model(fleet, seams.machine);
+    let ctx = AnswerContext {
+        data_dir,
+        qwen_base_url: qwen.as_deref(),
+        qwen_model: qwen_model.as_deref(),
+        env: seams.env,
+        transport: seams.transport,
+        may_spend: &|service| summary_allowed(fleet, service),
+    };
+    match fallback {
+        Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx),
+        None => answer::answer_route(route, message, handoff_id, &ctx),
     }
 }
 
@@ -180,38 +234,17 @@ pub fn ask_on(
             refresh_first: snapshot.refresh_lines(),
         });
     }
-    let route = chat::route_in_thread_on(
-        fleet,
-        seams.machine,
-        data_dir,
-        handoff_id,
-        message,
-        complexity,
-        router,
-    )?;
-    let fallback = chat::qwen_fallback_on(fleet, seams.machine, &route, seams.qwen_up)?;
-    let qwen = answer::qwen_base_url(fleet, seams.machine);
-    let qwen_model = answer::qwen_model(fleet, seams.machine);
-    let ctx = AnswerContext {
-        data_dir,
-        qwen_base_url: qwen.as_deref(),
-        qwen_model: qwen_model.as_deref(),
-        env: seams.env,
-        transport: seams.transport,
-        may_spend: &|service| summary_allowed(fleet, service),
-    };
-    let reply = match fallback {
-        Some(fallback) => answer::answer_fallback(fallback, message, handoff_id, &ctx)?,
-        None => answer::answer_route(route, message, handoff_id, &ctx)?,
-    };
+    let result = real_reply(fleet, data_dir, message, handoff_id, seams);
     if let Some(spent) = seams.small.and_then(|small| small.take_spent()) {
-        if let Some(thread) = reply.handoff_id.as_deref() {
-            let row = label_row(spent, thread);
-            if let Err(e) = ThreadStore::new(data_dir).append(thread, &row) {
-                eprintln!("switchboard: the labeller's call was not logged: {e}");
-            }
+        let thread = result
+            .as_ref()
+            .ok()
+            .and_then(|reply| reply.handoff_id.as_deref());
+        if let Err(e) = tally_label(data_dir, &spent, thread, SystemClock.now()) {
+            eprintln!("switchboard: the labeller's call was not logged: {e}");
         }
     }
+    let reply = result?;
     Ok(Asked {
         reply,
         dry_run,

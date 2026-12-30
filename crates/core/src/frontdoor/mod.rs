@@ -6,6 +6,7 @@ pub mod answer;
 pub mod ask;
 pub mod chat;
 pub mod implicit_log;
+pub mod label_costs;
 pub mod labeller;
 pub mod packet;
 pub mod rating_log;
