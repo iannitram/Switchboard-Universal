@@ -29,3 +29,12 @@ Verify:
 - `tools/ci.sh app` (pass)
 
 Roadmap node: `roadmap/nodes/confirm-lock-scope.json` (wave 15 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the `unspecified:` gap `confirm-lock-scope`; no ruling of the owner's was needed.
+
+## Qwen brief
+- Target tier: hard (`Gemini Neon (High)`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/confirm.rs` · present · CORE-3, BAK-3, GH-3: confirms or drops Waiting archive/restore requests (`guarded_request`, `confirm`, `confirm_into`, `confirm_into_around`, `reread_around`, `confirm_into_reading`, `drop_request`, `HeldRecords`).
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: Tauri commands into the core; `confirm_guarded` holds the GitHub lock only around the post-write re-read (`confirm_guarded_around_at`) and sends `snapshot`.
+```

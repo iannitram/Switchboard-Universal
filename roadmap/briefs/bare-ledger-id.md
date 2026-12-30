@@ -30,3 +30,12 @@ Verify:
 - `tools/ci.sh rust` (pass)
 
 Roadmap node: `roadmap/nodes/bare-ledger-id.json` (wave 15 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 11 (mark neither repo, add a "Left out" warning), on the `unspecified:` gap `bare-ledger-id`.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / local `Qwen4-35B-A3B`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/sky/jobs.rs` · present · SKY-4, SKY-8: the fleet jobs in flight from ledger events (`in_flight`, skipping ownerless ids matching two repos, and `ambiguous_ids`).
+`crates/core/src/read/mod.rs` · present · Read models root: `Warning`, `snapshots` (corrupt file and cap warnings, `is_cap_warning`), `ledger_warning` and `ambiguous_warning`.
+```

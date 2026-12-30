@@ -39,3 +39,12 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/priority-settings.json` (wave 16 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 14 (repos picked in Settings), on the `unspecified:` gap `priority-source`. Changed on 2026-12-25 by the owner's second set of rulings that day, ruling 32: the hint under the list says a repo taken off it is no longer read or shown (node `priority-unpick` makes it so). Changed again that day by the third set, ruling 34: the save goes through `github::live::pick`, and the view shows the core's plain line naming each repo taken off (no longer read, shown or backed up weekly; stored data and backups stay on disk); the hint says the same.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / `Gemini Neon (High)`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`app/src/views/Repos.tsx` · present · CORE-5, SKY-9: `Repos`, the Settings picker for the repos to watch (`repos_get`, `repos_save`), showing the core's note when a save takes repos off the list.
+`app/src/views/Settings.tsx` · present · CORE-5, SKY-9: the Settings view (`Settings`), showing the three paths, saving them, and rendering `Repos`.
+```

@@ -34,3 +34,11 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/priority-cli.json` (wave 16 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 14 (and a matching command), on the `unspecified:` gap `priority-source`. Changed on 2026-12-25 by the owner's second set of rulings that day, ruling 32: `refresh`'s message for no repos is reworded, since an empty picked list now reads nothing. Changed again that day by the third set, ruling 34: `repos set` saves through `github::live::pick` and prints the plain line that names each repo taken off and says it is no longer read, shown or backed up weekly, while its stored data and backups stay on disk; the node now comes after `priority-unpick`.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / `Gemini Neon (High)`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, `roadmap lint`.
+```

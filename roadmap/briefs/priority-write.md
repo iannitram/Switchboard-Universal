@@ -37,3 +37,11 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/priority-write.json` (wave 16 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 14 (Switchboard writes priority.json itself), on the `unspecified:` gap `priority-source`. Changed on 2026-12-25 by the owner's second set of rulings that day, ruling 32 (a list the owner picked never goes stale): the written file carries `picked: true`, `PriorityCopy` gains `picked`, and `is_stale` is false for it.
+
+## Qwen brief
+- Target tier: medium (`Gemini Neon (High)` / `Gemini Helium (High)`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/sky/priority.rs` · present · SKY-9: `priority.json` (`PriorityCopy`, `parse`, `read`, `write` setting `picked: true`, `check_order`), its age (`age_days`, `age_line`) and staleness (`is_stale`, never stale when `picked`).
+```
