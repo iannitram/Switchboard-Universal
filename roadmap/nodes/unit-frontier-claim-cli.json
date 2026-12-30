@@ -1,0 +1,32 @@
+{
+  "id": "unit-frontier-claim-cli",
+  "what": "Expose switchboard unit {frontier,next,claim,release} [--json] over unit::{frontier,claim} with public Store::{existing,list} and strict --stale-hours and --reason validation.",
+  "expectations": [
+    "unit frontier exits 75 when frontier is empty with open_units > 0 and 0 when open_units == 0",
+    "unit claim enforces single-winner fleet-state claims and exits 75 when taken or blocked",
+    "unit release keeps claim and exits 1 on --reason split, exits 2 on invalid --reason or --stale-hours, and reaps stale claims on <repo> --stale-hours"
+  ],
+  "files_allowed": [
+    "crates/core/src/unit/claim.rs",
+    "crates/cli/src/cli_unit.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "tools/arch_lint.py",
+    "specs/roadmap-run.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/unit_frontier_claim_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "unit-frontier-claim-cli",
+      "cmd": "cargo test -p switchboard-cli --test unit_frontier_claim_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/unit/claim.rs",
+    "crates/cli/src/cli_unit.rs"
+  ]
+}

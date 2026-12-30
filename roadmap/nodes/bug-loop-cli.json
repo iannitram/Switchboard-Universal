@@ -1,0 +1,30 @@
+{
+  "id": "bug-loop-cli",
+  "what": "Expose all 14 switchboard bug subcommands (scan, capture, validate, owner, dedupe, record, archive, next, job, attempts, lesson-check, signature-check, status-row, sweep) over bug::{intake,fix,sweep}.",
+  "expectations": [
+    "bug scan, next and sweep exit 75 when empty",
+    "bug attempts holds FileLock on bugs.jsonl and parks unreproduced bugs with status unreproduced",
+    "bug lesson-check, signature-check, status-row and sweep enforce pitfalls, 2..=4 signatures, STATUS.md rows and sibling hits"
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_bug.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "tools/arch_lint.py",
+    "specs/bug-loop.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/bug_loop_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "bug-loop-cli",
+      "cmd": "cargo test -p switchboard-cli --test bug_loop_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_bug.rs"
+  ]
+}

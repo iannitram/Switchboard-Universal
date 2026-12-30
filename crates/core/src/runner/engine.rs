@@ -220,20 +220,16 @@ impl Engine<'_> {
                 step.id
             )));
         }
-        Ok(match self.bridge.run_json(&words) {
-            Ok(json) => Outcome::Exit {
-                code: 0,
-                json: Some(json),
-            },
-            Err(e) if e.exit_code == Some(75) => Outcome::NotNow,
-            Err(e) => match (e.exit_code, &e.reason) {
-                (Some(0), _) => Outcome::Exit {
-                    code: 0,
-                    json: None,
-                },
-                (Some(code), _) => Outcome::Exit { code, json: None },
-                (None, _) => return Err(CoreError::Fleet(e)),
-            },
+        Ok(match self.bridge.run_outcome(&words) {
+            Ok((Some(75), _)) => Outcome::NotNow,
+            Ok((Some(code), json)) => Outcome::Exit { code, json },
+            Ok((None, _)) => {
+                return Err(CoreError::Parse(format!(
+                    "step {}: pipeline process exited without a code",
+                    step.id
+                )))
+            }
+            Err(e) => return Err(CoreError::Fleet(e)),
         })
     }
 }

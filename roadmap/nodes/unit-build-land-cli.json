@@ -1,0 +1,27 @@
+{
+  "id": "unit-build-land-cli",
+  "what": "Expose switchboard unit {job,red-check,codemap-check,open-pr,resolve} [--json] over unit::{job,proof,land} and sky::codemap.",
+  "expectations": [
+    "unit job builds and writes <= 24000-byte brief and job JSON for a claimed unit",
+    "unit red-check verifies --branch via detached worktree without falling back to main",
+    "unit codemap-check strictly validates two-dot --range and unit open-pr / resolve push, open PRs, write resolution markers and release claims"
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_unit.rs",
+    "specs/roadmap-run.json",
+    "specs/bug-loop.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/unit_build_land_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "unit-build-land-cli",
+      "cmd": "cargo test -p switchboard-cli --test unit_build_land_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_unit.rs"
+  ]
+}
