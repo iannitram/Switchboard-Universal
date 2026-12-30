@@ -102,7 +102,8 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      drop <archive | restore> <repo> | merge <repo>#<pr> | set_pool_cap <pool> <cap> | \
                      pool_edit <pool> [--plan <p>] [--cap <n>] [--reset <day time>] [--cost <n>] | \
                      autopilot <roadmap | review | merge | weekly | satellite> [--dry-run] | \
-                     autopilot status | spec validate <file> | roadmap lint <clone> | mcp>";
+                     autopilot status | spec validate <file> | roadmap lint <clone> | \
+                     setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored
 /// snapshot, and the Waiting on you item into the local items. `None` folders are named in the
