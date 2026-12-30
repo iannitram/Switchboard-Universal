@@ -126,6 +126,7 @@ fn copy() -> PriorityCopy {
             "iannitram/missing".to_string(),
             "iannitram/alpha".to_string(),
         ],
+        picked: false,
     }
 }
 

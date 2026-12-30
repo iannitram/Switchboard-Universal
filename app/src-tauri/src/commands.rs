@@ -29,7 +29,7 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub errors: Mutex<FleetErrorLog>,
     /// GH-1, GH-3: held while the poll thread or the Refresh button reads GitHub and while a
-    /// confirm writes and re-reads, so two never write the snapshot store at once.
+    /// confirm re-reads the repo after a write, so two never write the snapshot store at once.
     pub github: Mutex<()>,
     /// IT-1: the newest loadout read, for the panel and the router (FD-12); None before the first read.
     pub loadout: Mutex<Option<Loadout>>,
@@ -211,9 +211,87 @@ pub fn settings_save(
     save_settings(&state.settings_path, &settings).map_err(|e| FaceError::new("settings_save", &e))
 }
 
+/// CORE-5, SKY-9: the repos to watch for the Settings view.
+#[derive(Serialize)]
+pub struct ReposView {
+    pub order: Vec<String>,
+    pub updated_at: Option<i64>,
+    /// Set by a save that took repos off the list, the line to show; `None` on a read and on a
+    /// save that took none off.
+    pub note: Option<String>,
+}
+
+/// Read `<data>/priority.json` for Settings; no file is an empty order and `None`, and `note` is
+/// always `None`.
+pub fn repos_view(data: &Path) -> Result<ReposView, CoreError> {
+    let copy = switchboard_core::sky::priority::read(data)?;
+    Ok(match copy {
+        Some(c) => ReposView {
+            order: c.order,
+            updated_at: Some(c.updated_at),
+            note: None,
+        },
+        None => ReposView {
+            order: Vec::new(),
+            updated_at: None,
+            note: None,
+        },
+    })
+}
+
+/// Save the repos to watch through `github::live::pick` and include `taken_off_line` in `note`.
+pub fn save_repos(
+    data: &Path,
+    order: &[String],
+    now: switchboard_core::clock::UnixSeconds,
+) -> Result<ReposView, CoreError> {
+    let removed = switchboard_core::github::live::pick(data, order, now)?;
+    let mut view = repos_view(data)?;
+    view.note = switchboard_core::github::live::taken_off_line(&removed);
+    Ok(view)
+}
+
+/// CORE-5, SKY-9: the picked repos for the Settings view.
+#[tauri::command]
+pub fn repos_get(app: tauri::AppHandle) -> Result<ReposView, FaceError> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
+        .and_then(|data| repos_view(&data))
+        .map_err(|e| FaceError::new("repos_get", &e))
+}
+
+/// CORE-5, SKY-9: save the Settings view's repos to watch.
+#[tauri::command]
+pub fn repos_save(app: tauri::AppHandle, order: Vec<String>) -> Result<ReposView, FaceError> {
+    use switchboard_core::clock::Clock;
+    let now = switchboard_core::clock::SystemClock.now();
+    app.path()
+        .app_data_dir()
+        .map_err(|e| CoreError::Io(format!("app data dir: {e}")))
+        .and_then(|data| save_repos(&data, &order, now))
+        .map_err(|e| FaceError::new("repos_save", &e))
+}
+
+/// SHELL-1: the bundled `switchboard` CLI binary sitting beside `exe`, with `args` unchanged,
+/// when `args` is non-empty and that file exists.
+pub fn cli_beside(exe: &Path, args: &[String]) -> Option<(PathBuf, Vec<String>)> {
+    if args.is_empty() {
+        return None;
+    }
+    let name = if cfg!(windows) {
+        "switchboard.exe"
+    } else {
+        "switchboard"
+    };
+    let path = exe.parent()?.join(name);
+    path.exists().then(|| (path, args.to_vec()))
+}
+
 /// CORE-2: the recorded fleet errors, newest first: the ones kept in the app data folder
-/// (#375, the list the CLI's `errors` prints), or this session's while none can be read. With
-/// them, what that read left out.
+/// (#375, the list the CLI's `errors` prints), or this session's while none can be read. The
+/// banner's line names only what the errors file left out; a snapshot that does not read is
+/// named in the views that read snapshots.
 #[tauri::command]
 pub fn fleet_errors(state: tauri::State<'_, AppState>) -> FleetErrorsReply {
     fleet_errors_reply(&state)
@@ -380,32 +458,25 @@ pub fn fleet_error_rows(state: &AppState) -> Vec<FleetErrorRow> {
     fleet_errors_reply(state).errors
 }
 
-/// #375: the errors kept on disk, newest first, read as the CLI reads them
-/// (`read::errors::load`), with its warnings; this session's log, and no warnings, while no
-/// folder is set, a keep has failed, or the errors file does not read.
+/// #375: the errors kept on disk, newest first, read from the errors file alone
+/// (`read::errors::recorded`): the banner's line names only what the errors file left out; a
+/// snapshot that does not read is named in the views that read snapshots. Falls back to this
+/// session's log, with no warnings, while no folder is set, a keep has failed, or the errors
+/// file does not read.
 pub fn fleet_errors_reply(state: &AppState) -> FleetErrorsReply {
     let behind = state
         .errors_disk
         .behind
         .load(std::sync::atomic::Ordering::Relaxed);
     if let Some(data) = state.errors_disk.dir.get().filter(|_| !behind) {
-        match read::errors::load(data) {
-            Ok(answer) => {
+        match read::errors::recorded(data) {
+            Ok((kept, warnings)) => {
                 return FleetErrorsReply {
-                    errors: answer.fleet_errors.into_iter().map(Into::into).collect(),
-                    warnings: answer.warnings,
+                    errors: kept.errors.iter().map(FleetErrorRow::from).collect(),
+                    warnings,
                 }
             }
-            // That read also lists the snapshots; the errors file alone decides the rows.
-            Err(e) => match read::errors::recorded(data) {
-                Ok((kept, warnings)) => {
-                    return FleetErrorsReply {
-                        errors: kept.errors.iter().map(FleetErrorRow::from).collect(),
-                        warnings,
-                    }
-                }
-                Err(_) => eprintln!("fleet errors: {e}; showing this session's"),
-            },
+            Err(e) => eprintln!("fleet errors: {e}; showing this session's"),
         }
     }
     let log = state.errors.lock().unwrap_or_else(|p| p.into_inner());
@@ -560,6 +631,7 @@ pub fn reports(
             Ok(ReportsAnswer {
                 reports: read.reports,
                 warnings: read.threads,
+                labelling: read.labelling,
             })
         })
         .map_err(|e| {
@@ -784,6 +856,21 @@ pub fn confirm_guarded_into_at(
     into: Option<&str>,
     cwd: &Path,
 ) -> Result<switchboard_core::confirm::Done, CoreError> {
+    confirm_guarded_around_at(settings_path, data, text, said, into, cwd, &|reread| {
+        reread()
+    })
+}
+
+/// `confirm_guarded_into_at`, running only the post-write re-read inside `around` (GH-3).
+pub fn confirm_guarded_around_at(
+    settings_path: &Path,
+    data: &Path,
+    text: &str,
+    said: (bool, &str),
+    into: Option<&str>,
+    cwd: &Path,
+    around: switchboard_core::confirm::Around<'_>,
+) -> Result<switchboard_core::confirm::Done, CoreError> {
     use switchboard_core::rules::{self, Caller, Face};
     let (confirmed, typed) = said;
     let caller = Caller {
@@ -793,7 +880,9 @@ pub fn confirm_guarded_into_at(
         confirmed_in_app: confirmed,
     };
     let settings = settings::load(settings_path)?;
-    switchboard_core::confirm::confirm_into(&settings, data, text, typed, into, &caller)
+    switchboard_core::confirm::confirm_into_around(
+        &settings, data, text, typed, into, &caller, around,
+    )
 }
 
 /// GH-3: the repo a confirmed request wrote to: the last word of its `text` when that is one
@@ -819,9 +908,10 @@ pub fn repos_merged(reports: &[switchboard_core::autopilot::run::PassReport]) ->
 }
 
 /// CORE-3, BAK-3 (#347): the Waiting on you view's confirm on a guarded request. It runs off
-/// the main thread: a restore pushes to GitHub. It holds the GitHub lock while the confirm
-/// runs, so no poll read that began before the write is stored over the re-read, then sends
-/// `snapshot` (GH-3), also after a failure: a restore may have written before it failed.
+/// the main thread: a restore pushes to GitHub. The GitHub lock is held only while the repo is
+/// re-read after a write (GH-3), so no poll read that began before the write is stored over the
+/// re-read; then `snapshot` is sent, also after a failure: a restore may have written before it
+/// failed.
 #[tauri::command(async)]
 pub fn confirm_guarded(
     app: tauri::AppHandle,
@@ -839,14 +929,19 @@ pub fn confirm_guarded(
             let cwd = std::env::current_dir()
                 .map_err(|e| CoreError::Io(format!("working folder: {e}")))?;
             let said = (confirmed, typed.as_str());
-            let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());
-            confirm_guarded_into_at(
+            let around = |reread: &mut dyn FnMut() -> Result<(), CoreError>| {
+                let _held = state.github.lock().unwrap_or_else(|p| p.into_inner());
+                reread()
+            };
+            // Like confirm_guarded_into_at(..), but taking the lock only inside around.
+            confirm_guarded_around_at(
                 &state.settings_path,
                 &data,
                 &text,
                 said,
                 into.as_deref(),
                 &cwd,
+                &around,
             )
         })
         .map_err(|e| FaceError::new("confirm_guarded", &e));
@@ -980,3 +1075,15 @@ mod snapshot_event_tests;
 #[cfg(test)]
 #[path = "sky_refusal_tests.rs"]
 mod sky_refusal_tests;
+
+#[cfg(test)]
+#[path = "fleet_errors_banner_tests.rs"]
+mod fleet_errors_banner_tests;
+
+#[cfg(test)]
+#[path = "repos_tests.rs"]
+mod repos_tests;
+
+#[cfg(test)]
+#[path = "cli_beside_tests.rs"]
+mod cli_beside_tests;
