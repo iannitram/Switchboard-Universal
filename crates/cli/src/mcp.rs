@@ -349,6 +349,147 @@ fn autopilot_call(
     }
 }
 
+/// Maximum serialized JSON-RPC reply line length returned to `claude-code` (#494, part 3).
+pub const CLAUDE_CODE_REPLY_BUDGET_BYTES: usize = 80 * 1024;
+const REPLY_PAGE_BYTES: usize = 64 * 1024;
+
+#[derive(Default)]
+struct McpSession {
+    client_name: Option<String>,
+    next_reply_id: u64,
+    paged_replies: Vec<(u64, Vec<String>)>,
+}
+
+impl McpSession {
+    fn is_claude_code(&self) -> bool {
+        self.client_name.as_deref() == Some("claude-code")
+    }
+}
+
+fn split_reply_pages(full: &str) -> Vec<String> {
+    if full.is_empty() {
+        return vec![String::new()];
+    }
+    let offsets: Vec<usize> = full
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain(std::iter::once(full.len()))
+        .collect();
+    let mut pages = Vec::new();
+    let mut start_idx = 0usize;
+    while start_idx + 1 < offsets.len() {
+        let start_byte = offsets[start_idx];
+        let mut lo = start_idx + 1;
+        let mut hi = offsets.len() - 1;
+        let mut best = lo;
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            let slice = &full[start_byte..offsets[mid]];
+            let escaped_len = serde_json::to_string(slice).map_or(usize::MAX, |s| s.len());
+            if escaped_len <= REPLY_PAGE_BYTES {
+                best = mid;
+                lo = mid + 1;
+            } else if mid == 0 {
+                break;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        pages.push(full[start_byte..offsets[best]].to_string());
+        start_idx = best;
+    }
+    pages
+}
+
+fn cap_claude_code_reply(session: &mut McpSession, mut reply: Value) -> Value {
+    if !session.is_claude_code() {
+        return reply;
+    }
+    if reply.to_string().len() < CLAUDE_CODE_REPLY_BUDGET_BYTES {
+        return reply;
+    }
+    if reply["result"]["isError"] != Value::Bool(false) {
+        return reply;
+    }
+    let Some(blocks) = reply["result"]["content"].as_array() else {
+        return reply;
+    };
+    let full = if blocks.len() == 1 {
+        blocks[0]["text"].as_str().unwrap_or_default().to_string()
+    } else {
+        let parts: Vec<&str> = blocks.iter().filter_map(|b| b["text"].as_str()).collect();
+        serde_json::to_string(&parts).unwrap_or_default()
+    };
+    let pages = split_reply_pages(&full);
+    session.next_reply_id += 1;
+    let rid = session.next_reply_id;
+    let page_count = pages.len();
+    let preview: String = full.chars().take(512).collect();
+    session.paged_replies.push((rid, pages));
+    let summary = json!({
+        "truncated": true,
+        "total_bytes": full.len(),
+        "page_count": page_count,
+        "resource_uri": format!("switchboard://reply/{rid}?page=1"),
+        "preview": preview,
+    });
+    reply["result"]["content"] = json!([{
+        "type": "text",
+        "text": summary.to_string(),
+    }]);
+    reply
+}
+
+fn list_paged_resources(session: &McpSession) -> Value {
+    let mut resources = Vec::new();
+    for (rid, pages) in &session.paged_replies {
+        let total = pages.len();
+        for page_no in 1..=total {
+            resources.push(json!({
+                "uri": format!("switchboard://reply/{rid}?page={page_no}"),
+                "name": format!("Reply {rid} (page {page_no} of {total})"),
+                "mimeType": "application/json",
+            }));
+        }
+    }
+    json!({ "resources": resources })
+}
+
+fn read_paged_resource(id: &Value, params: &Value, session: &McpSession) -> Value {
+    let Some(uri) = params.get("uri").and_then(Value::as_str) else {
+        return error(id, INVALID_PARAMS, "resources/read needs uri (string)");
+    };
+    let parsed = uri
+        .strip_prefix("switchboard://reply/")
+        .and_then(|rest| rest.split_once("?page="))
+        .and_then(|(rid_s, page_s)| {
+            Some((rid_s.parse::<u64>().ok()?, page_s.parse::<usize>().ok()?))
+        });
+    let Some((rid, page_no)) = parsed.filter(|(_, p)| *p >= 1) else {
+        return error(id, INVALID_PARAMS, &format!("invalid resource uri: {uri}"));
+    };
+    let Some((_, pages)) = session.paged_replies.iter().find(|(r, _)| *r == rid) else {
+        return error(
+            id,
+            INVALID_PARAMS,
+            &format!("unknown reply resource: {uri}"),
+        );
+    };
+    let Some(text) = pages.get(page_no - 1) else {
+        return error(id, INVALID_PARAMS, &format!("page out of range: {uri}"));
+    };
+    ok(
+        id,
+        json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": text,
+            }]
+        }),
+    )
+}
+
 const PROTOCOL_VERSION: &str = "2024-11-05";
 const SERVER_NAME: &str = "switchboard";
 
@@ -397,6 +538,7 @@ pub fn serve_with<R: BufRead, W: Write>(
     } else {
         role
     };
+    let mut session = McpSession::default();
     // Split on bytes, not `lines()`: a line that is not UTF-8 gets a parse error and the loop
     // carries on (#336).
     for raw in reader.split(b'\n') {
@@ -408,7 +550,14 @@ pub fn serve_with<R: BufRead, W: Write>(
             continue;
         }
         let reply = match String::from_utf8(raw) {
-            Ok(line) => handle(&line, core, role.as_ref(), write, in_job_worktree),
+            Ok(line) => handle(
+                &line,
+                core,
+                role.as_ref(),
+                write,
+                in_job_worktree,
+                &mut session,
+            ),
             Err(_) => Some(error(
                 &Value::Null,
                 PARSE_ERROR,
@@ -430,6 +579,7 @@ fn handle(
     role: Option<&Role>,
     write: &dyn WriteCore,
     in_job_worktree: bool,
+    session: &mut McpSession,
 ) -> Option<Value> {
     let msg: Value = match serde_json::from_str(line) {
         Ok(msg) => msg,
@@ -479,17 +629,30 @@ fn handle(
     let id = id?;
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
     Some(match method {
-        "initialize" => ok(
-            &id,
-            json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
-            }),
-        ),
+        "initialize" => {
+            session.client_name = params["clientInfo"]["name"].as_str().map(str::to_string);
+            let capabilities = if session.is_claude_code() {
+                json!({ "tools": {}, "resources": {} })
+            } else {
+                json!({ "tools": {} })
+            };
+            ok(
+                &id,
+                json!({
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "capabilities": capabilities,
+                    "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
+                }),
+            )
+        }
         "ping" => ok(&id, json!({})),
         "tools/list" => ok(&id, json!({ "tools": tools(role) })),
-        "tools/call" => call_tool(&id, &params, core, role, write, in_job_worktree),
+        "tools/call" => {
+            let reply = call_tool(&id, &params, core, role, write, in_job_worktree);
+            cap_claude_code_reply(session, reply)
+        }
+        "resources/list" if session.is_claude_code() => ok(&id, list_paged_resources(session)),
+        "resources/read" if session.is_claude_code() => read_paged_resource(&id, &params, session),
         _ => error(
             &id,
             METHOD_NOT_FOUND,

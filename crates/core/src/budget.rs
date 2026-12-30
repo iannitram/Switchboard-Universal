@@ -10,6 +10,8 @@ use crate::joblog::NOT_RECORDED;
 use crate::CoreError;
 use serde_json::Value;
 
+pub use crate::budget_quota as quota;
+
 /// BUD-1: one row of the panel, from one pool's entry in `fleet budget --json`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PoolRow {

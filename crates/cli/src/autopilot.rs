@@ -235,7 +235,7 @@ impl<'a> Headless<'a> {
         if log.errors.is_empty() {
             return;
         }
-        if let Some(data = &self.data) {
+        if let Some(data) = &self.data {
             for e in &log.errors {
                 if let Err(e) = fleet_errors::record(data, e) {
                     report.errors.push(format!("fleet error not kept: {e}"));
