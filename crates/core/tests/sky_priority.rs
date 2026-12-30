@@ -12,6 +12,7 @@ fn copy_at(t: i64) -> PriorityCopy {
     PriorityCopy {
         updated_at: t,
         order: vec!["iannitram/switchboard".to_string()],
+        picked: false,
     }
 }
 
@@ -40,6 +41,7 @@ fn parses_the_time_and_the_order_as_given() {
                 "iannitram/nc-outliner".to_string(),
                 "iannitram/wavcraft".to_string(),
             ],
+            picked: false,
         }
     );
 }

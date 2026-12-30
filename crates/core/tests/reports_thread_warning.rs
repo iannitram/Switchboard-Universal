@@ -91,6 +91,7 @@ fn the_answer_has_an_empty_warnings_field_when_there_are_none() {
     let answer = ReportsAnswer {
         reports: Vec::new(),
         warnings: Vec::new(),
+        labelling: None,
     };
     let value = serde_json::to_value(&answer).unwrap();
     assert_eq!(value, json!({"reports": [], "warnings": []}));
@@ -107,6 +108,7 @@ fn the_answer_carries_the_thread_id_and_reason_of_a_warning() {
     let answer = ReportsAnswer {
         reports: Vec::new(),
         warnings,
+        labelling: None,
     };
     let value = serde_json::to_value(&answer).unwrap();
     assert_eq!(value["warnings"][0]["thread_id"], "chat-bad");

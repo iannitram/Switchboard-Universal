@@ -4,8 +4,9 @@
 //! (`lock::FileLock`), so it can read and write under one hold. Each store keeps its own row
 //! type and its own rule for a blank or bad line.
 //!
-//! The stores on this module are the chat thread store, the bug ledger and the pool edit
-//! ledger. The fleet error record (`fleet_errors.rs`) is not one of them: it keeps its own read
+//! The stores on this module are the chat thread store, the bug ledger, the pool edit ledger and
+//! `frontdoor::label_costs` (the labelling costs with no chat thread). The fleet error record
+//! (`fleet_errors.rs`) is not one of them: it keeps its own read
 //! and write code, because it mends a line cut by a crash, syncs each append to disk, reads
 //! bytes that are not UTF-8 and trims itself to a cap, none of which this module does (owner
 //! ruling, 2026-12-25).

@@ -6,12 +6,12 @@ Where (change only these):
 - `crates/core/src/read/sky.rs`
 - `crates/core/src/read/star.rs`
 - `crates/core/tests/sky_jobs_ambiguous.rs`
+- `crates/core/tests/read_star.rs`
 - `docs/code-map.md`
 
 Locked tests (must pass unedited, except where "What" names an edit):
 - `crates/core/tests/sky_jobs.rs`
 - `crates/core/tests/read_sky.rs`
-- `crates/core/tests/read_star.rs`
 - `crates/core/tests/sky_model.rs`
 
 Size: Medium (Rust and, where a file under `app/` is listed, the face; any platform)
@@ -22,7 +22,7 @@ Done when:
 3. An id written with its owner (`a/good#2`) is marked on `a/good` and is not ambiguous.
 4. `read::sky::load` over the two snapshots and that ledger has one warning whose `file` is `good#2` and whose reason ends `the job is marked on neither`; no star of either repo has a job.
 5. `read::star::load` for `a/good` number 2 has that warning and no job; for number 3 it has no such warning.
-6. `sky_jobs.rs`, `read_sky.rs`, `read_star.rs` and `sky_model.rs` pass unedited.
+6. `sky_jobs.rs`, `read_sky.rs` and `sky_model.rs` pass unedited; `read_star.rs` updates `a_bare_ledger_id_two_owners_share_is_on_the_star_the_sky_marks` from `1` to `0` under ruling 11.
 7. Every `verify` command gives its expected result, and the `tools/ci.sh` part for what changed passes; the output is in the PR body.
 
 Verify:

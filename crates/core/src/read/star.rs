@@ -81,6 +81,14 @@ pub fn load(
         Ok(events) => {
             // Every snapshot's repo, as the Sky passes, so a bare name resolves alike.
             let repos: Vec<String> = snaps.iter().map(|s| s.repo.clone()).collect();
+            let bare = snap.repo.rsplit('/').next().unwrap_or(snap.repo.as_str());
+            for id in jobs::ambiguous_ids(&events, &repos) {
+                if let Some((repo_part, num_part)) = id.rsplit_once('#') {
+                    if repo_part == bare && num_part.parse::<u64>().ok() == Some(number) {
+                        warnings.push(super::ambiguous_warning(&id));
+                    }
+                }
+            }
             Some(
                 jobs::in_flight(&events, &repos)
                     .into_iter()
