@@ -162,3 +162,56 @@ impl TokenStore for GhAuthToken {
         }
     }
 }
+
+/// Format of an MCP agent client's configuration file (R04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpClientConfigFormat {
+    Json,
+    Toml,
+}
+
+/// One MCP agent client configuration path resolved through the R04 OS seam.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpClientPath {
+    pub client: &'static str,
+    pub path: PathBuf,
+    pub format: McpClientConfigFormat,
+}
+
+/// Configuration file locations for supported MCP agent clients (`claude-code`, `claude-desktop`,
+/// `codex`) on `os`.
+pub fn mcp_client_paths(os: Os, home: &Path, appdata: Option<&Path>) -> Vec<McpClientPath> {
+    let desktop = match os {
+        Os::Linux => home
+            .join(".config")
+            .join("Claude")
+            .join("claude_desktop_config.json"),
+        Os::Mac => home
+            .join("Library")
+            .join("Application Support")
+            .join("Claude")
+            .join("claude_desktop_config.json"),
+        Os::Windows => appdata
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+            .join("Claude")
+            .join("claude_desktop_config.json"),
+    };
+    vec![
+        McpClientPath {
+            client: "claude-code",
+            path: home.join(".claude.json"),
+            format: McpClientConfigFormat::Json,
+        },
+        McpClientPath {
+            client: "claude-desktop",
+            path: desktop,
+            format: McpClientConfigFormat::Json,
+        },
+        McpClientPath {
+            client: "codex",
+            path: home.join(".codex").join("config.toml"),
+            format: McpClientConfigFormat::Toml,
+        },
+    ]
+}

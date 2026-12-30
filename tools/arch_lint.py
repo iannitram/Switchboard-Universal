@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOC = Path("docs/mcp-tools.md")
 SPAWN_ALLOWLIST = {
     "app/src-tauri/src/main.rs",
+    "crates/cli/src/setup.rs",
     "crates/core/src/autopilot/driver.rs",
     "crates/core/src/autopilot/loops.rs",
     "crates/core/src/autopilot/passes.rs",

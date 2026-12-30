@@ -182,5 +182,7 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("autopilot", &[Effect::Read, Effect::WriteLocal, Effect::WriteGithub, Effect::Spawn], None, Some("autopilot"), None, None, ALL_ROLES, None, None),
     row!("spec", READ, None, Some("spec"), None, None, ALL_ROLES, None, None),
     row!("roadmap", READ, None, Some("roadmap"), None, None, ALL_ROLES, None, None),
+    row!("setup", LOCAL, None, Some("setup"), None, None, ALL_ROLES, None, None),
+    row!("doctor", SPAWN, None, Some("doctor"), None, None, ALL_ROLES, None, None),
     row!("mcp", READ, None, Some("mcp"), None, None, ALL_ROLES, None, None),
 ];

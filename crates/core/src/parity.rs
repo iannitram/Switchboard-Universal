@@ -235,8 +235,8 @@ pub fn usage_has(usage: &str, word: &str) -> bool {
         let end = start + word.len();
         let before = usage[..start].chars().next_back();
         let after = usage[end..].chars().next();
-        let left_boundary = before.map_or(true, |ch| !is_usage_word_char(ch));
-        let right_boundary = after.map_or(true, |ch| !is_usage_word_char(ch));
+        let left_boundary = before.is_none_or(|ch| !is_usage_word_char(ch));
+        let right_boundary = after.is_none_or(|ch| !is_usage_word_char(ch));
         let placeholder = before == Some('<') && after == Some('>');
         left_boundary && right_boundary && !placeholder
     })
