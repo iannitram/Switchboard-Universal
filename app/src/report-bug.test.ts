@@ -2,7 +2,7 @@ import { buildBugReportUrl } from "./report-bug";
 
 test("the URL targets the issue form with the bug label", () => {
   const url = new URL(buildBugReportUrl("1.2.3", "Budget"));
-  expect(url.origin + url.pathname).toBe("https://github.com/iannitram/switchboard/issues/new");
+  expect(url.origin + url.pathname).toBe("https://github.com/iannitram/Switchboard-Universal/issues/new");
   expect(url.searchParams.get("labels")).toBe("bug");
 });
 

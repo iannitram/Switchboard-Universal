@@ -46,6 +46,18 @@ use crate::CoreError;
 /// restore again needs the request dropped first, then asked for anew.
 pub const HELD_ACTION: &str = "Queue what the restore held back";
 
+/// Runs the re-read it is given, once, inside whatever it holds.
+pub type Around<'a> =
+    &'a dyn Fn(&mut dyn FnMut() -> Result<(), CoreError>) -> Result<(), CoreError>;
+
+/// Wraps `reread` so it runs inside `around`.
+pub fn reread_around<'a>(
+    around: Around<'a>,
+    reread: &'a dyn Fn(&str) -> Result<(), CoreError>,
+) -> impl Fn(&str) -> Result<(), CoreError> + 'a {
+    move |repo| around(&mut || reread(repo))
+}
+
 /// What a confirmed action did, as the face shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Done {
@@ -606,6 +618,21 @@ pub fn confirm_into(
     into: Option<&str>,
     caller: &Caller,
 ) -> Result<Done, CoreError> {
+    confirm_into_around(settings, data_dir, text, typed, into, caller, &|reread| {
+        reread()
+    })
+}
+
+/// `confirm_into`, running only the post-write re-read of the live repo inside `around` (GH-3).
+pub fn confirm_into_around(
+    settings: &Settings,
+    data_dir: &Path,
+    text: &str,
+    typed: &str,
+    into: Option<&str>,
+    caller: &Caller,
+    around: Around<'_>,
+) -> Result<Done, CoreError> {
     let source = |repo: &str| {
         let backups = match settings.nextcloud_backups.as_deref() {
             Some(path) if !path.as_os_str().is_empty() => path,
@@ -643,11 +670,12 @@ pub fn confirm_into(
         let tokens = crate::platform::GhAuthToken::default();
         archive::archive_repo(caller, &HttpTransport::new(&tokens)?, repo)
     };
-    let after_write = |repo: &str| {
+    let reread = |repo: &str| {
         let tokens = crate::platform::GhAuthToken::default();
         let transport = HttpTransport::new(&tokens)?;
         live::after_write(&transport, data_dir, &SystemClock, repo)
     };
+    let after_write = reread_around(around, &reread);
     confirm_into_reading(
         data_dir,
         text,

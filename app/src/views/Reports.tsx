@@ -26,12 +26,16 @@ export function ReportList({ reports }: { reports: Report[] }) {
 /** #331: a chat thread the core could not read; it is left out of the reports. */
 export type ThreadWarning = { thread_id: string | null; reason: string };
 /** #331: core's `reports::ReportsAnswer`. */
-export type ReportsAnswer = { reports: Report[]; warnings: ThreadWarning[] };
+export type ReportsAnswer = { reports: Report[]; warnings: ThreadWarning[]; labelling?: string | null };
 
 /** #331: the answer as the core sends it. A bare list (the answer before #331) has no warnings. */
 export function answerOf(raw: Report[] | Partial<ReportsAnswer>): ReportsAnswer {
   if (Array.isArray(raw)) return { reports: raw, warnings: [] };
-  return { reports: raw.reports ?? [], warnings: raw.warnings ?? [] };
+  return {
+    reports: raw.reports ?? [],
+    warnings: raw.warnings ?? [],
+    ...(raw.labelling ? { labelling: raw.labelling } : {}),
+  };
 }
 
 /** REP-3: the JSON of core's `reports::Filter`; null means All. */
@@ -78,6 +82,7 @@ export function Reports() {
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [error, setError] = useState<CoreError | null>(null);
   const [warnings, setWarnings] = useState<ThreadWarning[]>([]); // #331: threads left out
+  const [labelling, setLabelling] = useState<string | null>(null);
   const latest = useRef(0);
 
   useEffect(() => {
@@ -90,6 +95,7 @@ export function Reports() {
         const answer = answerOf(res.ok);
         setAll(answer.reports);
         setWarnings(answer.warnings);
+        setLabelling(answer.labelling ?? null);
         setError(null);
       }
     });
@@ -114,6 +120,7 @@ export function Reports() {
         const answer = answerOf(res.ok);
         setShown(answer.reports);
         setWarnings(answer.warnings);
+        setLabelling(answer.labelling ?? null);
         setError(null);
       }
     });
@@ -121,7 +128,7 @@ export function Reports() {
 
   return (
     <>
-      {error || warnings.length > 0 ? (
+      {error || warnings.length > 0 || labelling ? (
         <div role="alert">
           {error ? (
             <>
@@ -139,6 +146,9 @@ export function Reports() {
                 : `Chat thread ${w.thread_id} was left out: ${w.reason}`}
             </p>
           ))}
+          {labelling ? (
+            <p>{`Labelling costs not on a chat thread were left out: ${labelling}`}</p>
+          ) : null}
         </div>
       ) : null}
       {all.length > 0 ? <FilterBar reports={all} filter={filter} onChange={choose} /> : null}

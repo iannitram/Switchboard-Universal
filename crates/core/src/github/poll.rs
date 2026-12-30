@@ -32,6 +32,8 @@ pub const REPO_QUERY: &str = concat!(
     r#"query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     isArchived
+    openIssueCount: issues(states: [OPEN]) { totalCount }
+    openPullCount: pullRequests(states: [OPEN]) { totalCount }
     labels(first: 100) { pageInfo { hasNextPage } nodes { name } }
     milestones(first: 50, states: [OPEN, CLOSED]) {
       pageInfo { hasNextPage }
@@ -220,24 +222,43 @@ pub fn parse_repo(
     })
 }
 
-/// The lists of the answer that say there is a next page, in `RepoSnapshot::partial`'s words.
+/// The lists of the answer that left items out at their cap, in `RepoSnapshot::partial`'s words:
+/// for issues and PRs, only when an open one was left out (or no open count was returned).
 fn cut_short(answer: &Value) -> Vec<String> {
-    [
-        ("issues", "issues"),
-        ("labels", "labels"),
-        ("milestones", "milestones"),
-        ("pullRequests", "pulls"),
-    ]
-    .iter()
-    .filter(|(list, _)| {
+    let has_next = |list: &str| {
         answer
             .get(list)
             .and_then(|l| l.pointer("/pageInfo/hasNextPage"))
             .and_then(Value::as_bool)
             == Some(true)
-    })
-    .map(|(_, word)| word.to_string())
-    .collect()
+    };
+    let open_cut = |list: &str, count_ptr: &str| {
+        has_next(list)
+            && match answer.pointer(count_ptr).and_then(Value::as_u64) {
+                Some(open_total) => {
+                    let open_read = nodes(answer, list)
+                        .iter()
+                        .filter(|n| str_at(n, "state") == "OPEN")
+                        .count() as u64;
+                    open_read < open_total
+                }
+                None => true,
+            }
+    };
+    let mut out = Vec::new();
+    if open_cut("issues", "/openIssueCount/totalCount") {
+        out.push("issues".to_string());
+    }
+    if has_next("labels") {
+        out.push("labels".to_string());
+    }
+    if has_next("milestones") {
+        out.push("milestones".to_string());
+    }
+    if open_cut("pullRequests", "/openPullCount/totalCount") {
+        out.push("pulls".to_string());
+    }
+    out
 }
 
 /// The R25 verdict in a PR comment body, the same rule as `merge_pr.py`: the last line that,
