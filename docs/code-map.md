@@ -9,6 +9,7 @@ Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; ev
 Every source file under `crates/*/src/`, `app/src-tauri/src/`, `app/src/` and `app/scripts/` has its own line; the structural code map tests fail a non-test source file under the `src` paths with no line.
 
 reuses:
+- craft-libs: crash-safe atomic file writes and retrying renames through craft-atomic (MIT OR Apache-2.0)
 - brocrew: the chat parts, the Waiting on you item, the work report entry and the fixed-report shape (Apache-2.0; our fork is archived, read and copied from only)
 
 modules:
@@ -28,6 +29,13 @@ modules:
 - run-scoring: crates/core/src/runner/score.rs (present)
 - shell-scenes: app/src/scenes.ts (present)
 - shell-scenes: app/scripts/scenes.mjs (present)
+- craft-atomic: crates/core/src/lock.rs (present)
+- quota-lock-backoff: crates/core/src/budget_quota.rs (present)
+- fallback-before-output: crates/core/src/frontdoor/adapters.rs (present)
+- fallback-before-output: crates/core/src/frontdoor/answer.rs (present)
+- mcp-reply-budget: crates/cli/src/mcp.rs (present)
+- cli-setup-doctor: crates/cli/src/setup.rs (present)
+- cli-setup-doctor: crates/core/src/platform.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -250,6 +258,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/WorkTree.tsx` · present · REP-2: `WorkTree`, one report's moves, oldest first.
 
 ### budget
+`crates/core/src/budget_quota.rs` · present · Shared per-pool quota `FileLock` and atomic `Retry-After` backoff across processes (`with_pool_quota`, `record_retry_after`, `read_backoff`, `parse_retry_after`, `pool_slug`).
 `crates/core/src/budget.rs` · present · BUD-1 to BUD-4: pool rows from `fleet budget --json` (`read`, `refresh`, `RefreshTimer`), pool edits to `config.json` with a ledger row in a line file (`save_edit`, `save_pool_edit`, `edit_summary`), and Claude's pool as a reading plus a labelled estimate from local session logs (`with_claude`, `read_with_claude`, `refresh_with_claude`, `BudgetSnapshot`).
 `crates/core/src/read/budget.rs` · present · BUD-1, BUD-3, BUD-4: the Budget read model the window, `budget` and MCP share (`load`, `refresh`): the `BudgetSnapshot` with its warnings (`BudgetAnswer`), none of which this read has yet.
 `app/src/views/Budget.tsx` · present · BUD-1, BUD-2, BUD-4: the Budget view (`Budget`), its panel of pool rows against the pace line with Claude's estimate (`BudgetPanel`) and the pool editor (`PoolEditor`).
@@ -334,6 +343,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### cli
 `crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses the command line, routes `mcp` and `autopilot`, hands every other command to `cli.rs`, and holds the read core behind the MCP read tools (`waiting` notes its snapshot age).
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, `roadmap lint`.
+`crates/cli/src/setup.rs` · present · Transactional `switchboard setup` (MCP client config plan, diff, backup, atomic write, re-read validation and rollback via `platform::mcp_client_paths`) and `switchboard doctor` stdio check.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
