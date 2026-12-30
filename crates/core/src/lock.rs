@@ -77,10 +77,11 @@ pub fn write_whole(target: &Path, text: &[u8]) -> Result<(), CoreError> {
                 std::thread::yield_now();
             }
             Err(e) => {
-                let msg = e.to_string();
+                let raw = e.to_string();
+                let msg = raw.strip_prefix("cannot save ").unwrap_or(&raw);
                 let shown = target.display().to_string();
-                return if msg.contains(&shown) {
-                    Err(CoreError::Io(msg))
+                return if msg.starts_with(&shown) {
+                    Err(CoreError::Io(msg.to_string()))
                 } else {
                     Err(CoreError::Io(format!("{shown}: {msg}")))
                 };
