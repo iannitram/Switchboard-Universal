@@ -848,6 +848,7 @@ pub fn confirm_guarded_at(
 /// `confirm_guarded_at`, with `said` the confirm and the name typed; with `into` (#347) a
 /// restore goes to that new private repo (`owner/name`) and the live repo is left alone. The
 /// guard and the typed name are the same.
+#[cfg(test)]
 pub fn confirm_guarded_into_at(
     settings_path: &Path,
     data: &Path,
