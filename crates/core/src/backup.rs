@@ -2312,7 +2312,7 @@ fn restore_issues_made(
         let Some(&number) = now.get(&old) else {
             report.comments_waiting += 1;
             continue;
-        };
+        }
         let body = renumber_for(&text(comment, "body"), Some(&refs), &number_now);
         if body.waiting {
             report.comments_waiting += 1;
@@ -2336,7 +2336,7 @@ fn restore_issues_made(
 
     // The state (#365). After a rate-limit answer nothing more is sent: the rest waits. Only
     // what this restore made is changed: any other issue or milestone is left, and named.
-    let ours = |old: &u64| made.as_deref().map_or(true, |m| m.issues.contains_key(old));
+    let ours = |old: &u64| made.as_deref().is_none_or(|m| m.issues.contains_key(old));
     let mut left_open = Vec::new();
     let mut not_made = Vec::new();
     let mut kept_numbers = Vec::new();
