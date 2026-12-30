@@ -1,0 +1,39 @@
+{
+  "id": "runner-waiting-score-cli",
+  "what": "Preserve JSON on non-zero fleet pick exits (3/4/5) via FleetBridge::run_outcome and Engine::start, make bug-loop check-release machine-checkable by BasicChecks, and expose switchboard waiting list and switchboard score sample.",
+  "expectations": [
+    "FleetBridge::run_outcome and Engine::step preserve JSON on fleet pick exits 3, 4 and 5 and treat 75 as NotNow",
+    "switchboard waiting list exits 75 when empty and sorts open RunnerItems oldest first without altering bare switchboard waiting",
+    "switchboard score sample grades sampled finished runs with valid scorer labels and raises owner-merges-spec-diff on failed ratings"
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet.rs",
+    "crates/core/src/runner/engine.rs",
+    "crates/cli/src/cli_score.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "specs/roadmap-run.json",
+    "specs/bug-loop.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/runner_pick_exits.rs",
+    "crates/cli/tests/waiting_score_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "runner-pick-exits",
+      "cmd": "cargo test -p switchboard-core --test runner_pick_exits"
+    },
+    {
+      "name": "waiting-score-cli",
+      "cmd": "cargo test -p switchboard-cli --test waiting_score_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet.rs",
+    "crates/core/src/runner/engine.rs",
+    "crates/cli/src/cli_score.rs"
+  ]
+}

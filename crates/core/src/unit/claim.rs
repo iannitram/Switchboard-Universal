@@ -287,7 +287,7 @@ impl Store {
     }
 
     /// Read an existing claim from the current fleet-state branch.
-    fn existing(&self, repo: &str, issue: u64) -> Result<Option<Claim>, CoreError> {
+    pub fn existing(&self, repo: &str, issue: u64) -> Result<Option<Claim>, CoreError> {
         let (attempt, base) = self.begin()?;
         self.read(&attempt, &base, repo, issue)
     }
@@ -460,7 +460,7 @@ impl Store {
     }
 
     /// Every claim file for this repository on the branch, including the owner namespace.
-    fn list(&self, repo: &str) -> Result<Vec<Claim>, CoreError> {
+    pub fn list(&self, repo: &str) -> Result<Vec<Claim>, CoreError> {
         let (attempt, base) = self.begin()?;
         let prefix = format!("claims/{repo}/");
         let names = attempt.git(&["ls-tree", "-r", "--name-only", &base, &prefix], None, &[])?;

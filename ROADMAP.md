@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 17 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 27 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -182,13 +182,15 @@ nodes:
 - fallback-before-output: Chat model fallback only before first output token and per-turn token and dollar logging (feature: frontdoor, type: build, size: medium, kind: wiring, after: none)
 - mcp-reply-budget: Cap claude-code MCP tools/call replies under 80 KiB with paged reply resources (feature: mcp, type: build, size: medium, kind: wiring, after: none)
 - cli-setup-doctor: Transactional switchboard setup across R04 client paths and switchboard doctor stdio verification (feature: cli, type: build, size: medium, kind: wiring, after: craft-atomic)
+- roadmap-cli-faces: CLI faces for roadmap lint, units, wire and drift in specs/roadmap-run.json (feature: runner, type: build, size: medium, kind: wiring, after: roadmap-units roadmap-drift)
+- unit-frontier-claim-cli: CLI faces for unit frontier, next, claim and release with stale-claim reaping (feature: runner, type: build, size: medium, kind: wiring, after: roadmap-cli-faces unit-claim)
+- unit-build-land-cli: CLI faces for unit job, red-check, codemap-check, open-pr and resolve (feature: runner, type: build, size: hard, kind: wiring, after: unit-frontier-claim-cli unit-land)
+- bug-loop-cli: CLI faces for all fourteen bug intake, reproduction, fix, record and sibling-sweep subcommands (feature: runner, type: build, size: hard, kind: wiring, after: unit-build-land-cli bug-sweep)
+- runner-waiting-score-cli: Fleet pick exit JSON preservation, waiting list and score sample CLI faces (feature: runner, type: build, size: medium, kind: wiring, after: runner-waiting run-scoring bug-loop-cli)
 
 unspecified:
 - approval-lines: Who writes the dated approval line into SPEC.md and ROADMAP.md after you answer; it waits with the runner's faces, which my ruling of 2026-12-25 puts after 1.0 (waits on: runner-waiting)
-- runner-faces: No face runs `specs/roadmap-run.json` or `specs/bug-loop.json` yet: the commands the specs mark `exists: false`, the git and GitHub adapters behind them, and the callers of `unit/job.rs` and `roadmap/units.rs::plan`. My ruling of 2026-12-25: after 1.0; planned, not built (waits on: runner-waiting-load)
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
-- fleet-pick-exits: `fleet pick` answers with exits 3, 4 and 5; the runner reads only 0 and 75 today; after 1.0, with `runner-faces` (waits on: runner-engine)
-- prose-done-when: `BasicChecks` reads a `done_when` written as prose as unmet, so the `check-release` step of `specs/bug-loop.json` cannot pass in a live run; after 1.0, with `runner-faces` (waits on: none)
 - design-pass: The stage 8 design pass. My ruling of 2026-12-25 on how it is done: the assistant renders every view with sample data in a browser, takes a screenshot of each and drafts the `design-pass` issues from them; the drafts and the screenshots are shown to me before anything is filed or built. It is the last work before 1.0 and is not a build node until I have seen the drafts (waits on: shell-scenes)
 - sky-after-1-0: The project prompt panel, stage to celestial body, and priority as distance from the centre have issues but no Spec yet. My ruling of 2026-12-25: parked until 1.0 ships (waits on: none)
 - caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation. My ruling of 2026-12-25 on U7: not for 1.0; planned for after 1.0, and no credential is stored until I say yes (waits on: none)
@@ -199,7 +201,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 13** and the first six nodes of **Wave 14** (`handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`) are merged on `main`. Fourteen units remain across Wave 14 (`labeller-no-thread`), Wave 15 (`6` units), Wave 16 (`6` units) and Wave 17 (`1` task unit).
+Waves **1 to 27** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, and Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces.
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -225,6 +227,11 @@ Waves **1 to 13** and the first six nodes of **Wave 14** (`handoff-neutral`, `ha
 | 20 | Done | Streamed chat pre-output-only fallback guard and per-turn token/dollar logging (`#494` part 2) | `fallback-before-output` | completed |
 | 21 | Done | 80 KiB `claude-code` MCP reply budget with lossless UTF-8 resource pagination (`#494` part 3) | `mcp-reply-budget` | completed |
 | 22 | Done | Transactional `switchboard setup` across R04 client configs and `switchboard doctor` (`#494` part 4) | `cli-setup-doctor` | completed |
+| 23 | Done | CLI faces for `roadmap lint`, `units`, `wire` and `drift` matching `specs/roadmap-run.json` | `roadmap-cli-faces` | completed |
+| 24 | Done | CLI faces for `unit frontier`, `next`, `claim` and `release` with stale-claim reaping | `unit-frontier-claim-cli` | completed |
+| 25 | Done | CLI faces for `unit job`, `red-check`, `codemap-check`, `open-pr` and `resolve` | `unit-build-land-cli` | completed |
+| 26 | Done | CLI faces for all fourteen `bug-loop` intake, repro, fix, record and sibling-sweep subcommands | `bug-loop-cli` | completed |
+| 27 | Done | Fleet `pick` exit `3`/`4`/`5` JSON preservation, `waiting list` and `score sample` CLI faces, and live spec flags | `runner-waiting-score-cli` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

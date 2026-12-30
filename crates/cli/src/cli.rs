@@ -93,7 +93,7 @@ const NO_SNAPSHOT: &str = "switchboard: no snapshot yet; run switchboard refresh
 
 pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--role <role>] \
                      [--project <repo>] [--outcome <o>] [--pool <p>] \
-                     <sky | waiting | reports | errors | budget [--refresh] | loadout | settings | \
+                     <sky | waiting [list] | reports | errors | budget [--refresh] | loadout | settings | \
                      ask \"<text>\" [--dry-run] [--thread <id>] | \
                      ask_as_job <kind> \"<text>\" [--unmet <need>[,<need>]] [--thread <id>] | \
                      rate <thread> <turn> <up|down> | queued | repos [set <owner/name>...] | \
@@ -102,7 +102,11 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      drop <archive | restore> <repo> | merge <repo>#<pr> | set_pool_cap <pool> <cap> | \
                      pool_edit <pool> [--plan <p>] [--cap <n>] [--reset <day time>] [--cost <n>] | \
                      autopilot <roadmap | review | merge | weekly | satellite> [--dry-run] | \
-                     autopilot status | spec validate <file> | roadmap lint <clone> | \
+                     autopilot status | spec validate <file> | \
+                     roadmap <lint | units | wire | drift> | \
+                     unit <frontier | next | claim | release | job | red-check | codemap-check | open-pr | resolve> | \
+                     bug <scan | capture | validate | owner | dedupe | record | archive | next | job | attempts | lesson-check | signature-check | status-row | sweep> | \
+                     score sample --spec <id> | \
                      setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored

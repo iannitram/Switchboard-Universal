@@ -1,0 +1,29 @@
+{
+  "id": "roadmap-cli-faces",
+  "what": "Wire switchboard roadmap {lint,units,wire,drift} [--json] over roadmap::{lint,graph,units,drift} and mark the roadmap steps existing in specs/roadmap-run.json.",
+  "expectations": [
+    "roadmap lint preserves existing exit codes and JSON output",
+    "roadmap units enriches planned create items with size:<size> and milestone and writes --out atomically",
+    "roadmap wire and roadmap drift read SnapshotStore and links under SWITCHBOARD_DATA"
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_roadmap.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "specs/roadmap-run.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/roadmap_faces_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "roadmap-faces-cli",
+      "cmd": "cargo test -p switchboard-cli --test roadmap_faces_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_roadmap.rs"
+  ]
+}
