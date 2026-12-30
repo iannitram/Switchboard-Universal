@@ -6,6 +6,10 @@
 
 pub mod autopilot;
 mod cli;
+pub mod cli_bug;
+pub mod cli_roadmap;
+pub mod cli_score;
+pub mod cli_unit;
 pub mod mcp;
 pub mod setup;
 
@@ -270,13 +274,21 @@ fn main() -> ExitCode {
         }
     };
     let role = match mcp_call(&argv) {
-        None => match autopilot::command(&argv) {
-            Some(code) => return code,
-            None => match setup::command(&argv) {
-                Some(code) => return code,
-                None => return cli::run(&argv),
-            },
-        },
+        None => {
+            for handler in [
+                autopilot::command,
+                setup::command,
+                cli_roadmap::command,
+                cli_unit::command,
+                cli_bug::command,
+                cli_score::command,
+            ] {
+                if let Some(code) = handler(&argv) {
+                    return code;
+                }
+            }
+            return cli::run(&argv);
+        }
         Some(Ok(McpCall::Help)) => return cli::emit(&format!("{MCP_USAGE}\n")),
         Some(Ok(McpCall::Version)) => return cli::emit(&format!("{}\n", cli::version_text())),
         Some(Ok(McpCall::Serve(role))) => role,

@@ -375,6 +375,36 @@ impl FleetBridge {
         }
     }
 
+    /// Run `fleet.py <args...> --json` and keep both the exit code and any JSON on stdout
+    /// (`fleet pick` answers on exits 0, 3, 4, 5 and 75). Exit 0 still requires valid JSON; a
+    /// child terminated without an exit code returns a `FleetError` carrying `stderr`.
+    pub fn run_outcome(&self, args: &[&str]) -> Result<(Option<i32>, Option<Value>), FleetError> {
+        let (command, code, stdout, stderr) = self.run(args, None)?;
+        match code {
+            Some(0) => {
+                let val = serde_json::from_str(&stdout).map_err(|err| FleetError {
+                    command,
+                    exit_code: Some(0),
+                    stderr,
+                    reason: FleetErrorReason::BadJson(err.to_string()),
+                    undo_note: None,
+                })?;
+                Ok((Some(0), Some(val)))
+            }
+            Some(c) => {
+                let parsed = serde_json::from_str::<Value>(&stdout).ok();
+                Ok((Some(c), parsed))
+            }
+            None => Err(FleetError {
+                command,
+                exit_code: None,
+                stderr,
+                reason: FleetErrorReason::Exit,
+                undo_note: None,
+            }),
+        }
+    }
+
     /// Run a fleet command whose answer is its exit code (`budget allow <lane>`: 0 go,
     /// 75 not now). Any other code is a `FleetError`.
     pub fn run_status(&self, args: &[&str]) -> Result<i32, FleetError> {
