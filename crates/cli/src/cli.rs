@@ -1898,8 +1898,7 @@ fn spec_command(args: &super::Args) -> ExitCode {
             eprintln!("switchboard spec validate: {}", terminal_safe(error));
         }
         ExitCode::from(1)
-    }
-    ;
+    };
     if code == ExitCode::SUCCESS && !errors.is_empty() {
         ExitCode::from(1)
     } else {
