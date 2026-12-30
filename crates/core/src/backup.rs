@@ -2057,6 +2057,10 @@ pub struct Made {
     /// the live one (`restore_to_new_from`). What it held back is done there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub into: Option<String>,
+    /// The `taken_at` of the backup manifest the whole pass read; empty in a record written
+    /// before the field.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub taken_at: String,
 }
 
 /// Which part of a restore of issues runs.
@@ -2612,6 +2616,9 @@ pub fn restore_over_live_from(
             }
             let issues =
                 restore_issues_made(fleet, backup_dir, repo, remote, true, Some(&mut made))?;
+            if issues.issues > 0 || issues.comments > 0 || issues.held() || !made.issues.is_empty() || !made.milestones.is_empty() {
+                made.taken_at = backup.manifest.taken_at.clone();
+            }
             let mut left_out = left_out(&backup);
             if !other_colour.is_empty() {
                 left_out.push(format!(
@@ -2763,7 +2770,14 @@ pub fn restore_to_new_marked_from(
             let track = marks.map(|marks| Track { marks, from: repo });
             restore_history_tracked(fleet, backup_dir, new_repo, remote, track.as_ref())?
         }
-        Pass::Held(_) => RestoreReport::default(),
+        Pass::Held(made) => {
+            let backup = read_backup(backup_dir)?;
+            check_held_backup(&backup, made)?;
+            RestoreReport {
+                made: made.clone(),
+                ..RestoreReport::default()
+            }
+        }
     };
     // The held pass queues no issue: a second confirm does only what was held back (CORE-3).
     let whole = matches!(pass, Pass::Whole);
@@ -2779,6 +2793,9 @@ pub fn restore_to_new_marked_from(
         })?;
     if let (Some(marks), true) = (marks, whole) {
         marks.clear(new_repo)?;
+    }
+    if whole && report.issues.held() {
+        report.made.taken_at = read_backup(backup_dir)?.manifest.taken_at;
     }
     report.made.into = Some(new_repo.to_string());
     Ok(report)
@@ -2807,6 +2824,16 @@ pub fn restore_held_over_live(
 /// repo had or someone else made. No ref is pushed and no label, milestone or issue is queued,
 /// so nothing pushed to the repo since the first confirm is overwritten. The report's `refs`,
 /// `labels` and `milestones` are 0, and its `made` is the record with any new numbers.
+fn check_held_backup(backup: &Backup, made: &Made) -> Result<(), CoreError> {
+    if !made.taken_at.is_empty() && made.taken_at != backup.manifest.taken_at {
+        return Err(CoreError::Refused(format!(
+            "restore {}: the backup changed since the first confirm (taken {}, now {}); drop this request and ask for the restore again",
+            backup.manifest.repo, made.taken_at, backup.manifest.taken_at
+        )));
+    }
+    Ok(())
+}
+
 pub fn restore_held_over_live_from(
     caller: &Caller,
     fleet: &FleetBridge,
@@ -2816,7 +2843,8 @@ pub fn restore_held_over_live_from(
     made: &Made,
     remote: &Remote<'_>,
 ) -> Result<RestoreReport, CoreError> {
-    live_backup(caller, backup_dir, repo, confirmed, remote)?;
+    let backup = live_backup(caller, backup_dir, repo, confirmed, remote)?;
+    check_held_backup(&backup, made)?;
     let mut made = made.clone();
     Ok(RestoreReport {
         issues: restore_issues_made(fleet, backup_dir, repo, remote, false, Some(&mut made))?,

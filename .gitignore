@@ -7,3 +7,4 @@
 *.AppImage
 /app/.env.*.local
 __pycache__/
+/app/src-tauri/binaries/

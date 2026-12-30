@@ -68,6 +68,12 @@ pub struct Move {
 pub const NO_CHECKS: &str = "no checks were recorded";
 /// The line a chat's report shows under "not checked".
 pub const CHAT_NOT_CHECKED: &str = "a chat runs no build, test or lint";
+/// The report id for paid labelling calls of asks that ended with no chat thread (FD-2, REP-1).
+pub const LABELLING_ID: &str = "labelling";
+/// The title of the threadless labelling report.
+pub const LABELLING_TITLE: &str = "Labelling calls not on a chat thread";
+/// The line the threadless labelling report shows under "not checked".
+pub const LABELLING_NOT_CHECKED: &str = "a labelling call runs no build, test or lint";
 
 /// A non-empty JSON string field, or `None` for a missing key, `null`, `""` or any other type.
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -295,6 +301,31 @@ pub fn from_thread(thread_id: &str, rows: &[JobRow]) -> Report {
     }
 }
 
+/// REP-1, FD-2, FD-11: one report summarising paid labeller calls for asks with no chat thread.
+pub fn from_labelling(rows: &[JobRow]) -> Option<Report> {
+    if rows.is_empty() {
+        return None;
+    }
+    Some(Report {
+        id: LABELLING_ID.to_string(),
+        title: Some(LABELLING_TITLE.to_string()),
+        project: None,
+        at: None,
+        outcome: NOT_RECORDED.to_string(),
+        failure_mode: None,
+        changed: Changed::default(),
+        checked: Vec::new(),
+        not_checked: vec![LABELLING_NOT_CHECKED.to_string()],
+        cost: Cost {
+            pool: rows.last().and_then(|r| r.lane.clone()),
+            tokens: total(rows.iter().filter_map(|r| r.tokens).collect()),
+            usd: total(rows.iter().filter_map(|r| r.cost_usd).collect()),
+            seconds: None,
+        },
+        moves: Vec::new(),
+    })
+}
+
 /// The `role` of a front door thread's move row (`frontdoor::answer::MOVE_ROLE`).
 const MOVE_ROLE: &str = "move";
 /// The `role` of a front door thread's rolling summary row (`frontdoor::answer::SUMMARY_ROLE`).
@@ -496,6 +527,9 @@ pub struct ThreadWarning {
 pub struct ReportsAnswer {
     pub reports: Vec<Report>,
     pub warnings: Vec<ThreadWarning>,
+    /// Why the labelling costs file was left out, when it did not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labelling: Option<String>,
 }
 
 /// REP-1 (#348): each chat thread in the thread store under `data` (the folder
