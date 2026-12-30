@@ -2312,7 +2312,7 @@ fn restore_issues_made(
         let Some(&number) = now.get(&old) else {
             report.comments_waiting += 1;
             continue;
-        }
+        };
         let body = renumber_for(&text(comment, "body"), Some(&refs), &number_now);
         if body.waiting {
             report.comments_waiting += 1;
