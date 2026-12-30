@@ -224,5 +224,5 @@ fn a_bare_ledger_id_two_owners_share_is_on_the_star_the_sky_marks() {
         assert_eq!(job_of(&dir, &files, &c.repo), Some(star.job.clone()));
     }
     assert_eq!(model.constellations.len(), 2);
-    assert_eq!(in_flight, 1);
+    assert_eq!(in_flight, 0);
 }

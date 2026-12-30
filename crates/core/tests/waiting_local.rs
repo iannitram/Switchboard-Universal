@@ -125,6 +125,7 @@ fn a_stale_priority_copy() {
     let copy = PriorityCopy {
         updated_at: NOW - 10 * DAY,
         order: vec!["iannitram/switchboard".to_string()],
+        picked: false,
     };
     let path = Path::new("/home/me/dev/fleet-state/priority.json");
     assert_eq!(
@@ -146,6 +147,7 @@ fn a_fresh_priority_copy_gives_no_item() {
     let copy = PriorityCopy {
         updated_at: NOW - 7 * DAY,
         order: vec![],
+        picked: false,
     };
     assert_eq!(stale_priority_item(&copy, Path::new("p.json"), NOW), None);
     let just_stale = stale_priority_item(&copy, Path::new("p.json"), NOW + 1).unwrap();

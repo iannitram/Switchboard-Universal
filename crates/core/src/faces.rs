@@ -168,6 +168,8 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("settings_missing", READ, Some("settings_missing"), Some("settings"), None, None, ALL_ROLES, None, None),
     row!("settings_get", READ, Some("settings_get"), Some("settings"), None, None, ALL_ROLES, None, None),
     row!("queued", READ, None, Some("queued"), None, None, ALL_ROLES, None, None),
+    row!("repos", READ, Some("repos_get"), Some("repos"), None, None, ALL_ROLES, None, None),
+    row!("repos_set", LOCAL, Some("repos_save"), Some("repos"), None, None, ALL_ROLES, None, None),
     row!("settings_save", LOCAL, Some("settings_save"), None, None, Some("settings are changed in the app only (ruling on #373)"), ALL_ROLES, None, None),
     row!("handoff_opened", LOCAL, Some("handoff_opened"), None, None, Some("a press of Open in Claude in the app (FD-8)"), ALL_ROLES, None, None),
     row!("chat_implicit", LOCAL, Some("chat_implicit"), None, None, Some("a signal from a press in the app (FD-8, FD-9)"), ALL_ROLES, None, None),

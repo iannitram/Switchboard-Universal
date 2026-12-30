@@ -34,7 +34,8 @@ pub struct RepoSnapshot {
     /// docs/code-map.md on the default branch, if any.
     pub code_map_md: Option<String>,
     /// The lists this read cut short at its cap, out of `issues`, `labels`, `milestones` and
-    /// `pulls`, in that order. Empty for a whole read and for a snapshot stored before the field.
+    /// `pulls`, in that order. For `issues` and `pulls`, a list is named only when an open one
+    /// was left out. Empty for a whole read and for a snapshot stored before the field.
     #[serde(default)]
     pub partial: Vec<String>,
 }
@@ -151,14 +152,16 @@ impl SnapshotStore {
     }
 
     /// Every stored snapshot that reads, sorted by repo name. A file that does not read is
-    /// skipped (`load_each` names it), so one bad file hides no other repo (#350).
+    /// skipped (`load_each` names it), so one bad file hides no other repo (#350). With a list I
+    /// picked, a repo off the list is left out and its file stays on disk.
     pub fn load_all(&self) -> Result<Vec<RepoSnapshot>, CoreError> {
         self.load_each().map(|(snaps, _)| snaps)
     }
 
     /// Every stored snapshot that reads, sorted by repo name, and every file that does not,
     /// sorted by path. Only a snapshot folder that cannot be listed is an error; a missing one
-    /// is no snapshots.
+    /// is no snapshots. With a list I picked, a repo off the list is left out and its file stays
+    /// on disk.
     pub fn load_each(&self) -> Result<(Vec<RepoSnapshot>, Vec<Unreadable>), CoreError> {
         let entries = match std::fs::read_dir(&self.dir) {
             Ok(entries) => entries,
@@ -184,6 +187,10 @@ impl SnapshotStore {
                     path,
                 }),
             }
+        }
+        if let Some(order) = self.data_dir().and_then(crate::sky::priority::watched) {
+            snaps.retain(|snap| order.contains(&snap.repo));
+            unreadable.retain(|bad| order.contains(&bad.repo));
         }
         snaps.sort_by(|a, b| a.repo.cmp(&b.repo));
         unreadable.sort_by(|a, b| a.path.cmp(&b.path));
