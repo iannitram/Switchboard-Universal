@@ -1,0 +1,32 @@
+{
+  "id": "mcp-reply-budget",
+  "issue": 494,
+  "what": "Cap switchboard mcp tools/call JSON-RPC replies below 80 KiB for claude-code clients and serve lossless UTF-8 pages over switchboard://reply/<id>?page=N.",
+  "expectations": [
+    "When clientInfo.name is claude-code, a tools/call reply exceeding 80 KiB returns a summary under 80 KiB with a switchboard://reply/<id>?page=1 URI that pages the full UTF-8 answer.",
+    "Other MCP client names receive the full uncapped reply, and uninitialized sessions still receive METHOD_NOT_FOUND on resources/list."
+  ],
+  "files_allowed": [
+    "crates/cli/src/mcp.rs",
+    "docs/code-map.md",
+    "crates/cli/tests/mcp_reply_budget.rs"
+  ],
+  "test_files": [
+    "crates/cli/tests/mcp_reply_budget.rs"
+  ],
+  "verify": [
+    {
+      "name": "tests",
+      "cmd": "cargo test -p switchboard-cli --test mcp_reply_budget",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "cargo clippy --all-targets -- -D warnings",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/mcp.rs"
+  ]
+}

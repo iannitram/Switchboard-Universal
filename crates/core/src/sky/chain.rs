@@ -91,7 +91,7 @@ pub fn longest(issues: &[Issue]) -> Vec<u64> {
         let mut best: Option<(usize, u64)> = None;
         for &target in kept.get(&node).map(Vec::as_slice).unwrap_or_default() {
             let len = length[&target];
-            if best.map_or(true, |(l, t)| len > l || (len == l && target < t)) {
+            if best.is_none_or(|(l, t)| len > l || (len == l && target < t)) {
                 best = Some((len, target));
             }
         }
@@ -105,7 +105,7 @@ pub fn longest(issues: &[Issue]) -> Vec<u64> {
     let mut start: Option<(usize, u64)> = None;
     for &n in &open {
         let len = length[&n];
-        if start.map_or(true, |(l, _)| len > l) {
+        if start.is_none_or(|(l, _)| len > l) {
             start = Some((len, n));
         }
     }

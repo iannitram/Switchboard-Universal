@@ -1,0 +1,35 @@
+{
+  "id": "fallback-before-output",
+  "issue": 494,
+  "what": "Allow chat model fallback only before any output token is emitted, surface mid-stream errors in place, and log tokens_in, tokens_out and cost_usd per answered turn.",
+  "expectations": [
+    "A stream failure after the first emitted token surfaces in place and never falls back to another model.",
+    "A failure before any token falls back cleanly even if upstream error text echoes the internal prefix.",
+    "Every answered turn logs tokens_in, tokens_out and cost_usd on the thread."
+  ],
+  "files_allowed": [
+    "crates/core/src/frontdoor/adapters.rs",
+    "crates/core/src/frontdoor/answer.rs",
+    "docs/code-map.md",
+    "crates/core/tests/fd_fallback_before_output.rs"
+  ],
+  "test_files": [
+    "crates/core/tests/fd_fallback_before_output.rs"
+  ],
+  "verify": [
+    {
+      "name": "tests",
+      "cmd": "cargo test -p switchboard-core --test fd_fallback_before_output",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "cargo clippy --all-targets -- -D warnings",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/adapters.rs",
+    "crates/core/src/frontdoor/answer.rs"
+  ]
+}

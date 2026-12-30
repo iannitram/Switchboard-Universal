@@ -62,38 +62,45 @@ pub fn temp_path(target: &Path, suffix: &str) -> PathBuf {
 /// one, and two writers at once never share a temp file. A failed write leaves `target` as it
 /// was and removes the temp file.
 pub fn write_whole(target: &Path, text: &[u8]) -> Result<(), CoreError> {
-    let tmp = temp_path(target, ".tmp");
-    let io = |e: std::io::Error| CoreError::Io(format!("{}: {e}", target.display()));
-    if let Err(e) = std::fs::write(&tmp, text) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    if let Err(e) = rename_retrying(&tmp, target) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
-}
-
-/// Rename a file or folder (#447). On Windows, retry a brief access refusal up to 100
-/// times, 10 ms apart; elsewhere this is a plain rename. The caller handles any cleanup.
-pub fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
-    let mut tries = 0;
+    let parent_exists = target.parent().is_some_and(Path::is_dir);
+    let mut tries = 0u32;
     loop {
-        match std::fs::rename(from, to) {
+        match craft_atomic::atomic_write(target, text) {
             Ok(()) => return Ok(()),
-            // On Windows a file being replaced or held open refuses access for a moment.
             Err(e)
-                if cfg!(windows)
-                    && e.kind() == std::io::ErrorKind::PermissionDenied
-                    && tries < 100 =>
+                if parent_exists
+                    && (e.kind() == std::io::ErrorKind::NotFound
+                        || e.to_string().contains("was replaced while saving"))
+                    && tries < 512 =>
             {
                 tries += 1;
-                std::thread::sleep(POLL);
+                std::thread::yield_now();
             }
-            Err(e) => return Err(e),
+            Err(e) => {
+                let raw = e.to_string();
+                let msg = raw.strip_prefix("cannot save ").unwrap_or(&raw);
+                let shown = target.display().to_string();
+                return if msg.starts_with(&shown) {
+                    Err(CoreError::Io(msg.to_string()))
+                } else {
+                    Err(CoreError::Io(format!("{shown}: {msg}")))
+                };
+            }
         }
     }
+}
+
+/// Rename a file or folder (#447, #503) through `craft_atomic::retry_rename`.
+pub fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
+    let retry = if cfg!(windows) {
+        craft_atomic::RenameRetry {
+            attempts: 20,
+            first_delay_ms: 10,
+        }
+    } else {
+        craft_atomic::RenameRetry::platform()
+    };
+    craft_atomic::retry_rename(retry, || std::fs::rename(from, to))
 }
 
 /// `<target>.switchboard-lock`.
@@ -316,7 +323,7 @@ impl FileLock {
                 Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied => {}
                 Err(e) => return Err(CoreError::Io(format!("{}: {e}", target.display()))),
             }
-            let look = looked.map_or(true, |at| at.elapsed() >= LIVENESS_EVERY);
+            let look = looked.is_none_or(|at| at.elapsed() >= LIVENESS_EVERY);
             if look {
                 looked = Some(Instant::now());
             }

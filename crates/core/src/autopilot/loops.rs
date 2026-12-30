@@ -166,8 +166,7 @@ pub fn alive(pid: u32, token: Option<&str>) -> bool {
 pub fn same_process(now: Option<&str>, recorded: Option<&str>) -> bool {
     match now {
         Some(now) => {
-            now == UNKNOWN_TOKEN
-                || recorded.map_or(true, |want| want == now || want == UNKNOWN_TOKEN)
+            now == UNKNOWN_TOKEN || recorded.is_none_or(|want| want == now || want == UNKNOWN_TOKEN)
         }
         None => false,
     }

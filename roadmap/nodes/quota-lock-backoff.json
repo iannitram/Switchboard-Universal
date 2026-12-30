@@ -1,0 +1,34 @@
+{
+  "id": "quota-lock-backoff",
+  "issue": 494,
+  "what": "Serialize calls to a shared quota pool across processes with a FileLock next to the ledger and pause all processes until Retry-After expires after an HTTP 429.",
+  "expectations": [
+    "Two child processes calling the same quota pool never overlap on the upstream server.",
+    "After a 429 response with Retry-After, subsequent processes wait until retry_at read from the atomic backoff file."
+  ],
+  "files_allowed": [
+    "crates/core/src/budget_quota.rs",
+    "crates/core/src/budget.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md",
+    "crates/core/tests/budget_shared_quota.rs"
+  ],
+  "test_files": [
+    "crates/core/tests/budget_shared_quota.rs"
+  ],
+  "verify": [
+    {
+      "name": "tests",
+      "cmd": "cargo test -p switchboard-core --test budget_shared_quota",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "cargo clippy --all-targets -- -D warnings",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/budget_quota.rs"
+  ]
+}

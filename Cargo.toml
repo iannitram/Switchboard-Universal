@@ -10,10 +10,11 @@ default-members = ["crates/core", "crates/cli"]
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.95"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2", features = ["json"] }
 switchboard-core = { path = "crates/core" }
+craft-atomic = { git = "https://github.com/iannitram/craft-libs", rev = "764f86d2ef2f14a05e9fd46be8ea1909f952640e" }

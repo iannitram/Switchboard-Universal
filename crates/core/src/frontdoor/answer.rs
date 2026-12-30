@@ -1014,8 +1014,14 @@ fn answer(
     });
     let answer = match adapter.send(model, &system, &turns) {
         Ok(answer) => answer,
+        Err(e) if super::adapters::failed_after_output(&e) => {
+            if let Some(planned) = &planned {
+                keep_spent(&store, &id, planned);
+            }
+            return Err(e);
+        }
         Err(e) => match fallback {
-            // #427: Qwen failed mid-answer: held for Claude, as if Qwen had been down.
+            // #427: Qwen failed before output: held for Claude, as if Qwen had been down.
             Some((_, waited)) => {
                 let why = match &waited.pick {
                     ChatPick::Wait { reason } => qwen_failed_line(reason),
@@ -1089,4 +1095,40 @@ pub fn send_thread_as_job(
     let job = send(&text).inspect_err(|_| keep_spent(&store, handoff_id, &planned))?;
     record_move(&store, handoff_id, &planned, (FLEET_JOB_LANE, Some(kind)))?;
     Ok(job)
+}
+
+/// FD-3 (#494, part 2): attempt `route`, falling back to `fallbacks` in order ONLY when the prior
+/// model failed before emitting any output token (`!failed_after_output`). Once any model emits at
+/// least one token and then fails, its error surfaces in place without trying another model.
+pub fn answer_with_fallbacks(
+    route: ChatRoute,
+    fallbacks: &[(String, String)],
+    message: &str,
+    handoff_id: Option<&str>,
+    ctx: &AnswerContext,
+) -> Result<ChatReply, CoreError> {
+    let mut last_err = match answer_route(route.clone(), message, handoff_id, ctx) {
+        Ok(reply) => return Ok(reply),
+        Err(e) if super::adapters::failed_after_output(&e) => return Err(e),
+        Err(e) => e,
+    };
+    for (service, model) in fallbacks {
+        let fb_route = ChatRoute {
+            pick: ChatPick::Service {
+                service: service.clone(),
+                model: model.clone(),
+            },
+            kind: route.kind.clone(),
+            step: format!("fallback to {service}"),
+        };
+        match answer_route(fb_route, message, handoff_id, ctx) {
+            Ok(mut reply) => {
+                reply.fallback = Some(format!("primary failed before output: {last_err}"));
+                return Ok(reply);
+            }
+            Err(e) if super::adapters::failed_after_output(&e) => return Err(e),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
 }

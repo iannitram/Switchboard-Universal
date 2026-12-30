@@ -1,0 +1,36 @@
+{
+  "id": "craft-atomic",
+  "issue": 503,
+  "what": "Raise workspace rust-version to 1.95 and route lock::write_whole and lock::rename_retrying through craft-libs craft-atomic with NOTICE and code-map reuses attribution.",
+  "expectations": [
+    "lock::write_whole and lock::rename_retrying delegate to craft_atomic while keeping their existing signatures.",
+    "Existing Windows retry, lock, and state-file replacement tests pass unchanged.",
+    "docs/code-map.md reuses: names craft-libs and NOTICE carries its attribution."
+  ],
+  "files_allowed": [
+    "Cargo.toml",
+    "crates/core/Cargo.toml",
+    "crates/core/src/lock.rs",
+    "NOTICE",
+    "docs/code-map.md",
+    "crates/core/tests/lock_craft_atomic.rs"
+  ],
+  "test_files": [
+    "crates/core/tests/lock_craft_atomic.rs"
+  ],
+  "verify": [
+    {
+      "name": "tests",
+      "cmd": "cargo test -p switchboard-core --test lock_craft_atomic",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "cargo clippy --all-targets -- -D warnings",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/lock.rs"
+  ]
+}

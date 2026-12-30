@@ -177,6 +177,11 @@ nodes:
 - appimage-cli-bundle: The AppImage build puts the `switchboard` binary inside the bundle (feature: shell, type: build, size: medium, kind: packaging, after: none)
 - appimage-cli-run: The AppImage started with arguments runs the bundled `switchboard` with them (feature: shell, type: build, size: medium, kind: wiring, after: appimage-cli-bundle priority-settings)
 - milestone-1-0: Every open issue of a release 1.0 feature carries the `1.0` milestone (feature: core, type: task, size: easy, kind: docs, after: none)
+- craft-atomic: Write state files and retrying renames through craft-libs craft-atomic on Rust 1.95 (feature: core, type: build, size: medium, kind: state, after: state-file)
+- quota-lock-backoff: Shared per-pool quota lock and 429 Retry-After backoff across processes (feature: budget, type: build, size: medium, kind: state, after: craft-atomic)
+- fallback-before-output: Chat model fallback only before first output token and per-turn token and dollar logging (feature: frontdoor, type: build, size: medium, kind: wiring, after: none)
+- mcp-reply-budget: Cap claude-code MCP tools/call replies under 80 KiB with paged reply resources (feature: mcp, type: build, size: medium, kind: wiring, after: none)
+- cli-setup-doctor: Transactional switchboard setup across R04 client paths and switchboard doctor stdio verification (feature: cli, type: build, size: medium, kind: wiring, after: craft-atomic)
 
 unspecified:
 - approval-lines: Who writes the dated approval line into SPEC.md and ROADMAP.md after you answer; it waits with the runner's faces, which my ruling of 2026-12-25 puts after 1.0 (waits on: runner-waiting)
@@ -185,8 +190,6 @@ unspecified:
 - fleet-pick-exits: `fleet pick` answers with exits 3, 4 and 5; the runner reads only 0 and 75 today; after 1.0, with `runner-faces` (waits on: runner-engine)
 - prose-done-when: `BasicChecks` reads a `done_when` written as prose as unmet, so the `check-release` step of `specs/bug-loop.json` cannot pass in a live run; after 1.0, with `runner-faces` (waits on: none)
 - design-pass: The stage 8 design pass. My ruling of 2026-12-25 on how it is done: the assistant renders every view with sample data in a browser, takes a screenshot of each and drafts the `design-pass` issues from them; the drafts and the screenshots are shown to me before anything is filed or built. It is the last work before 1.0 and is not a build node until I have seen the drafts (waits on: shell-scenes)
-- craft-atomic: Write state files through craft-libs' `craft-atomic` instead of a second copy. My ruling of 2026-12-25: yes, and the workspace's minimum Rust version goes from 1.80 to 1.95 or newer for it; it still waits for the save-relay side to land first, as its issue says, so it is not a build node yet (waits on: state-file)
-- budget-after-1-0: Shared quota, fallback before output, the MCP reply budget, setup and doctor: one issue that needs splitting into four nodes. My ruling of 2026-12-25: parked until 1.0 ships (waits on: none)
 - sky-after-1-0: The project prompt panel, stage to celestial body, and priority as distance from the centre have issues but no Spec yet. My ruling of 2026-12-25: parked until 1.0 ships (waits on: none)
 - caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation. My ruling of 2026-12-25 on U7: not for 1.0; planned for after 1.0, and no credential is stored until I say yes (waits on: none)
 - it-triage: IT-3's `triage_job` has no caller and nothing reads `never_on`; it waits on the pipeline batch, U9 (waits on: none)
@@ -217,6 +220,11 @@ Waves **1 to 13** and the first six nodes of **Wave 14** (`handoff-neutral`, `ha
 | 15 | Done | Open-only cap warnings, held-restore manifest re-check, ambiguous ownerless ledger warning, banner warning dedup, bug report repo URL, scoped confirm lock | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, `confirm-lock-scope` | completed |
 | 16 | Done | Self-written `priority.json` (`picked: true`), unpicked repo filtering + `Taken off the list` notice in CLI and Settings, bundled `switchboard` CLI inside AppImage and argv handoff | `priority-write` -> `priority-unpick` -> `priority-cli` -> `priority-settings`; `appimage-cli-bundle` -> `appimage-cli-run` | completed |
 | 17 | Done | GitHub milestone hygiene: every open issue of a `release: 1.0` feature carries `1.0` | `milestone-1-0` | verified on GitHub |
+| 18 | Done | Workspace MSRV 1.95 and atomic whole-file writes + retrying renames via `craft-atomic` (`#503`) | `craft-atomic` | completed |
+| 19 | Done | Cross-process quota pool `FileLock` and atomic `429` `Retry-After` backoff (`#494` part 1) | `quota-lock-backoff` | completed |
+| 20 | Done | Streamed chat pre-output-only fallback guard and per-turn token/dollar logging (`#494` part 2) | `fallback-before-output` | completed |
+| 21 | Done | 80 KiB `claude-code` MCP reply budget with lossless UTF-8 resource pagination (`#494` part 3) | `mcp-reply-budget` | completed |
+| 22 | Done | Transactional `switchboard setup` across R04 client configs and `switchboard doctor` (`#494` part 4) | `cli-setup-doctor` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

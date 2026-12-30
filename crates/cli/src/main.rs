@@ -7,6 +7,7 @@
 pub mod autopilot;
 mod cli;
 pub mod mcp;
+pub mod setup;
 
 use std::process::ExitCode;
 
@@ -271,7 +272,10 @@ fn main() -> ExitCode {
     let role = match mcp_call(&argv) {
         None => match autopilot::command(&argv) {
             Some(code) => return code,
-            None => return cli::run(&argv),
+            None => match setup::command(&argv) {
+                Some(code) => return code,
+                None => return cli::run(&argv),
+            },
         },
         Some(Ok(McpCall::Help)) => return cli::emit(&format!("{MCP_USAGE}\n")),
         Some(Ok(McpCall::Version)) => return cli::emit(&format!("{}\n", cli::version_text())),

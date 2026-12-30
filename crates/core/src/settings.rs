@@ -20,7 +20,7 @@ pub const SETTING_NAMES: [&str; 3] = ["pipeline_repo", "nextcloud_backups", "vau
 impl Settings {
     /// The names of the paths not set, in `SETTING_NAMES` order. An empty path counts as not set.
     pub fn missing(&self) -> Vec<&'static str> {
-        let unset = |p: &Option<PathBuf>| p.as_deref().map_or(true, |p| p.as_os_str().is_empty());
+        let unset = |p: &Option<PathBuf>| p.as_deref().is_none_or(|p| p.as_os_str().is_empty());
         let values = [
             unset(&self.pipeline_repo),
             unset(&self.nextcloud_backups),

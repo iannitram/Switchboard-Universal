@@ -13,3 +13,4 @@ name = "switchboard_core"
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+craft-atomic.workspace = true

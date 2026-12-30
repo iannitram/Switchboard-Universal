@@ -1,0 +1,40 @@
+{
+  "id": "cli-setup-doctor",
+  "issue": 494,
+  "what": "Add transactional switchboard setup across R04 MCP client config paths with byte-identical backup and rollback, plus switchboard doctor checking stdio initialize and tools/list.",
+  "expectations": [
+    "switchboard setup writes client configs atomically, keeps .switchboard.bak backups, preserves TOML comments and subtables, and rolls back byte-identically when re-read validation fails.",
+    "switchboard doctor exits 0 on a working server and exits 1 naming spawn, initialize or tools/list on failure."
+  ],
+  "files_allowed": [
+    "crates/core/src/platform.rs",
+    "crates/core/src/faces.rs",
+    "crates/core/tests/faces_registry.rs",
+    "crates/cli/Cargo.toml",
+    "crates/cli/src/setup.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "tools/arch_lint.py",
+    "docs/code-map.md",
+    "crates/cli/tests/setup_doctor_cli.rs"
+  ],
+  "test_files": [
+    "crates/cli/tests/setup_doctor_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "tests",
+      "cmd": "cargo test -p switchboard-cli --test setup_doctor_cli",
+      "expect": "fail-before"
+    },
+    {
+      "name": "lint",
+      "cmd": "cargo clippy --all-targets -- -D warnings",
+      "expect": "pass"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/setup.rs",
+    "crates/core/src/platform.rs"
+  ]
+}
