@@ -28,3 +28,11 @@ Verify:
 - `tools/ci.sh rust` (pass)
 
 Roadmap node: `roadmap/nodes/held-restore-check.json` (wave 15 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 10 (the second step repeats the full check; refuse if changed), on the `unspecified:` gap `held-restore-check`.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / local `Qwen4-35B-A3B`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/backup.rs` · present · Latest repo backup (BAK-1), overwrite guard (BAK-2) and restore (BAK-3, held pass re-checking `Made::taken_at`): `backup_repo`, `backup_all`, `restore_over_live`, `restore_held_over_live`, `restore_to_new`, `Marks`, `Made`.
+```

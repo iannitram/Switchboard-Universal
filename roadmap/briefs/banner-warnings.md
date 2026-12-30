@@ -26,3 +26,11 @@ Verify:
 - `tools/ci.sh app` (pass)
 
 Roadmap node: `roadmap/nodes/banner-warnings.json` (wave 15 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 12 (warnings only inside each view; out of the top banner), on the `unspecified:` gap `banner-warnings`.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / local `Qwen4-35B-A3B`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`app/src-tauri/src/commands.rs` · present · SHELL-1, SHELL-3: Tauri commands into the core (`fleet_errors` reading `read::errors::recorded` only, `handoff_opened`, `confirm_guarded`); `views` and `budget_refresh` have no caller in the face.
+```

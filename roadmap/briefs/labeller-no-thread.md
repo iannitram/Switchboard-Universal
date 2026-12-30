@@ -62,3 +62,14 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/labeller-no-thread.json` (wave 14 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / local `Qwen4-35B-A3B`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/frontdoor/label_costs.rs` · present · FD-2, FD-11: paid labeller calls for asks with no chat thread in `<data>/labelling-costs.jsonl` (`line_file`): `record`, `read`, `row`, `path`.
+`crates/core/src/reports.rs` · present · REP-1 to REP-3: fixed reports from done cards, chat threads and threadless labelling (`from_card`, `from_thread`, `from_labelling`, `moves`, `filter`, `load`, `thread_rows_checked`, `thread_rows`).
+`crates/core/src/read/reports.rs` · present · REP-1, REP-3: the Reports read model (`load`): reports (with `from_labelling` last) and left-out chat threads or `labelling-costs.jsonl` as `Warning`s (`ReportsRead::warnings`).
+`app/src/views/Reports.tsx` · present · REP-1, REP-3: the Reports view (`Reports`), its list (`ReportList`), filter bar (`FilterBar`) and left-out warnings alert (threads and threadless labelling costs).
+```

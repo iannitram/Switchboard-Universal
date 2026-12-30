@@ -15,7 +15,8 @@
     "tools/test_build_appimage.py",
     "tools/test_build_appimage_target.py",
     "app/src-tauri/tauri.appimage.conf.json",
-    ".gitignore"
+    ".gitignore",
+    "docs/code-map.md"
   ],
   "test_files": [
     "tools/test_build_appimage.py",

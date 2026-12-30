@@ -40,3 +40,12 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/priority-unpick.json` (wave 16 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 32 (taking a repo off the list stops Switchboard reading it and hides it; its stored snapshot stays on disk), on the `unspecified:` gap `priority-unpick`. Changed on 2026-12-25 by the owner's third set of rulings that day, ruling 34: the repo is dropped everywhere, the weekly backup included; `github::live::pick` saves the list and answers the repos taken off, and `taken_off_line` is the plain line both faces show; GH-1's new sentence names the weekly backup.
+
+## Qwen brief
+- Target tier: medium (`Gemini Neon (High)`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/sky/priority.rs` · present · SKY-9: `priority.json` (`PriorityCopy`, `parse`, `read`, `write`, `watched`, `check_order`), `age_days`, `age_line`, and `is_stale` (false when `picked`).
+`crates/core/src/github/live.rs` · present · GH-1, GH-3, SKY-9: live poll (`repos`, `pick`, `taken_off_line`, `tick`, `refresh_all`, `after_write`), each read followed by `waiting::record_seen` (WAIT-3).
+```

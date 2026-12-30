@@ -30,3 +30,12 @@ Verify:
 - `tools/ci.sh lint` (pass)
 
 Roadmap node: `roadmap/nodes/cap-open-only.json` (wave 15 of `ROADMAP.md`, "Build waves"). Made on 2026-12-25 from the owner's ruling of that day, number 4 (warn only when open issues or open PRs are cut), on the `unspecified:` gap `cap-warning-standing`.
+
+## Qwen brief
+- Target tier: medium (`Gemini Helium (High)` / local `Qwen4-35B-A3B`).
+- Expectation: the "Done when" list above, item by item (see `ROADMAP.md` "Surgical Wave & Unit Specifications" for full contracts and guardrails).
+- Code map snippet:
+```
+`crates/core/src/github/poll.rs` · present · GH-1 to GH-3: the 10-minute poll (`Poller::tick`, `SnapshotStore::change`), Refresh (`refresh_all`), ETag skip, `after_write`, paged issues, open-only issue/PR caps in `partial`, PR verdicts (`verdict_in`).
+`crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` and `SnapshotStore`, one locked JSON file per repo (`save`, `change`), `age_minutes`, `data_dir`, and `partial` (issues/PRs only when an open one was left out).
+```

@@ -1,6 +1,6 @@
 # Roadmap: Switchboard
 
-Updated: 2026-12-25
+Updated: 2026-12-29
 
 features:
 - core: The core and the fleet bridge, with the abilities index (release: 1.0)
@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7 and the `runner` feature are merged; what is left before 1.0 is stage 8 (the design pass) and whatever is still open in the `1.0` milestone on GitHub, the open work is laid out under "Build waves" below (no face starts a runner before 1.0: my ruling of 2026-12-25), and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7, the `runner` feature, Waves 1 to 13, and the first six nodes of Wave 14 (`#622`) are merged on `main`; fourteen nodes remain across Wave 14 (`labeller-no-thread`) and Waves 15 to 17 under "Build waves" below before stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -194,37 +194,413 @@ unspecified:
 
 ## Build waves
 
-A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.** Waves 1 to 5 and 7 to 12 are built. I answered the questions that held the rest on 2026-12-25 (`CHANGELOG.md`): wave 6 is my three answers built, and waves 13 to 17 are the rulings that are 1.0 work; what the rulings left open, or put after 1.0, is in `unspecified:` above. My second set of answers that day, to the nine questions the planning found, is folded into waves 6, 13, 14 and 16: three new nodes (`prompt-agents`, `handoff-note`, `priority-unpick`) and nine changed ones, and GH-3 is reworded in `SPEC.md`. My third set that day, two rulings, is in waves 14 and 16: one new node (`labeller-no-thread`: the cost of a paid labeller call with no chat thread goes in Switchboard's own file, not the fleet's ledger, and Reports counts it; the budget panel cannot, since its numbers are the fleet tool's percents) and three changed ones (`priority-unpick`, `priority-cli`, `priority-settings`: a save that takes a repo off the list names it and says it is no longer read, shown or backed up weekly). The nodes in the `nodes:` block above that are in no wave are done.
+A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-| Wave | What it is | Nodes, in build order | Inside the wave |
-|---|---|---|---|
-| 1 | The tests that pin code map wording give way to structural tests; the document prep | `map-test-core`, `map-test-tauri`, `map-test-face`, `spec-musts`, `glossary-runner`, `shell-scenes` | in parallel; no two change the same file |
-| 2 | The code map revision: one line per source file, then the guards that keep it so | `map-core`, `map-github`, `map-sky-core`, `map-sky-face`, `map-waiting-reports`, `map-budget`, `map-backup`, `map-frontdoor`, `map-autopilot`, `map-runner`, `map-it`, `map-cli-mcp`, `map-shell-face`, `map-guards`; beside them `spec-fold` | one at a time in this order (each edits `docs/code-map.md`); `spec-fold` in parallel |
-| 3 | The state-file module: one way to read, change and write a JSON state file | `state-file`, then `state-file-held`, `state-file-marks`, `state-file-backup`, `state-file-settings`, `state-file-runner`, `state-file-snapshot`, `state-file-autopilot` | `state-file` first; the seven moves in parallel, each adding its own code map line |
-| 4 | Guarded writes: the rules guard and the write behind it in one core module, for both faces | `guarded-core`, `guarded-cli`, `guarded-mcp` | one at a time in this order |
-| 5 | Read models: one core answer per view, with warnings, for the window, the CLI and MCP | `read-waiting`, `read-sky`, `read-constellation`, `read-star`, `read-reports`, `read-budget`, `read-errors` | one at a time in this order (each edits `crates/core/src/read/mod.rs`) |
-| 6 | My three answers of 2026-12-25, built: one line-file module with the thread store, the bug ledger and the pool edit ledger on it; the snapshot store under its file's lock, and its callers; the learned pick in routing | `line-file-stores`, then `line-file-bugs`, `line-file-pool-edits`; `state-file-locks`, then `snapshot-change-sites`; `learned-pick`, then `learned-pick-ask` | the three chains in parallel, each chain in its order; `state-file-locks` and `line-file-bugs` one at a time (both change `GLOSSARY.md`), `state-file-locks` and `learned-pick-ask` one at a time (both change `SPEC.md`) |
-| 7 | The 1.0 leftovers: Musts whose code is written and tested but that no face calls (found by the 2026-12-23 Spec check) | `review-verdict-head`, `budget-timer-claude`, `weekly-backup-waiting`, `write-refresh`, `poll-paging`, `waiting-age-refresh`, `waiting-carry`, `waiting-actions`, `queued-asks-list`, then `waiting-handoffs-it`, `runner-waiting-load`; beside them `spec-truth` | in parallel, except that the nodes changing `crates/core/src/waiting.rs` or `app/src/views/Waiting.tsx` go one at a time; these nodes get their issues from this file (`roadmap-units`) before the wave starts |
-| 8 | A write shows at once: the window sends the `snapshot` event after a confirmed archive or restore and after a merge pass, every read records first-seen times, and `waiting` says the snapshot's age in the CLI and MCP | `window-write-event`, `seen-refresh-cli`, `seen-after-merge`, `waiting-age-mcp`, then `waiting-age-cli` | in parallel, except `seen-refresh-cli` then `waiting-age-cli`, one at a time (both change `crates/cli/src/cli.rs`) |
-| 9 | A snapshot says what it left out: a read cut short at a cap is marked partial and every view warns of it, GH-1 states the caps, and the Sky's refusal keeps its "Left out" line | `snapshot-partial`, then `partial-warnings`; beside them `sky-lost-warnings` | `snapshot-partial` first, then `partial-warnings` (it reads the new field); `sky-lost-warnings` in parallel with both |
-| 10 | The front door counts every call: the handoff summary call asks the budget gate first, and its tokens and cost are logged on the thread | `summary-budget`, then `summary-tally` | one at a time in this order (both change `crates/core/src/frontdoor/answer.rs`) |
-| 11 | An item and a report say whose they are: an IT ticket item's source names its repo, and a weekly backup whose record fails still says what the backup did | `it-ticket-repo`, `backup-record-error` | in parallel; no two change the same source file |
-| 12 | Small truths: code and comments that name things now gone, the view list, and a Spec check that promises more than the lint does | `stale-mentions`, `settings-temp-path`, `view-list`, `lint-feature-node` | in parallel; no two change the same source file |
-| 13 | Reviews end: a PR gets at most 2 reviews, the second for a moved head or after a review that ended with no verdict, and only after the budget gate; at the cap a bug is filed in the project's repo and Waiting on you links to it; the planner's prompt asks for one brief per issue and small batches; the unused instruction-file code and AUTO-8 go, and a job's prompt starts with the target repo's `AGENTS.md` | `review-rounds`, `review-second-round`, `ladder-out-bug`, `planner-brief-rules`, `instruction-place-out`, `prompt-agents` | one at a time in this order (five change `crates/core/src/autopilot/passes.rs` or `SPEC.md`'s autopilot rows) |
-| 14 | The front door says and counts: a handoff's item shows no ask words and expires after 7 days unopened; local Qwen writes the summary when the outgoing pool may not spend, and the chat says when none was written and when a handoff could not be added to Waiting on you; a paid labeller call is a row on the thread, or, for an ask with no thread, a row in Switchboard's own file that Reports counts | `handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`, `labeller-no-thread` | one at a time in this order (`waiting.rs`, then `frontdoor/answer.rs` and `ask.rs`; `summary-qwen` edits a test file `handoff-neutral` edits; `handoff-note` adds its field to `ChatReply` after `summary-note` added its own; `labeller-no-thread` is last: it moves the code `labeller-tally` put in `ask.rs`, and it needs wave 6's `line-file-stores` done) |
-| 15 | Reads and writes say only what is so: a cap warning only when an open issue or PR was left out; a held restore checks its backup again; an ownerless ledger id that fits two repos marks neither; the banner stops repeating snapshot warnings; bug reports open on this repo; a confirm holds the GitHub lock only for the re-read | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, then `confirm-lock-scope` | in parallel, except `banner-warnings` then `confirm-lock-scope` (both change `app/src-tauri/src/commands.rs`) |
-| 16 | A fresh install works: I pick the repos to watch in Settings or with `switchboard repos set` and Switchboard writes `priority.json` itself; a list I picked never goes stale, and a repo taken off it is no longer read, shown or backed up weekly while its snapshot and its backups stay on disk, and the save that takes it off says so in Settings and on the command line; the AppImage holds the `switchboard` binary and runs it when started with arguments | `priority-write`, `priority-unpick`, `priority-cli`, `priority-settings`; `appimage-cli-bundle`, then `appimage-cli-run` | each chain in its order, one node at a time (`priority-write` and `priority-unpick` both change `sky/priority.rs` and `SPEC.md`; `priority-cli` and `priority-settings` save through `github::live::pick`, which `priority-unpick` adds); the chains in parallel until `appimage-cli-run`, which comes after `priority-settings` (both change `app/src-tauri/src/main.rs` and `commands.rs`) |
-| 17 | The milestone: every open issue of a release 1.0 feature carries `1.0` | `milestone-1-0` | a task on GitHub, no file changes; run it last, after the issues of waves 6 and 13 to 16 are made |
+Waves **1 to 13** and the first six nodes of **Wave 14** (`handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`) are merged on `main`. Fourteen units remain across Wave 14 (`labeller-no-thread`), Wave 15 (`6` units), Wave 16 (`6` units) and Wave 17 (`1` task unit).
 
-How to build one node (the same for a person, a paid model and a local model):
+| Wave | Status | What it is | Nodes, in build order | Inside the wave |
+|---|---|---|---|---|
+| 1 | Done | Structural code map tests replace wording pins; document prep | `map-test-core`, `map-test-tauri`, `map-test-face`, `spec-musts`, `glossary-runner`, `shell-scenes` | merged (`#559`) |
+| 2 | Done | Code map revision: one line per source file, then structural guards | `map-core` .. `map-guards`, `spec-fold` | merged (`#559`) |
+| 3 | Done | Shared `state_file` module across nine JSON state stores | `state-file`, `state-file-held`, `state-file-marks`, `state-file-backup`, `state-file-settings`, `state-file-runner`, `state-file-snapshot`, `state-file-autopilot` | merged (`#559`) |
+| 4 | Done | Guarded writes unified in `core::guarded` for CLI and MCP | `guarded-core`, `guarded-cli`, `guarded-mcp` | merged (`#560`) |
+| 5 | Done | Unified core read models (`read/*`) with warnings across all faces | `read-waiting`, `read-sky`, `read-constellation`, `read-star`, `read-reports`, `read-budget`, `read-errors` | merged (`#560`) |
+| 6 | Done | Shared `line_file` module; `SnapshotStore` file lock + in-place stamps; FD-4 learned pick wired into routing | `line-file-stores`, `line-file-bugs`, `line-file-pool-edits`, `state-file-locks`, `snapshot-change-sites`, `learned-pick`, `learned-pick-ask` | merged (`#622`) |
+| 7 | Done | 1.0 leftovers wired into faces (verdict sha, Claude budget push, weekly backup outcomes, paging, waiting age/actions/handoffs/runner) | `review-verdict-head` .. `spec-truth` | merged (`#573`) |
+| 8 | Done | Snapshot event after writes; first-seen timestamps on CLI refresh & merge; waiting snapshot age in CLI and MCP | `window-write-event`, `seen-refresh-cli`, `seen-after-merge`, `waiting-age-mcp`, `waiting-age-cli` | merged (`#590`) |
+| 9 | Done | Partial snapshot cap tracking (`RepoSnapshot::partial`) and warnings across read models | `snapshot-partial`, `partial-warnings`, `sky-lost-warnings` | merged (`#590`) |
+| 10 | Done | Handoff summary call budget gate and token/cost tally on thread | `summary-budget`, `summary-tally` | merged (`#590`) |
+| 11 | Done | IT ticket item repo attribution; weekly backup outcome preserved on Waiting record error | `it-ticket-repo`, `backup-record-error` | merged (`#590`) |
+| 12 | Done | Stale mentions cleanup, `settings::temp_path` removal, 7-view list sync, roadmap lint spec wording | `stale-mentions`, `settings-temp-path`, `view-list`, `lint-feature-node` | merged (`#590`) |
+| 13 | Done | 2-round review cap with budget gate, project bug + Waiting item at cap, PM batch rules, `AGENTS.md` prompt prefix, removal of `autopilot/instructions.rs` | `review-rounds`, `review-second-round`, `ladder-out-bug`, `planner-brief-rules`, `instruction-place-out`, `prompt-agents` | merged (`#622`) |
+| 14 | 6/7 Done | Neutral 7-day expiring handoffs, Qwen summary fallback, summary/handoff chat notes, paid labeller tally on thread (done) and threadless file (`labeller-no-thread` open) | Done: `handoff-neutral`, `handoff-expiry`, `summary-qwen`, `summary-note`, `handoff-note`, `labeller-tally`. **Open:** `labeller-no-thread` | `labeller-no-thread` (`#621`) is unblocked now |
+| 15 | Open | Open-only cap warnings, held-restore manifest re-check, ambiguous ownerless ledger warning, banner warning dedup, bug report repo URL, scoped confirm lock | `cap-open-only`, `held-restore-check`, `bare-ledger-id`, `banner-warnings`, `report-bug-repo`, then `confirm-lock-scope` | parallel except `held-restore-check` before `confirm-lock-scope` (`confirm.rs`) and `banner-warnings` before `confirm-lock-scope` (`commands.rs`) |
+| 16 | Open | Self-written `priority.json` (`picked: true`), unpicked repo filtering + `Taken off the list` notice in CLI and Settings, bundled `switchboard` CLI inside AppImage and argv handoff | `priority-write` -> `priority-unpick` -> `priority-cli` -> `priority-settings`; `appimage-cli-bundle` -> `appimage-cli-run` | priority chain sequential; `appimage-cli-bundle` parallel; `appimage-cli-run` after `priority-settings` (`commands.rs`, `main.rs`) |
+| 17 | Open | GitHub milestone hygiene: every open issue of a `release: 1.0` feature carries `1.0` | `milestone-1-0` | GitHub metadata verification task, no repo file edits |
 
-1. Open `roadmap/nodes/<id>.json`. `what` says what changes and in what order; `expectations` is the list the reviewer checks; `issue` is the issue number, and the issue body is the full brief (`AGENTS.md`, rule 2): it holds the exact text to paste and the line numbers, which the node file only summarises. `roadmap/briefs/<id>.md` is a copy of that body for a builder with no way to read GitHub; where the two differ the issue is right. A node with no `issue` yet is built from its node file alone.
-2. Change only the files in `files_allowed`. A file in `test_files` that already exists is a locked test: it must pass unchanged unless `what` says to edit it.
-3. Run every command in `verify` from the repo root. One marked `fail-before` must fail before the change and pass after it; one marked `pass` must pass after it. Then run the `tools/ci.sh` part for what you touched (`rust`, `app`, `face` or `lint`).
-4. A node that adds, moves or deletes a source file changes that file's line in `docs/code-map.md` in the same pull request (`code_map_entries` names the files).
-5. Open the pull request with `Closes #<issue>` and the verify output in its body (`AGENTS.md`, rules 4 and 5).
+### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 
-Sizes say who builds: an `easy` node is written so the local lane can do it from the node file and the issue's "Qwen brief"; `medium` and `hard` go to a paid lane; a failed job moves the issue up one size (`AGENTS.md`, rule 6). A `grilling` node is never built before its `question` is answered. `task` nodes change documents, or do a task on GitHub (`milestone-1-0`), and no code. A node of wave 6 that has an issue was a question before 2026-12-25: until its issue body is replaced, its `roadmap/briefs/<id>.md` is right where the two differ. The same holds for a node my second or third set of answers changed: its brief's last line says `Changed on 2026-12-25`.
+1. **Read only the unit block below (plus `roadmap/nodes/<id>.json` and `roadmap/briefs/<id>.md`).** Every remaining unit block below names the exact files, struct/function signatures, JSON contracts, `docs/code-map.md` lines, and guardrails so you never need to guess architecture or hunt across crates.
+2. **Respect `files_allowed` strictly.** Touch only the files listed under **Exact Code Locations**. Every file listed under **Do-Not-Touch Guardrails** (especially locked tests) must pass unedited unless an explicit 1-line struct-literal update is specified. Any `#[cfg(test)] mod` in a Rust source file must sit at the very bottom of the file (clippy `items_after_test_module`).
+3. **Keep `docs/code-map.md` structural invariants green.** Every non-test `.rs`, `.ts`, `.tsx` or `.css` source file under `crates/*/src/`, `app/src-tauri/src/` and `app/src/` must have one line matching `` `path` · present · one sentence `` at **<= 400 UTF-8 bytes** with **zero `#<digit>` issue numbers**, and bump line 3 `Updated: YYYY-MM-DD`.
+4. **Respect `tools/arch_lint.py` & `rules::guard`.** Never call `@tauri-apps/api/core`, `fetch`, `XMLHttpRequest`, or `WebSocket` in `app/src/` outside `app/src/core.ts`. Never add `Command::new` outside `SPAWN_ALLOWLIST` in `tools/arch_lint.py` (unless the unit explicitly updates `SPAWN_ALLOWLIST`). If MCP tool schemas/registrations change, run `python3 -I tools/arch_lint.py --write-mcp-tools`.
+5. **Public repo privacy (R01).** Never put personal names, tester names, personal e-mails, `/home/<user>` paths, or local machine hostnames in code, tests, comments, commits, or PR descriptions.
+
+### Surgical Wave & Unit Specifications (Local-Model Ready)
+
+#### Wave 14 (Remaining Unit) — Threadless Paid Labeller Cost Ledger & Report
+
+##### Unit 14.7 — `labeller-no-thread` (`#621`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 14 | **Node:** `labeller-no-thread` | **Issue:** `#621` | **Feature:** `feature:frontdoor` (`FD-2`, `FD-11`, `REP-1`)
+   - **Prerequisites (`after`):** `labeller-tally` (`#604`, merged), `line-file-stores` (`#555`, merged) — **UNBLOCKED**
+   - **Target Tier:** `medium` → `Gemini Helium (High)` (or local `Qwen4-35B-A3B` with full brief)
+   - **Goal:** Record paid labeller fallback costs for asks that end without a chat thread (top-level Claude handoffs or failed/refused asks) in `<data>/labelling-costs.jsonl`, surface them as one aggregated `labelling` report in Reports (window, CLI, MCP), and emit a non-fatal warning when the file is unreadable without touching the fleet ledger or Budget view.
+2. **Exact Code Locations**
+   - **Create:** `crates/core/src/frontdoor/label_costs.rs` (`LABEL_COSTS_FILE`, `LABEL_COSTS_LOCK_WAIT`, `path`, `row`, `record`, `read`).
+   - **Edit:** `crates/core/src/frontdoor/mod.rs` — add `pub mod label_costs;` right after `pub mod implicit_log;`.
+   - **Edit:** `crates/core/src/line_file.rs` — update `//!` module header only to list `frontdoor::label_costs` as the fourth store on `line_file`.
+   - **Edit:** `crates/core/src/frontdoor/ask.rs` — extract `pub fn tally_label(data_dir: &Path, spent: &LabelSpent, thread: Option<&str>, now: UnixSeconds) -> Result<(), CoreError>` and private `fn real_reply(...) -> Result<ChatReply, CoreError>`; log spend via `tally_label` on both `Ok` (thread or `None`) and `Err` (`None`), never on `dry_run`.
+   - **Edit:** `crates/core/src/reports.rs` — add `LABELLING_ID`, `LABELLING_TITLE`, `LABELLING_NOT_CHECKED`, `pub fn from_labelling(rows: &[JobRow]) -> Option<Report>`, and add `#[serde(skip_serializing_if = "Option::is_none")] pub labelling: Option<String>` to `ReportsAnswer`.
+   - **Edit:** `crates/core/src/read/reports.rs` — add `pub labelling: Option<String>` to `ReportsRead`; in `load`, read `label_costs::read(data)` when `data` is `Some`, append filtered `from_labelling(&rows)` last on `Ok`, or store error text in `labelling` on `Err` and emit `Warning { file: "labelling costs".into(), reason }` in `ReportsRead::warnings()`.
+   - **Edit:** `app/src-tauri/src/commands.rs` — pass `labelling: read.labelling` in the `reports` command's `ReportsAnswer` literal.
+   - **Edit:** `app/src/views/Reports.tsx` — add `labelling?: string | null` to `ReportsAnswer`, preserve non-empty `labelling` in `answerOf`, track `labelling` state alongside `warnings`, and render `<p>{`Labelling costs not on a chat thread were left out: ${labelling}`}</p>` inside the alert block.
+   - **Edit:** `SPEC.md` — `FD-2` row first cell only: after `(never on a dry run).` append: `` A paid labelling call's tokens and cost are logged: on the chat's thread, or, when the ask ends with no thread, in `labelling-costs.jsonl` in the app data folder, which Reports shows as one report; the fleet's ledger is not written and the budget panel does not count it. `` (<= 800 chars, no `#N`).
+   - **Edit:** `crates/core/tests/reports_thread_warning.rs` — add `labelling: None,` to the two `ReportsAnswer` struct literals only.
+   - **Create tests:** `crates/core/tests/fd_label_costs.rs`, `crates/core/tests/read_reports_labelling.rs`, `crates/cli/tests/reports_labelling_cli.rs`, `app/src/views/ReportsLabelling.test.tsx`.
+   - **Edit `docs/code-map.md`:**
+     - Add `label_costs` to `src/frontdoor/` in the `## Layout` fenced tree.
+     - Add after `crates/core/src/frontdoor/implicit_log.rs`:
+       `` `crates/core/src/frontdoor/label_costs.rs` · present · FD-2, FD-11: paid labeller calls for asks with no chat thread in `<data>/labelling-costs.jsonl` (`line_file`): `record`, `read`, `row`, `path`. ``
+     - Update in place (`<= 400` bytes, no `#N`): `crates/core/src/frontdoor/ask.rs`, `crates/core/src/reports.rs`, `crates/core/src/read/reports.rs`, `app/src/views/Reports.tsx`.
+3. **Concrete Specification**
+   - `label_costs::row(spent, now)` returns `JobRow { id: Some(format!("labelling-{now}")), role: Some(LABELLER_ROLE.into()), lane: Some(spent.service.clone()), model: Some(spent.model.clone()), tokens_in: spent.tokens_in, tokens_out: spent.tokens_out, tokens: spent.tokens_in.zip(spent.tokens_out).map(|(a, b)| a.saturating_add(b)), cost_usd: spent.cost_usd, source: RowSource::Chat, ..JobRow::default() }` (`handoff_id: None`).
+   - `label_costs::record(data_dir, spent, now)` creates `data_dir` (`CoreError::Io`), acquires `FileLock::take(&path(data_dir), Duration::from_secs(10))`, serializes `row` (`CoreError::Parse`), and calls `line_file::append`.
+   - `label_costs::read(data_dir)` calls `line_file::read(&path(data_dir))?` unlocked and parses each line as `JobRow`, returning `CoreError::Parse(format!("{}: line {n}: {e}", path.display()))` on any invalid or blank line.
+   - `reports::from_labelling(rows)` returns `None` if `rows.is_empty()`, else `Report` with `id: "labelling"`, `title: Some("Labelling calls not on a chat thread")`, `outcome: "not recorded"`, `not_checked: vec!["a labelling call runs no build, test or lint"]`, `cost.pool`: last row's `lane`, `cost.tokens`: sum of `tokens`, `cost.usd`: sum of `cost_usd`.
+   - `SPAWN_ALLOWLIST` / `rules::guard`: no new process spawn, no MCP schema change, no `budget.rs` or fleet ledger writes.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit `crates/core/src/budget.rs`, `crates/core/src/read/budget.rs`, `app/src/views/Budget.tsx`, or `crates/cli/src/*`.
+   - Locked tests (must pass unedited): `fd_labeller_tally.rs`, `fd_headless.rs`, `fd_thread.rs`, `line_file.rs`, `read_reports.rs`, `reports_load.rs`, `reports_build.rs`, `waiting_reports_cli.rs`, `mcp_read.rs`, `Reports.test.tsx`, `ReportsWarning.test.tsx`, `ReportsFilter.test.tsx`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test fd_label_costs --test read_reports_labelling --test reports_thread_warning --test fd_labeller_tally`
+     - `cargo test -p switchboard-cli --test reports_labelling_cli --test waiting_reports_cli`
+     - `cd app && npx vitest run src/views/ReportsLabelling.test.tsx src/views/Reports.test.tsx src/views/ReportsWarning.test.tsx`
+     - `tools/ci.sh rust && tools/ci.sh app && tools/ci.sh face && tools/ci.sh lint`
+   - **Done when:** All 16 clauses in `roadmap/briefs/labeller-no-thread.md` pass: threadless & failed asks write `<data>/labelling-costs.jsonl`; threaded asks write only to `<data>/threads/`; dry runs write nothing; Reports aggregates the `labelling` row and surfaces damaged-file warnings across GUI, CLI, and MCP.
+
+#### Wave 15 — Accurate Snapshot Warnings, Restore Re-Check, Bug Repo URL & Confirm Lock Scope
+
+##### Unit 15.1 — `cap-open-only` (`#605`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `cap-open-only` | **Issue:** `#605` | **Feature:** `feature:github` (`GH-1`)
+   - **Prerequisites (`after`):** `partial-warnings` (`#580`, merged) — **UNBLOCKED**
+   - **Target Tier:** `medium` → `Gemini Helium (High)` (self-contained enough for local `Qwen4-35B-A3B`)
+   - **Goal:** Mark a snapshot's `partial` list for `issues` or `pulls` only when at least one `OPEN` issue or `OPEN` PR was omitted by the GraphQL cap, eliminating permanent warnings caused solely by closed history.
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/github/poll.rs` — `REPO_QUERY` (right after `isArchived`) and `fn cut_short(answer: &Value) -> Vec<String>`.
+   - **Edit:** `crates/core/src/github/snapshot.rs` — update doc comment on `RepoSnapshot::partial`.
+   - **Edit:** `SPEC.md` — `GH-1` row first cell: replace `a read cut short at one of these marks the snapshot partial, and each view names the repo and the cap.` with `a read that left out an open issue or an open PR, or stopped at the label or milestone cap, marks the snapshot partial, and each view names the repo and the cap; closed issues and PRs left out raise no warning.` (<= 800 chars, no `#N`).
+   - **Create test:** `crates/core/tests/gh_partial_open.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/github/poll.rs` and `crates/core/src/github/snapshot.rs` entry lines (`<= 400` bytes, no `#N`) to note open-only partial caps for issues and PRs.
+3. **Concrete Specification**
+   - In `REPO_QUERY`, add two lines immediately after `isArchived`:
+     `openIssueCount: issues(states: [OPEN]) { totalCount }`
+     `openPullCount: pullRequests(states: [OPEN]) { totalCount }`
+     Keep `pageInfo { hasNextPage }` exactly three times (`labels`, `milestones`, `pullRequests`; `issues` already has it).
+   - In `cut_short(answer)`:
+     - `issues` is pushed iff `has_next(answer, "/issues/pageInfo/hasNextPage")` is `true` AND (`answer.pointer("/openIssueCount/totalCount").and_then(Value::as_u64)` is `None` OR `open_nodes(answer, "/issues/nodes") < total_open_issues`).
+     - `pulls` is pushed iff `has_next(answer, "/pullRequests/pageInfo/hasNextPage")` is `true` AND (`answer.pointer("/openPullCount/totalCount").and_then(Value::as_u64)` is `None` OR `open_nodes(answer, "/pullRequests/nodes") < total_open_pulls`), where an open node has `node.get("state").and_then(Value::as_str) == Some("OPEN")` (case-insensitive check `.eq_ignore_ascii_case("OPEN")` only if existing parser normalizes later; in raw GraphQL JSON `state` is `"OPEN"`).
+     - `labels` and `milestones` still push whenever `hasNextPage` is `true`. Preserve output order `["issues", "labels", "milestones", "pulls"]`.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit `crates/core/src/read/mod.rs`.
+   - Locked tests (must pass unedited): `gh_partial.rs`, `gh_parse_repo.rs`, `gh_poll_paging.rs`, `gh_poll_tick.rs`, `auto_merge_pass.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test gh_partial_open --test gh_partial --test gh_parse_repo --test gh_poll_paging`
+     - `tools/ci.sh rust && tools/ci.sh lint`
+   - **Done when:** `hasNextPage: true` with all `OPEN` issues/PRs present yields empty `partial`; missing >=1 `OPEN` issue/PR yields `"issues"`/`"pulls"`; legacy fixtures without `*Count` preserve prior `hasNextPage` behavior.
+
+##### Unit 15.2 — `held-restore-check` (`#606`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `held-restore-check` | **Issue:** `#606` | **Feature:** `feature:backup` (`BAK-3`)
+   - **Prerequisites (`after`):** `none` — **UNBLOCKED** (run before `confirm-lock-scope` if sharing `confirm.rs`, though `confirm.rs` stores `Made` directly)
+   - **Target Tier:** `medium` → `Gemini Helium (High)`
+   - **Goal:** Re-run `read_backup(dir)?` on the second (`Pass::Held`) step of a two-step restore (both over-live and into-new) and refuse before any push/queue/close if the backup's `taken_at` changed since the first confirm.
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/backup.rs` — add `#[serde(default, skip_serializing_if = "String::is_empty")] pub taken_at: String` to `Made`; populate `taken_at: backup.manifest.taken_at.clone()` on every `Pass::Whole` return; validate `read_backup(dir)?` and `made.taken_at` at the start of `restore_held_over_live_from` and the `Pass::Held(made)` arm of `restore_to_new_marked_from`.
+   - **Inspect (no edit needed if `Made` passes through unchanged):** `crates/core/src/confirm.rs` (`HeldRecords` serializes `Made` directly).
+   - **Create test:** `crates/core/tests/restore_held_check.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/backup.rs` entry line (`<= 400` bytes, no `#N`) to mention held restores re-check the backup's `taken_at`.
+3. **Concrete Specification**
+   - When `Pass::Held(made)` runs: call `let backup = read_backup(dir)?;` BEFORE any Git push, issue close, or `ghq` queue call.
+   - If `!made.taken_at.is_empty() && made.taken_at != backup.manifest.taken_at`, return `Err(CoreError::Refused(format!("restore {}: the backup changed since the first confirm (taken {}, now {}); drop this request and ask for the restore again", backup.manifest.repo, made.taken_at, backup.manifest.taken_at)))`.
+   - Legacy records with `made.taken_at.is_empty()` still run `read_backup(dir)?` and proceed if valid.
+4. **Do-Not-Touch Guardrails**
+   - Locked tests (must pass unedited): `restore_issues.rs`, `restore_history.rs`, `confirm_reread.rs`, `confirm_guarded.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test restore_held_check --test restore_issues --test restore_history --test confirm_guarded`
+     - `tools/ci.sh rust`
+   - **Done when:** Whole pass populates `Made.taken_at`; unchanged held pass succeeds; replaced `taken_at` refuses with exact text and zero queue calls; corrupted backup fails `read_backup` on both over-live and into-new held passes; empty `taken_at` back-compat works.
+
+##### Unit 15.3 — `bare-ledger-id` (`#607`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `bare-ledger-id` | **Issue:** `#607` | **Feature:** `feature:sky` (`SKY-4`)
+   - **Prerequisites (`after`):** `read-star` (`#551`, merged) — **UNBLOCKED**
+   - **Target Tier:** `medium` → `Gemini Helium (High)` (or local `Qwen4-35B-A3B`)
+   - **Goal:** When an in-flight fleet ledger job uses an ownerless id (`good#2`) and two or more watched repos end in `/good`, mark neither repo's star and emit a structured `Warning` in `read::sky`, `read::constellation`, and `read::star`.
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/sky/jobs.rs` — update `star_of` so bare `<name>` matching `>= 2` entries in `repos` returns `None`; add `pub fn ambiguous_ids(events: &[Value], repos: &[String]) -> Vec<String>`.
+   - **Edit:** `crates/core/src/read/mod.rs` — add `pub fn ambiguous_warning(id: &str) -> Warning`.
+   - **Edit:** `crates/core/src/read/sky.rs` — in `load`, when snapshots exist and ledger events read, append `ambiguous_warning(&id)` for each `jobs::ambiguous_ids(&events, &repos)`.
+   - **Edit:** `crates/core/src/read/star.rs` — in `load`, when ledger events read, append `ambiguous_warning(&id)` for each ambiguous id whose bare repo name and issue number match the queried star.
+   - **Create test:** `crates/core/tests/sky_jobs_ambiguous.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/sky/jobs.rs`, `crates/core/src/read/mod.rs`, `crates/core/src/read/sky.rs`, and `crates/core/src/read/star.rs` entry lines (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `ambiguous_warning(id)` returns `Warning { file: id.to_string(), reason: format!("{id}: the ledger names this job's repo without an owner and two repos have that name; the job is marked on neither") }`.
+   - `ambiguous_ids(events, repos)` applies `in_flight`'s exact active-job rule (latest `start` without a subsequent `end` on the same machine), keeps raw ids without `/` whose `/<name>` suffix matches `>= 2` repos in `repos`, deduplicates and sorts ascending.
+4. **Do-Not-Touch Guardrails**
+   - Locked tests (must pass unedited): `sky_jobs.rs`, `read_sky.rs`, `read_star.rs`, `read_constellation.rs`, `sky_model.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test sky_jobs_ambiguous --test sky_jobs --test read_sky --test read_star --test read_constellation`
+     - `tools/ci.sh rust`
+   - **Done when:** Bare `good#2` across `a/good` + `b/good` marks neither star and emits `ambiguous_warning("good#2")` in `read::sky`, `read::constellation`, and `read::star` (for `#2` only, not `#3`); qualified `a/good#2` and single-owner `good#2` mark normally with no warning.
+
+##### Unit 15.4 — `banner-warnings` (`#608`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `banner-warnings` | **Issue:** `#608` | **Feature:** `feature:shell` (`CORE-2`)
+   - **Prerequisites (`after`):** `read-errors` (`#554`, merged) — **UNBLOCKED** (sequence before `confirm-lock-scope` on `app/src-tauri/src/commands.rs`)
+   - **Target Tier:** `medium` → `Gemini Helium (High)` (or local `Qwen4-35B-A3B`)
+   - **Goal:** Stop repeating snapshot warnings in the top window banner (and stop reading every snapshot on every tab switch) by reading `read::errors::recorded(data)` instead of `read::errors::load(data)` in `fleet_errors_reply`.
+2. **Exact Code Locations**
+   - **Edit:** `app/src-tauri/src/commands.rs` — update `fleet_errors_reply` (and doc comments on `fleet_errors_reply` and `fleet_errors`) to call `switchboard_core::read::errors::recorded(data)` instead of `read::errors::load(data)`; declare `#[cfg(test)] #[path = "fleet_errors_banner_tests.rs"] mod fleet_errors_banner_tests;` at the bottom of `commands.rs`.
+   - **Create test:** `app/src-tauri/src/fleet_errors_banner_tests.rs`.
+   - **Edit `docs/code-map.md`:** Update `app/src-tauri/src/commands.rs` entry line if needed (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - In `fleet_errors_reply`: when `data` is available and not behind, call `switchboard_core::read::errors::recorded(data)`:
+     - `Ok((kept, warnings))` -> return JSON `{ "errors": rows_from(kept.errors), "warnings": warnings }` (only `fleet-errors.jsonl` skipped-line warnings, zero snapshot warnings).
+     - `Err(e)` -> `eprintln!("fleet errors: {e}; showing this session's")` and fall back to session log as before.
+   - Ensure `grep -c 'read::errors::load' app/src-tauri/src/commands.rs` equals `0`.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit `app/src/App.tsx`, `crates/core/src/read/errors.rs` (CLI/MCP `errors` still use `read::errors::load`), or `app/src-tauri/src/fleet_errors_disk_tests.rs`.
+   - Note: `fleet_errors_disk_tests.rs` has test `a_damaged_line_reaches_the_warnings_of_the_fleet_errors_answer` and `a_snapshot_folder_that_cannot_be_listed_leaves_the_kept_errors_listed` — verify all tests in `fleet_errors_disk_tests.rs` pass unedited!
+   - Locked tests: `app/src-tauri/src/fleet_errors_disk_tests.rs`, `app/src-tauri/src/commands_tests.rs`, `app/src/AppWarning.test.tsx`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-app fleet_errors_banner_tests`
+     - `cargo test -p switchboard-app fleet_errors_disk_tests`
+     - `tools/ci.sh app`
+   - **Done when:** Corrupt snapshot file or non-directory `<data>/snapshot` produces zero warnings in `fleet_errors_reply`; damaged `fleet-errors.jsonl` line still produces 1 warning; `grep -c 'read::errors::load' app/src-tauri/src/commands.rs` is `0`.
+
+##### Unit 15.5 — `report-bug-repo` (`#609`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `report-bug-repo` | **Issue:** `#609` | **Feature:** `feature:shell`
+   - **Prerequisites (`after`):** `none` — **UNBLOCKED**
+   - **Target Tier:** `easy` → Local `Qwen4-35B-A3B` / `Gemini Helium (High)`
+   - **Goal:** Point the window's "Report a bug" button at `https://github.com/iannitram/Switchboard-Universal/issues/new`.
+2. **Exact Code Locations**
+   - **Edit:** `app/src/report-bug.ts` — change `export const ISSUES_URL = "https://github.com/iannitram/Switchboard-Universal/issues/new";`.
+   - **Edit:** `app/src/report-bug.test.ts` — update expected URL in `the URL targets the issue form with the bug label` to `"https://github.com/iannitram/Switchboard-Universal/issues/new"`.
+   - **Edit `docs/code-map.md`:** Bump `Updated:` date (and keep `app/src/report-bug.ts` entry line `<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `buildBugReportUrl("1.2.3", "Budget")` starts with `https://github.com/iannitram/Switchboard-Universal/issues/new?` and keeps existing query params (`labels=bug`, title, body with version and view).
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit any other test in `app/src/report-bug.test.ts` or `app/src/App.tsx`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cd app && npx vitest run src/report-bug.test.ts`
+     - `tools/ci.sh face`
+   - **Done when:** `grep -rn 'iannitram/switchboard/' app/src` returns empty and `tools/ci.sh face` passes.
+
+##### Unit 15.6 — `confirm-lock-scope` (`#610`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 15 | **Node:** `confirm-lock-scope` | **Issue:** `#610` | **Feature:** `feature:github` (`GH-3`)
+   - **Prerequisites (`after`):** `banner-warnings` (`#608`), `window-write-event` (`#574`, merged)
+   - **Target Tier:** `hard` → `Gemini Neon (High)`
+   - **Goal:** Narrow `AppState.github` mutex acquisition during `confirm_guarded` in the Tauri window so the lock is held ONLY around the post-write `live::after_write` re-read, never across a multi-minute archive or restore push.
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/confirm.rs` — add `pub type Around<'a> = &'a dyn Fn(&mut dyn FnMut() -> Result<(), CoreError>) -> Result<(), CoreError>;`, `pub fn reread_around<'a>(around: Around<'a>, reread: &'a dyn Fn(&str) -> Result<(), CoreError>) -> impl Fn(&str) -> Result<(), CoreError> + 'a`, and `pub fn confirm_into_around(...) -> Result<Done, CoreError>`; delegate `confirm_into` to `confirm_into_around(.., &|reread| reread())`.
+   - **Edit:** `app/src-tauri/src/commands.rs` — add `pub fn confirm_guarded_around_at(..., around: switchboard_core::confirm::Around<'_>) -> Result<String, CoreError>`; delegate `confirm_guarded_into_at` to `confirm_guarded_around_at(.., &|reread| reread())`; in `#[tauri::command] pub fn confirm_guarded`, remove the outer `state.github.lock()` and pass `&|reread| { let _held = state.github.lock().unwrap_or_else(|p| p.into_inner()); reread() }` to `confirm_guarded_around_at`.
+   - **Create test:** `crates/core/tests/confirm_around.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/confirm.rs` and `app/src-tauri/src/commands.rs` entry lines (`<= 400` bytes, no `#N`; `confirm_guarded` holds the GitHub lock only for the re-read and sends `snapshot`).
+3. **Concrete Specification**
+   - Event sequence for confirmed archive and confirmed over-live restore (both whole and held passes): `[action, around_enter, reread, around_exit]`.
+   - Refused confirms and `into: Some(new_repo)` restores perform no live-repo re-read, so `around` is never entered.
+   - If `reread` returns `Err(e)`, `around` releases its guard and propagates `Err(e)` unchanged.
+   - Note: check `app/src-tauri/src/snapshot_event_tests.rs` (`the_confirm_command_holds_the_github_lock_and_sends_the_event` — locked test!) to make sure the exact syntax/count `snapshot_event_tests.rs` inspects in `commands.rs` remains satisfied!
+4. **Do-Not-Touch Guardrails**
+   - Locked tests (must pass unedited!): `crates/core/tests/confirm_reread.rs`, `crates/core/tests/confirm_guarded.rs`, `app/src-tauri/src/confirm_guarded_tests.rs`, `app/src-tauri/src/snapshot_event_tests.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test confirm_around --test confirm_reread --test confirm_guarded`
+     - `cargo test -p switchboard-app confirm_guarded_tests`
+     - `cargo test -p switchboard-app snapshot_event_tests`
+     - `tools/ci.sh rust && tools/ci.sh app`
+   - **Done when:** `confirm_around.rs` proves lock scope wraps only the re-read; `grep -c 'state.github.lock' app/src-tauri/src/commands.rs` is unchanged; all 4 locked test suites pass unedited.
+
+#### Wave 16 — Self-Managed Repo Watchlist (`priority.json`) & Bundled CLI in AppImage
+
+##### Unit 16.1 — `priority-write` (`#611`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `priority-write` | **Issue:** `#611` | **Feature:** `feature:sky` (`SKY-9`, `GH-1`)
+   - **Prerequisites (`after`):** `none` — **UNBLOCKED** (first in Wave 16 priority chain)
+   - **Target Tier:** `medium` → `Gemini Neon (High)` / `Gemini Helium (High)`
+   - **Goal:** Allow Switchboard core to validate and write `<data>/priority.json` with `"picked": true`, and ensure user-picked lists never go stale after 7 days (`is_stale == false`).
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/sky/priority.rs` — add `pub picked: bool` to `PriorityCopy`; update `parse` and `is_stale`; add `pub fn check_order(order: &[String]) -> Result<(), CoreError>`, `pub fn write(data_dir: &Path, order: &[String], now: UnixSeconds) -> Result<PriorityCopy, CoreError>`, `pub fn read(data_dir: &Path) -> Result<Option<PriorityCopy>, CoreError>`, and private `fn rfc3339(secs: UnixSeconds) -> String`.
+   - **Edit struct literals (`picked: false,` only):** `crates/core/tests/sky_priority.rs` (2 literals), `crates/core/tests/waiting_local.rs` (2 literals), `crates/core/tests/sky_model.rs` (1 literal).
+   - **Edit:** `SPEC.md` — `SKY-9` row all 3 cells per `roadmap/briefs/priority-write.md` (no `#N`).
+   - **Create test:** `crates/core/tests/sky_priority_write.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/sky/priority.rs` entry line (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `check_order(order)`: each item must have `split_once('/')` with no second `/`, non-empty `owner` and `name`, every char `c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')`; else `CoreError::Refused(format!("repos: `{entry}` is not owner/name"))`. Duplicate entry -> `CoreError::Refused(format!("repos: `{entry}` is listed twice"))`. Empty slice `&[]` is valid.
+   - `write(data_dir, order, now)`: runs `check_order(order)?`, writes `<data_dir>/priority.json` via `state_file::save` with `{"updated_at": rfc3339(now), "order": order, "picked": true}`, returns `PriorityCopy { updated_at: now, order: order.to_vec(), picked: true }`.
+   - `is_stale(copy, now)` returns `!copy.picked && now - copy.updated_at > STALE_DAYS * 86_400`.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit `crates/core/src/waiting.rs` or make `backup::rfc3339` public.
+   - Locked tests: `sky_priority.rs` (only 2 `picked: false,` lines), `waiting_local.rs` (only 2 `picked: false,` lines), `sky_model.rs` (only 1 `picked: false,` line), `waiting_priority.rs`, `gh_live.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test sky_priority_write --test sky_priority --test waiting_local --test sky_model --test waiting_priority --test gh_live`
+     - `tools/ci.sh rust && tools/ci.sh lint`
+   - **Done when:** All 11 clauses of `roadmap/briefs/priority-write.md` pass (`1_700_000_000` formats as `"2023-11-14T22:13:20Z"`, picked list is never stale at +30d, malformed/duplicate names refused atomically).
+
+##### Unit 16.2 — `priority-unpick` (`#620`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `priority-unpick` | **Issue:** `#620` | **Feature:** `feature:github` (`GH-1`, `SKY-9`)
+   - **Prerequisites (`after`):** `priority-write` (`#611`)
+   - **Target Tier:** `medium` → `Gemini Neon (High)`
+   - **Goal:** Filter `SnapshotStore::load_each` by `sky::priority::watched(data_dir)` when `picked == true` so removed repos stop polling, showing, or backing up weekly while keeping their snapshot/backup files on disk, and provide `github::live::pick` + `taken_off_line` for CLI and Settings saves.
+2. **Exact Code Locations**
+   - **Edit:** `crates/core/src/sky/priority.rs` — add `pub fn watched(data_dir: &Path) -> Option<Vec<String>>`.
+   - **Edit:** `crates/core/src/github/snapshot.rs` — in `SnapshotStore::load_each`, filter `snaps` and `unreadable` by `self.data_dir().and_then(crate::sky::priority::watched)` before sorting.
+   - **Edit:** `crates/core/src/github/live.rs` — update `//!` header and `repos` doc comment; add `pub fn pick(data_dir: &Path, order: &[String], now: UnixSeconds) -> Result<Vec<String>, CoreError>` and `pub fn taken_off_line(removed: &[String]) -> Option<String>`.
+   - **Edit:** `SPEC.md` — `GH-1` row first cell: after `and keep it as the snapshot.` insert `The repos are the ones I picked (SKY-9); one taken off the list is not read, is left out of every view and pass and is no longer backed up weekly, and its stored snapshot and its backups stay on disk.` (<= 800 chars, no `#N`).
+   - **Create test:** `crates/core/tests/sky_priority_unpick.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/core/src/sky/priority.rs`, `crates/core/src/github/snapshot.rs`, and `crates/core/src/github/live.rs` entry lines (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `priority::watched(data_dir)` returns `Ok(Some(copy)) if copy.picked => Some(copy.order)`, else `None` (missing file, parse error, or `picked == false` all return `None`).
+   - `live::pick(data_dir, order, now)` snapshots `let before = repos(data_dir).unwrap_or_default();`, calls `priority::write(data_dir, order, now)?;`, and returns `before.into_iter().filter(|r| !order.contains(r)).collect()`.
+   - `live::taken_off_line(removed)` returns `None` when `removed.is_empty()`, else `Some(format!("Taken off the list: {}. A repo off the list is no longer read, shown or backed up weekly; its stored data and its backups stay on disk.", removed.join(", ")))`.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT delete any `.json` snapshot file from disk when unpicking; `SnapshotStore::load(repo)` must still read it directly by name.
+   - Locked tests (must pass unedited): `gh_live.rs`, `gh_snapshot_store.rs`, `gh_snapshot_store_review.rs`, `gh_snapshot_unreadable.rs`, `sky_model.rs`, `read_sky.rs`, `read_waiting.rs`, `backup_run.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-core --test sky_priority_unpick --test gh_live --test gh_snapshot_store --test sky_model --test read_sky --test read_waiting --test backup_run`
+     - `tools/ci.sh rust && tools/ci.sh lint`
+   - **Done when:** All 12 clauses in `roadmap/briefs/priority-unpick.md` pass.
+
+##### Unit 16.3 — `priority-cli` (`#612`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `priority-cli` | **Issue:** `#612` | **Feature:** `feature:cli` (`CLI-1`)
+   - **Prerequisites (`after`):** `priority-write` (`#611`), `priority-unpick` (`#620`)
+   - **Target Tier:** `medium` → `Gemini Helium (High)` / `Gemini Neon (High)`
+   - **Goal:** Add `switchboard repos` and `switchboard repos set <owner/name>...` (text + `--json`), refuse `repos set` inside a job worktree, register `repos` and `repos_set` in `faces::REGISTRY`, and reword `refresh`'s empty-repos message.
+2. **Exact Code Locations**
+   - **Edit:** `crates/cli/src/cli.rs` — add `repos [set <owner/name>...] | ` to `USAGE` right after `queued | `; dispatch `Some("repos") => repos_command(&args, cwd, err)` above any `#[cfg(test)] mod`; reword `refresh_with` empty-repos error from `switchboard: refresh: no repos (no snapshot and no priority copy)` to `switchboard: refresh: no repos to read (none is picked and no snapshot is stored)`.
+   - **Edit:** `crates/core/src/faces.rs` — add `row!("repos", READ, None, Some("repos"), None, None, ALL_ROLES, None, None)` and `row!("repos_set", LOCAL, None, Some("repos"), None, None, ALL_ROLES, None, None)` after `queued` (in `priority-settings`, their first `None` becomes `Some("repos_get")` and `Some("repos_save")`).
+   - **Edit:** `crates/core/tests/faces_registry.rs` — update CLI words count assertion `25` -> `26` (1 line only).
+   - **Create test:** `crates/cli/tests/repos_cli.rs`.
+   - **Edit `docs/code-map.md`:** Update `crates/cli/src/cli.rs` and `crates/core/src/faces.rs` entry lines (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `switchboard repos`: reads `sky::priority::read(&data)?`; prints each repo one per line or `No repos are picked.` when `None` or empty; `--json` outputs `{"order": [...], "updated_at": <i64 or null>}`.
+   - `switchboard repos set <repo>...`: refuses in `rules::is_job_worktree(cwd)` with `switchboard repos: refused in a job worktree` (exit 1); else calls `github::live::pick(&data, &repos, SystemClock.now())?`. Text mode prints `Watching <n> repo(s).` on stdout plus `taken_off_line` on stdout if `Some`. `--json` mode prints `{"order": [...], "updated_at": <i64>, "taken_off": [...]}` on stdout and prints `taken_off_line` (if `Some`) on stderr.
+   - `repos set` with 0 repos or `repos <other>` exits 2 via `usage_failure("repos takes nothing, or set <owner/name>...")`.
+4. **Do-Not-Touch Guardrails**
+   - Do NOT register an MCP tool for `repos` / `repos_set` (`docs/mcp-tools.md` stays unchanged).
+   - Locked tests: `face_parity.rs`, `face_parity_mcp.rs`, `mcp_registry.rs`, `queued_cli.rs`, `faces_registry.rs` (only the word count `25` -> `26`).
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-cli --test repos_cli --test face_parity_mcp --test mcp_registry`
+     - `cargo test -p switchboard-core --test faces_registry --test face_parity`
+     - `tools/ci.sh rust && tools/ci.sh lint`
+   - **Done when:** All 11 clauses of `roadmap/briefs/priority-cli.md` pass.
+
+##### Unit 16.4 — `priority-settings` (`#613`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `priority-settings` | **Issue:** `#613` | **Feature:** `feature:shell` (`CORE-5`, `SKY-9`)
+   - **Prerequisites (`after`):** `priority-cli` (`#612`), `priority-unpick` (`#620`)
+   - **Target Tier:** `medium` → `Gemini Helium (High)` / `Gemini Neon (High)`
+   - **Goal:** Add Tauri commands `repos_get` and `repos_save` and the `<Repos />` picker inside `Settings.tsx` showing watched repos and the `Taken off the list: ...` status note on save.
+2. **Exact Code Locations**
+   - **Edit:** `app/src-tauri/src/commands.rs` — add `ReposView`, `repos_view`, `save_repos`, `#[tauri::command] pub fn repos_get`, `#[tauri::command] pub fn repos_save`, and declare `#[cfg(test)] #[path = "repos_tests.rs"] mod repos_tests;` at bottom.
+   - **Edit:** `app/src-tauri/src/main.rs` — register `commands::repos_get` and `commands::repos_save` in `tauri::generate_handler!` after `commands::settings_save`.
+   - **Edit:** `crates/core/src/faces.rs` — set Tauri command names `Some("repos_get")` and `Some("repos_save")` on the `repos` and `repos_set` rows in `REGISTRY`.
+   - **Edit:** `crates/core/tests/faces_registry.rs` — update Tauri handler count assertion `22` -> `24` (1 line only).
+   - **Create:** `app/src/views/Repos.tsx` (`export function Repos()`), `app/src/views/Repos.test.tsx`, `app/src-tauri/src/repos_tests.rs`.
+   - **Edit:** `app/src/views/Settings.tsx` — render `<Repos />` as the last child of the loaded `<section>`.
+   - **Edit `docs/code-map.md`:**
+     - Add under `### core-settings` right after `app/src/views/Settings.tsx`:
+       `` `app/src/views/Repos.tsx` · present · CORE-5, SKY-9: `Repos`, the Settings picker for the repos to watch (`repos_get`, `repos_save`), showing the core's note when a save takes repos off the list. ``
+     - Update `app/src/views/Settings.tsx`, `app/src-tauri/src/commands.rs`, `app/src-tauri/src/main.rs` entry lines (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `<Repos />`: calls `call<ReposView>("repos_get")` on mount (if error or `!Array.isArray(ans.order)`, initializes textarea to `""` so existing `Settings.test.tsx` mocks stay green!).
+   - Renders `<label>` with text `Repos to watch` associated with `<textarea>`, hint `One owner/name per line, most important first. A repo taken off the list is no longer read, shown or backed up weekly; its stored data and its backups stay on disk.`, button `Save repos` calling `call<ReposView>("repos_save", { order })` with trimmed non-empty lines, `Saved` on success + `{note ? <p role="status" data-part="repos-note">{note}</p> : null}` right under `Saved`, or `role="alert"` error lines on failure keeping typed text and clearing `note`.
+4. **Do-Not-Touch Guardrails**
+   - Locked tests: `app/src/views/Settings.test.tsx` (must pass unedited!), `crates/core/tests/face_parity.rs`, `crates/cli/tests/face_parity_mcp.rs`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-app repos_tests`
+     - `cargo test -p switchboard-core --test faces_registry --test face_parity`
+     - `cd app && npx vitest run src/views/Repos.test.tsx src/views/Settings.test.tsx src/code-map.test.ts`
+     - `tools/ci.sh rust && tools/ci.sh app && tools/ci.sh face && tools/ci.sh lint`
+   - **Done when:** All 10 clauses in `roadmap/briefs/priority-settings.md` pass.
+
+##### Unit 16.5 — `appimage-cli-bundle` (`#614`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `appimage-cli-bundle` | **Issue:** `#614` | **Feature:** `feature:shell` (`SHELL-1`)
+   - **Prerequisites (`after`):** `none` — **UNBLOCKED**
+   - **Target Tier:** `medium` → `Gemini Helium (High)` (or local `Qwen4-35B-A3B`)
+   - **Goal:** Build `switchboard-cli` in release mode and bundle `binaries/switchboard` into the Linux AppImage via `app/src-tauri/tauri.appimage.conf.json` without affecting plain `cargo build` or CI.
+2. **Exact Code Locations**
+   - **Create:** `app/src-tauri/tauri.appimage.conf.json` containing `{ "bundle": { "externalBin": ["binaries/switchboard"] } }`.
+   - **Edit:** `.gitignore` — add `/app/src-tauri/binaries/`.
+   - **Edit:** `tools/build-appimage.sh` — resolve `target_dir` before `cd app` (using `$(pwd)` for relative `CARGO_TARGET_DIR`), run `step cargo build --release -p switchboard-cli`, `step install -D "$cli_bin" "src-tauri/binaries/switchboard-$triple"`, pass `--config src-tauri/tauri.appimage.conf.json` to `npm run tauri -- build`, and print `CLI inside: usr/bin/switchboard` after finding the AppImage.
+   - **Edit:** `tools/test_build_appimage.py` and `tools/test_build_appimage_target.py` (update `DRY_RUN`, add config JSON test, add fake `rustc`/`install` shims and strip inherited `PWD` in `run()` so relative `CARGO_TARGET_DIR` resolves against `cwd`).
+   - **Edit `docs/code-map.md`:** Update `tools/build-appimage.sh` entry line (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - In `--dry-run` with unset `CARGO_TARGET_DIR`, `triple="<host triple>"` and `cli_bin="../target/release/switchboard"`, producing exact `DRY_RUN` lines:
+     `+ cd app`
+     `+ npm ci`
+     `+ cargo build --release -p switchboard-cli`
+     `+ install -D ../target/release/switchboard src-tauri/binaries/switchboard-<host triple>`
+     `+ env NO_STRIP=1 APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --bundles appimage --config src-tauri/tauri.appimage.conf.json`
+     `AppImage: target/release/bundle/appimage/ (dry run, nothing built)`
+4. **Do-Not-Touch Guardrails**
+   - Do NOT edit `app/src-tauri/tauri.conf.json` (plain `cargo test -p switchboard-app` must pass with no `app/src-tauri/binaries/` directory present).
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `python3 -I -m unittest discover -s tools -p "test_build_appimage*.py"`
+     - `git check-ignore app/src-tauri/binaries/switchboard-x86_64-unknown-linux-gnu`
+     - `tools/ci.sh lint && tools/ci.sh app`
+   - **Done when:** Dry-run output, `tauri.appimage.conf.json` check, `.gitignore` check, Python tool tests, and `tools/ci.sh app` (without `binaries/`) all pass.
+
+##### Unit 16.6 — `appimage-cli-run` (`#615`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 16 | **Node:** `appimage-cli-run` | **Issue:** `#615` | **Feature:** `feature:shell` (`SHELL-1`, `CLI-1`, `MCP-1`)
+   - **Prerequisites (`after`):** `appimage-cli-bundle` (`#614`), `priority-settings` (`#613`)
+   - **Target Tier:** `medium` → `Gemini Neon (High)`
+   - **Goal:** When the Tauri app starts with one or more CLI arguments and a sibling `switchboard` (`switchboard.exe` on Windows) binary exists beside `current_exe()`, execute that binary with inherited stdio and exit with its status code before starting Tauri.
+2. **Exact Code Locations**
+   - **Edit:** `app/src-tauri/src/commands.rs` — add `pub fn cli_beside(exe: &Path, args: &[String]) -> Option<(PathBuf, Vec<String>)>` and declare `#[cfg(test)] #[path = "cli_beside_tests.rs"] mod cli_beside_tests;` at bottom.
+   - **Edit:** `app/src-tauri/src/main.rs` — at the very start of `fn main()`, check `std::env::args().skip(1)` and `std::env::current_exe()` with `commands::cli_beside`; if `Some((path, args))`, spawn `std::process::Command::new(path).args(args).status()` and `std::process::exit(code)`.
+   - **Edit:** `tools/arch_lint.py` — add `"app/src-tauri/src/main.rs"` to `SPAWN_ALLOWLIST` (reason: launches the bundled `switchboard` CLI binary beside the AppImage executable when started with arguments, `SHELL-1`).
+   - **Edit:** `SPEC.md` — under `## Implementation decisions`, replace `The AppImage bundles both.` with `` The AppImage bundles both: started with arguments it runs the bundled `switchboard` with them (so the same file is the window, the CLI and `switchboard mcp`). ``
+   - **Create test:** `app/src-tauri/src/cli_beside_tests.rs`.
+   - **Edit `docs/code-map.md`:** Update `app/src-tauri/src/commands.rs`, `app/src-tauri/src/main.rs`, and `tools/arch_lint.py` entry lines (`<= 400` bytes, no `#N`).
+3. **Concrete Specification**
+   - `cli_beside(exe, args)`: returns `None` if `args.is_empty()`; resolves `let name = if cfg!(windows) { "switchboard.exe" } else { "switchboard" }; let candidate = exe.parent()?.join(name);`; returns `candidate.is_file().then(|| (candidate, args.to_vec()))`.
+   - In `main.rs`: on `Err(e)` from `.status()`, print `eprintln!("switchboard: could not start the bundled command line: {e}");` and `std::process::exit(1)`. On `Ok(status)`, `std::process::exit(status.code().unwrap_or(1))`. When `cli_beside` returns `None`, proceed to `tauri::Builder` normally.
+4. **Do-Not-Touch Guardrails**
+   - Locked tests: `app/src-tauri/src/commands_tests.rs`, `crates/core/tests/faces_registry.rs`, `tools/test_arch_lint.py`.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped checks:
+     - `cargo test -p switchboard-app cli_beside_tests`
+     - `tools/ci.sh app && tools/ci.sh lint`
+   - **Done when:** `cli_beside_tests` passes (empty args -> `None`, missing sibling -> `None`, present sibling -> `Some((path, args))`), `tools/arch_lint.py` passes with `app/src-tauri/src/main.rs` in `SPAWN_ALLOWLIST`, and `SPEC.md` matches verbatim.
+
+#### Wave 17 — Release 1.0 Milestone Hygiene
+
+##### Unit 17.1 — `milestone-1-0` (`#616`)
+1. **Wave ID, Goal & Dependencies**
+   - **Wave:** 17 | **Node:** `milestone-1-0` | **Issue:** `#616` | **Feature:** `feature:core`
+   - **Prerequisites (`after`):** `none` (run as final milestone verification across open issues)
+   - **Target Tier:** `easy` → Local `Qwen4-35B-A3B` / Coordinator GitHub check
+   - **Goal:** Verify every open issue carrying a `release: 1.0` `feature:<id>` label (excluding `after-1.0` parked items) carries the `1.0` milestone on GitHub, and record any updated issue numbers in the closing comment of `#616`.
+2. **Exact Code Locations**
+   - No repository files modified (`files_allowed: []`). Read `ROADMAP.md`'s `features:` block (`release: 1.0`: `core`, `shell`, `github`, `budget`, `sky`, `reports`, `waiting`, `cli`, `mcp`, `backup`, `it`, `frontdoor`, `autopilot`).
+3. **Concrete Specification**
+   - Query all open issues on `iannitram/Switchboard-Universal`; ensure every open 1.0 issue carries milestone `1.0` (`milestone: 1`) without altering any `After 1.0` issue's milestone (`#302`, `#333`, `#376`, `#494`, `#503`).
+4. **Do-Not-Touch Guardrails**
+   - Do NOT modify any file in git (`git status --porcelain` empty for this unit) and do NOT overwrite an existing `After 1.0` milestone.
+5. **Exact Fast Verification Commands & Done Criteria**
+   - Scoped check:
+     - Verify via GitHub issue list / API that zero open `release: 1.0` issues lack a milestone (`no:milestone` count is `0`).
+   - **Done when:** Zero open `release: 1.0` issues lack milestone `1.0` and `#616` documents the verified/updated issue numbers.
 
 ## Code map and skeleton
 
