@@ -62,9 +62,10 @@ fn explicit_stages_map_to_expected_celestial_bodies() {
 
     for (token, expected_stage, expected_body) in cases {
         let mut snap = base_snapshot("org/project-a");
-        snap.roadmap_md = Some(format!(
+        let md = format!(
             "# Roadmap\n\nUpdated: 2026-12-31\nStage: {token}\n\nfeatures:\n- core: Core (release: 1.0)\n"
-        ));
+        );
+        snap.roadmap_md = Some(md);
         let got = classify_project_celestial_body(&snap).expect("classify ok");
         assert_eq!(got.stage, expected_stage);
         assert_eq!(got.body, expected_body);
@@ -92,8 +93,8 @@ fn heuristic_derives_proposal_dev_loop_release1_and_post1() {
     assert_eq!(c_empty.body, CelestialBody::GasCloud);
 
     let mut dev = base_snapshot("org/active-app");
-    dev.roadmap_md =
-        Some("Updated: 2026-12-31\n\nfeatures:\n- core: Core (release: 1.0)\n".to_string());
+    let dev_md = "Updated: 2026-12-31\n\nfeatures:\n- core: Core (release: 1.0)\n";
+    dev.roadmap_md = Some(dev_md.to_string());
     dev.issues = vec![
         make_issue(1, "closed", Some("1.0"), &["feature:core"]),
         make_issue(2, "open", Some("1.0"), &["feature:core"]),
@@ -104,19 +105,20 @@ fn heuristic_derives_proposal_dev_loop_release1_and_post1() {
     assert!((c_dev.brightness - 0.5).abs() < 1e-9);
 
     let mut rel1 = base_snapshot("org/shipped-v1");
-    rel1.roadmap_md = Some(
-        "Updated: 2026-12-31\n\nfeatures:\n- core: Core (release: 1.0)\n- sync: Sync (release: after-1.0)\n"
-            .to_string(),
+    let rel1_md = concat!(
+        "Updated: 2026-12-31\n\nfeatures:\n",
+        "- core: Core (release: 1.0)\n",
+        "- sync: Sync (release: after-1.0)\n"
     );
+    rel1.roadmap_md = Some(rel1_md.to_string());
     rel1.issues = vec![make_issue(1, "closed", Some("1.0"), &["feature:core"])];
     let c_rel1 = classify_project_celestial_body(&rel1).unwrap();
     assert_eq!(c_rel1.stage, CelestialStage::Release1);
     assert_eq!(c_rel1.body, CelestialBody::LitStarCluster);
 
     let mut post1 = rel1.clone();
-    post1
-        .issues
-        .push(make_issue(2, "open", Some("After 1.0"), &["feature:sync"]));
+    let after_issue = make_issue(2, "open", Some("After 1.0"), &["feature:sync"]);
+    post1.issues.push(after_issue);
     let c_post1 = classify_project_celestial_body(&post1).unwrap();
     assert_eq!(c_post1.stage, CelestialStage::Post1);
     assert_eq!(c_post1.body, CelestialBody::ExpandingSupergiant);
@@ -126,16 +128,12 @@ fn heuristic_derives_proposal_dev_loop_release1_and_post1() {
 fn carbon_universe_rejects_bad_repo_slugs_and_case_insensitive_duplicates() {
     for bad in ["", "justname", "org/a/b", "org/..", " org/alpha", "org/a\nb"] {
         let snap = base_snapshot(bad);
-        assert!(matches!(
-            classify_project_celestial_body(&snap),
-            Err(CoreError::Refused(_))
-        ));
+        let res = classify_project_celestial_body(&snap);
+        assert!(matches!(res, Err(CoreError::Refused(_))));
     }
 
     let s1 = base_snapshot("org/Alpha");
     let s2 = base_snapshot("org/alpha");
-    assert!(matches!(
-        classify_universe(&[s1, s2]),
-        Err(CoreError::Refused(_))
-    ));
+    let dup = classify_universe(&[s1, s2]);
+    assert!(matches!(dup, Err(CoreError::Refused(_))));
 }

@@ -61,7 +61,8 @@ fn unpicked_old_copy_flags_stale_priority_and_detects_centre_names() {
         order: vec!["org/alpha".to_string()],
         picked: false,
     };
-    let report = compute_galaxy_orbits(Some(&copy), &[], 1_700_000_000 + 10 * 86_400).unwrap();
+    let later = 1_700_000_000 + 10 * 86_400;
+    let report = compute_galaxy_orbits(Some(&copy), &[], later).unwrap();
     assert!(report.stale_priority);
     assert_eq!(report.priority_age_days, Some(10));
 }
@@ -73,14 +74,10 @@ fn carbon_galaxy_rejects_case_insensitive_duplicates_and_bad_slugs() {
         order: vec!["org/Alpha".to_string(), "org/alpha".to_string()],
         picked: true,
     };
-    assert!(matches!(
-        compute_galaxy_orbits(Some(&dup_copy), &[], 1_700_000_100),
-        Err(CoreError::Refused(_))
-    ));
+    let res_prio = compute_galaxy_orbits(Some(&dup_copy), &[], 1_700_000_100);
+    assert!(matches!(res_prio, Err(CoreError::Refused(_))));
 
     let dup_known = vec!["org/beta".to_string(), "ORG/BETA".to_string()];
-    assert!(matches!(
-        compute_galaxy_orbits(None, &dup_known, 1_700_000_100),
-        Err(CoreError::Refused(_))
-    ));
+    let res_known = compute_galaxy_orbits(None, &dup_known, 1_700_000_100);
+    assert!(matches!(res_known, Err(CoreError::Refused(_))));
 }

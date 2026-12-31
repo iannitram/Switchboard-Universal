@@ -52,8 +52,8 @@ pub struct GalaxyLayoutReport {
 #[must_use]
 pub fn is_galaxy_centre(repo: &str) -> bool {
     let short = repo.rsplit('/').next().unwrap_or(repo).trim();
-    short.eq_ignore_ascii_case("switchboard")
-        || short.eq_ignore_ascii_case("switchboard-universal")
+    let lower = short.to_ascii_lowercase();
+    lower == "switchboard" || lower == "switchboard-universal"
 }
 
 /// Computes radial galaxy orbits (`0.0 ..= 1.0`) from `priority_copy` and `known_repos`.
@@ -77,9 +77,8 @@ pub fn compute_galaxy_orbits(
     for repo in priority_order {
         validate_repo_slug(repo)?;
         if !seen_priority_lower.insert(repo.to_ascii_lowercase()) {
-            return Err(CoreError::Refused(format!(
-                "repos: `{repo}` is listed twice (case-insensitive)"
-            )));
+            let msg = format!("repos: `{repo}` is listed twice (case-insensitive)");
+            return Err(CoreError::Refused(msg));
         }
     }
 
@@ -90,9 +89,8 @@ pub fn compute_galaxy_orbits(
         validate_repo_slug(repo)?;
         let lower = repo.to_ascii_lowercase();
         if !seen_known_lower.insert(lower.clone()) {
-            return Err(CoreError::Refused(format!(
-                "known_repos: `{repo}` is listed twice"
-            )));
+            let msg = format!("known_repos: `{repo}` is listed twice");
+            return Err(CoreError::Refused(msg));
         }
         if !seen_priority_lower.contains(&lower) {
             if is_galaxy_centre(repo) && centre_from_known.is_none() {
@@ -125,18 +123,16 @@ pub fn compute_galaxy_orbits(
         }
     }
 
-    if !centre_placed {
-        if let Some(centre_repo) = centre_from_known {
-            orbits.push(GalaxyOrbit {
-                repo: centre_repo,
-                priority_rank: None,
-                ring: GalaxyRing::CoreCentre,
-                distance_from_centre: 0.0,
-                angle_rad: 0.0,
-                scale: 1.25,
-                is_centre: true,
-            });
-        }
+    if let (false, Some(centre_repo)) = (centre_placed, centre_from_known) {
+        orbits.push(GalaxyOrbit {
+            repo: centre_repo,
+            priority_rank: None,
+            ring: GalaxyRing::CoreCentre,
+            distance_from_centre: 0.0,
+            angle_rad: 0.0,
+            scale: 1.25,
+            is_centre: true,
+        });
     }
 
     let mid_total = non_centre_priority.len().saturating_sub(3);
@@ -177,8 +173,8 @@ pub fn compute_galaxy_orbits(
         };
         let distance = 0.84 + 0.14 * frac;
         let scale = 0.45 - 0.10 * frac;
-        let angle_rad =
-            ((base_angle_idx + idx + 1) as f64 * GALAXY_GOLDEN_ANGLE_RAD) % std::f64::consts::TAU;
+        let step_idx = (base_angle_idx + idx + 1) as f64;
+        let angle_rad = (step_idx * GALAXY_GOLDEN_ANGLE_RAD) % std::f64::consts::TAU;
         orbits.push(GalaxyOrbit {
             repo: repo.clone(),
             priority_rank: None,

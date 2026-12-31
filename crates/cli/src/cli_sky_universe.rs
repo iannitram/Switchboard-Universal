@@ -26,10 +26,11 @@ const EXIT_USAGE: u8 = 2;
 const DEFAULT_TODAY_ISO: &str = "2026-12-31";
 
 fn wants_help_or_version(argv: &[String]) -> bool {
-    argv.first().is_some_and(|a| a == "help")
-        || argv
-            .iter()
-            .any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version"))
+    let is_help_word = argv.first().is_some_and(|a| a == "help");
+    let has_flag = argv
+        .iter()
+        .any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version"));
+    is_help_word || has_flag
 }
 
 fn is_other_global_value_flag(flag: &str) -> bool {
@@ -113,34 +114,24 @@ fn core_err(json_mode: bool, err: CoreError) -> ExitCode {
         CoreError::GitHub(_) => ErrorCode::GitHub,
         CoreError::Fleet(_) => ErrorCode::FleetFailed,
     };
-    emit_err(
-        json_mode,
-        code,
-        EXIT_FAIL,
-        &format!("switchboard sky-universe: {err}"),
-    )
+    let msg = format!("switchboard sky-universe: {err}");
+    emit_err(json_mode, code, EXIT_FAIL, &msg)
 }
 
 fn check_role(json_mode: bool, val: &str) -> Option<ExitCode> {
     if val.trim().is_empty() || Role::parse(val.trim()).is_none() {
-        return Some(usage_err(
-            json_mode,
-            &format!("switchboard sky-universe: invalid --role `{val}`"),
-        ));
+        let msg = format!("switchboard sky-universe: invalid --role `{val}`");
+        return Some(usage_err(json_mode, &msg));
     }
     None
 }
 
 fn take_value<'a>(argv: &'a [String], idx: &mut usize, flag: &str) -> Result<&'a str, String> {
     let Some(val) = argv.get(*idx + 1) else {
-        return Err(format!(
-            "switchboard sky-universe: missing value for {flag}"
-        ));
+        return Err(format!("switchboard sky-universe: missing value for {flag}"));
     };
     if val.trim().is_empty() || val.starts_with('-') {
-        return Err(format!(
-            "switchboard sky-universe: missing value for {flag}"
-        ));
+        return Err(format!("switchboard sky-universe: missing value for {flag}"));
     }
     *idx += 2;
     Ok(val.as_str())
@@ -156,14 +147,12 @@ fn parse_opt_eq<'a>(
         if arg == flag {
             return Some((flag, take_value(rest, idx, flag)));
         }
-        if let Some(after) = arg.strip_prefix(flag) {
-            if let Some(val) = after.strip_prefix('=') {
-                *idx += 1;
-                if val.trim().is_empty() {
-                    return Some((flag, Err(format!("switchboard sky-universe: empty {flag}"))));
-                }
-                return Some((flag, Ok(val)));
+        if let Some(val) = arg.strip_prefix(flag).and_then(|s| s.strip_prefix('=')) {
+            *idx += 1;
+            if val.trim().is_empty() {
+                return Some((flag, Err(format!("switchboard sky-universe: empty {flag}"))));
             }
+            return Some((flag, Ok(val)));
         }
     }
     None
@@ -177,40 +166,56 @@ fn set_unique<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String>
 }
 
 fn load_snapshots(path: &Path) -> Result<Vec<RepoSnapshot>, CoreError> {
-    let raw = fs::read_to_string(path)
-        .map_err(|e| CoreError::Io(format!("read {}: {e}", path.display())))?;
-    let val: Value = serde_json::from_str(&raw)
-        .map_err(|e| CoreError::Parse(format!("parse {}: {e}", path.display())))?;
+    let raw = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => return Err(CoreError::Io(format!("read {}: {e}", path.display()))),
+    };
+    let val: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => return Err(CoreError::Parse(format!("parse {}: {e}", path.display()))),
+    };
     if val.is_array() {
-        serde_json::from_value(val)
-            .map_err(|e| CoreError::Parse(format!("parse snapshot array {}: {e}", path.display())))
+        match serde_json::from_value(val) {
+            Ok(list) => Ok(list),
+            Err(e) => {
+                let msg = format!("parse snapshot array {}: {e}", path.display());
+                Err(CoreError::Parse(msg))
+            }
+        }
     } else if val.is_object() && val.get("repo").is_none() {
-        let map: BTreeMap<String, RepoSnapshot> = serde_json::from_value(val)
-            .map_err(|e| CoreError::Parse(format!("parse snapshot map {}: {e}", path.display())))?;
+        let map: BTreeMap<String, RepoSnapshot> = match serde_json::from_value(val) {
+            Ok(m) => m,
+            Err(e) => {
+                let msg = format!("parse snapshot map {}: {e}", path.display());
+                return Err(CoreError::Parse(msg));
+            }
+        };
         let mut seen = BTreeSet::new();
         let mut out = Vec::with_capacity(map.len());
         for (key, snap) in map {
             if !key.trim().eq_ignore_ascii_case(snap.repo.trim()) {
-                return Err(CoreError::Refused(format!(
+                let msg = format!(
                     "snapshot map key `{key}` mismatches inner repo `{}` in {}",
                     snap.repo,
                     path.display()
-                )));
+                );
+                return Err(CoreError::Refused(msg));
             }
             if !seen.insert(snap.repo.trim().to_ascii_lowercase()) {
-                return Err(CoreError::Refused(format!(
-                    "duplicate repository `{}` in {}",
-                    snap.repo,
-                    path.display()
-                )));
+                let msg = format!("duplicate repository `{}` in {}", snap.repo, path.display());
+                return Err(CoreError::Refused(msg));
             }
             out.push(snap);
         }
         Ok(out)
     } else {
-        let single: RepoSnapshot = serde_json::from_value(val)
-            .map_err(|e| CoreError::Parse(format!("parse snapshot {}: {e}", path.display())))?;
-        Ok(vec![single])
+        match serde_json::from_value(val) {
+            Ok(single) => Ok(vec![single]),
+            Err(e) => {
+                let msg = format!("parse snapshot {}: {e}", path.display());
+                Err(CoreError::Parse(msg))
+            }
+        }
     }
 }
 
@@ -229,13 +234,12 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
             json_mode = true;
             i += 1;
         } else if arg == "--role" {
-            let Some(val) = argv.get(i + 1).filter(|v| {
+            let next_ok = argv.get(i + 1).filter(|v| {
                 !v.trim().is_empty() && !v.starts_with('-') && v.as_str() != "sky-universe"
-            }) else {
-                return Some(usage_err(
-                    json_mode,
-                    "switchboard sky-universe: missing value for --role",
-                ));
+            });
+            let Some(val) = next_ok else {
+                let msg = "switchboard sky-universe: missing value for --role";
+                return Some(usage_err(json_mode, msg));
             };
             if let Some(code) = check_role(json_mode, val) {
                 return Some(code);
@@ -247,18 +251,15 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
             }
             i += 1;
         } else {
-            return Some(usage_err(
-                json_mode,
-                &format!("switchboard sky-universe: unknown prefix flag `{arg}`"),
-            ));
+            let msg = format!("switchboard sky-universe: unknown prefix flag `{arg}`");
+            return Some(usage_err(json_mode, &msg));
         }
     }
 
     let Some(sub) = argv.get(start + 1).map(String::as_str) else {
-        return Some(usage_err(
-            json_mode,
-            "switchboard sky-universe: expected subcommand `bodies`, `orbits`, or `prompt-packet`",
-        ));
+        let msg =
+            "switchboard sky-universe: expected subcommand `bodies`, `orbits`, or `prompt-packet`";
+        return Some(usage_err(json_mode, msg));
     };
 
     let rest = &argv[start + 2..];
@@ -266,10 +267,10 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         "bodies" => Some(cmd_bodies(rest, json_mode)),
         "orbits" => Some(cmd_orbits(rest, json_mode)),
         "prompt-packet" => Some(cmd_prompt_packet(rest, json_mode)),
-        other => Some(usage_err(
-            json_mode,
-            &format!("switchboard sky-universe: unknown subcommand `{other}`"),
-        )),
+        other => {
+            let msg = format!("switchboard sky-universe: unknown subcommand `{other}`");
+            Some(usage_err(json_mode, &msg))
+        }
     }
 }
 
@@ -303,18 +304,14 @@ fn cmd_bodies(rest: &[String], mut json_mode: bool) -> ExitCode {
                 return usage_err(json_mode, &msg);
             }
         } else {
-            return usage_err(
-                json_mode,
-                &format!("switchboard sky-universe: unexpected argument `{arg}`"),
-            );
+            let msg = format!("switchboard sky-universe: unexpected argument `{arg}`");
+            return usage_err(json_mode, &msg);
         }
     }
 
     let Some(snapshots_path) = snapshots_path else {
-        return usage_err(
-            json_mode,
-            "switchboard sky-universe: --snapshots is required",
-        );
+        let msg = "switchboard sky-universe: --snapshots is required";
+        return usage_err(json_mode, msg);
     };
 
     let snapshots = match load_snapshots(&snapshots_path) {
@@ -385,21 +382,18 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
                 return usage_err(json_mode, &msg);
             }
         } else {
-            return usage_err(
-                json_mode,
-                &format!("switchboard sky-universe: unexpected argument `{arg}`"),
-            );
+            let msg = format!("switchboard sky-universe: unexpected argument `{arg}`");
+            return usage_err(json_mode, &msg);
         }
     }
 
     let Some(now_raw) = now_raw else {
-        return usage_err(json_mode, "switchboard sky-universe: --now is required");
+        let msg = "switchboard sky-universe: --now is required";
+        return usage_err(json_mode, msg);
     };
     let Ok(now) = now_raw.parse::<UnixSeconds>() else {
-        return usage_err(
-            json_mode,
-            &format!("switchboard sky-universe: invalid --now `{now_raw}`"),
-        );
+        let msg = format!("switchboard sky-universe: invalid --now `{now_raw}`");
+        return usage_err(json_mode, &msg);
     };
 
     let copy = match priority_path {
@@ -407,10 +401,8 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
             let raw = match fs::read_to_string(&path) {
                 Ok(t) => t,
                 Err(e) => {
-                    return core_err(
-                        json_mode,
-                        CoreError::Io(format!("read {}: {e}", path.display())),
-                    );
+                    let msg = format!("read {}: {e}", path.display());
+                    return core_err(json_mode, CoreError::Io(msg));
                 }
             };
             match priority::parse(&raw) {
@@ -426,19 +418,15 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
             let raw = match fs::read_to_string(&path) {
                 Ok(t) => t,
                 Err(e) => {
-                    return core_err(
-                        json_mode,
-                        CoreError::Io(format!("read {}: {e}", path.display())),
-                    );
+                    let msg = format!("read {}: {e}", path.display());
+                    return core_err(json_mode, CoreError::Io(msg));
                 }
             };
             match serde_json::from_str(&raw) {
                 Ok(v) => v,
                 Err(e) => {
-                    return core_err(
-                        json_mode,
-                        CoreError::Parse(format!("parse {}: {e}", path.display())),
-                    );
+                    let msg = format!("parse {}: {e}", path.display());
+                    return core_err(json_mode, CoreError::Parse(msg));
                 }
             }
         }
@@ -530,31 +518,26 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
                 return usage_err(json_mode, &msg);
             }
         } else {
-            return usage_err(
-                json_mode,
-                &format!("switchboard sky-universe: unexpected argument `{arg}`"),
-            );
+            let msg = format!("switchboard sky-universe: unexpected argument `{arg}`");
+            return usage_err(json_mode, &msg);
         }
     }
 
     let Some(snapshot_path) = snapshot_path else {
-        return usage_err(
-            json_mode,
-            "switchboard sky-universe: --snapshot is required",
-        );
+        let msg = "switchboard sky-universe: --snapshot is required";
+        return usage_err(json_mode, msg);
     };
     let Some(ask) = ask else {
-        return usage_err(json_mode, "switchboard sky-universe: --ask is required");
+        let msg = "switchboard sky-universe: --ask is required";
+        return usage_err(json_mode, msg);
     };
 
     let focused_issue = match focus_raw {
         Some(ref raw) => match raw.parse::<u64>() {
             Ok(n) => Some(n),
             Err(_) => {
-                return usage_err(
-                    json_mode,
-                    &format!("switchboard sky-universe: invalid --focus `{raw}`"),
-                );
+                let msg = format!("switchboard sky-universe: invalid --focus `{raw}`");
+                return usage_err(json_mode, &msg);
             }
         },
         None => None,
@@ -563,10 +546,8 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
         Some(ref raw) => match raw.parse::<f64>() {
             Ok(d) => Some(d),
             Err(_) => {
-                return usage_err(
-                    json_mode,
-                    &format!("switchboard sky-universe: invalid --distance `{raw}`"),
-                );
+                let msg = format!("switchboard sky-universe: invalid --distance `{raw}`");
+                return usage_err(json_mode, &msg);
             }
         },
         None => None,
@@ -575,10 +556,8 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
         Some(ref raw) => match raw.parse::<usize>() {
             Ok(r) => Some(r),
             Err(_) => {
-                return usage_err(
-                    json_mode,
-                    &format!("switchboard sky-universe: invalid --rank `{raw}`"),
-                );
+                let msg = format!("switchboard sky-universe: invalid --rank `{raw}`");
+                return usage_err(json_mode, &msg);
             }
         },
         None => None,
@@ -587,10 +566,8 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
         Some(ref raw) => match raw.parse::<usize>() {
             Ok(m) => m,
             Err(_) => {
-                return usage_err(
-                    json_mode,
-                    &format!("switchboard sky-universe: invalid --max-bytes `{raw}`"),
-                );
+                let msg = format!("switchboard sky-universe: invalid --max-bytes `{raw}`");
+                return usage_err(json_mode, &msg);
             }
         },
         None => DEFAULT_PROMPT_PANEL_MAX_BYTES,
@@ -599,19 +576,15 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
     let raw_snap = match fs::read_to_string(&snapshot_path) {
         Ok(t) => t,
         Err(e) => {
-            return core_err(
-                json_mode,
-                CoreError::Io(format!("read {}: {e}", snapshot_path.display())),
-            );
+            let msg = format!("read {}: {e}", snapshot_path.display());
+            return core_err(json_mode, CoreError::Io(msg));
         }
     };
     let snapshot: RepoSnapshot = match serde_json::from_str(&raw_snap) {
         Ok(s) => s,
         Err(e) => {
-            return core_err(
-                json_mode,
-                CoreError::Parse(format!("parse {}: {e}", snapshot_path.display())),
-            );
+            let msg = format!("parse {}: {e}", snapshot_path.display());
+            return core_err(json_mode, CoreError::Parse(msg));
         }
     };
 

@@ -159,10 +159,8 @@ fn sky_universe_orbits_and_prompt_packet_json() {
     let pv: Value = serde_json::from_slice(&pkt_out.stdout).unwrap();
     assert_eq!(pv["repo"], "org/alpha");
     assert_eq!(pv["focused_issue"], 5);
-    assert!(pv["prompt"]
-        .as_str()
-        .unwrap()
-        .contains("Explain issue 5"));
+    let prompt = pv["prompt"].as_str().unwrap();
+    assert!(prompt.contains("Explain issue 5"));
     let _ = fs::remove_dir_all(&dir);
 }
 

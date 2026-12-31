@@ -69,11 +69,19 @@ impl PickedLaneDecision {
 
 fn validate_non_empty_clean(label: &str, val: &str) -> Result<(), CoreError> {
     if val.trim().is_empty() || val != val.trim() || val.chars().any(char::is_control) {
-        return Err(CoreError::Refused(format!(
+        let msg = format!(
             "invalid {label} `{val}`: must be non-empty trimmed text without control characters"
-        )));
+        );
+        return Err(CoreError::Refused(msg));
     }
     Ok(())
+}
+
+fn is_lane_within_budget(lane: &str, pool_budgets: &BTreeMap<String, NativePoolBudget>) -> bool {
+    match pool_budgets.get(lane) {
+        Some(budget) => allow_spend(budget).is_ok(),
+        None => true,
+    }
 }
 
 fn unbraked_allowed_lanes(
@@ -82,11 +90,7 @@ fn unbraked_allowed_lanes(
 ) -> Vec<String> {
     allowed_lanes
         .iter()
-        .filter(|lane| {
-            pool_budgets
-                .get(lane.as_str())
-                .is_none_or(|b| allow_spend(b).is_ok())
-        })
+        .filter(|lane| is_lane_within_budget(lane, pool_budgets))
         .cloned()
         .collect()
 }
@@ -122,14 +126,13 @@ pub fn resolve_picked_lane_run(
     validate_non_empty_clean("picked.model", &lock.model)?;
 
     if lock.job_id != req.job.id {
-        return Err(CoreError::Refused(format!(
+        let msg = format!(
             "picked lane lock job_id `{}` does not match target job `{}`",
             lock.job_id, req.job.id
-        )));
+        );
+        return Err(CoreError::Refused(msg));
     }
 
-    // First check machine fences (IT-3 never_on / quiet-hours not_on), machine needs,
-    // and abilities index support for the pre-picked lane itself.
     let single_lane = [lock.lane.clone()];
     let probe = pick_next_job(
         &req.machine,
@@ -147,16 +150,15 @@ pub fn resolve_picked_lane_run(
             model,
         } => {
             if lock.model != model {
-                return Err(CoreError::Refused(format!(
+                let msg = format!(
                     "picked model `{}` does not match configured model `{model}` for kind `{}` on lane `{lane}`",
                     lock.model, req.job.kind
-                )));
+                );
+                return Err(CoreError::Refused(msg));
             }
 
-            let lane_allowed = req.allowed_lanes.iter().any(|l| l == &lane);
-            let budget_ok = pool_budgets
-                .get(&lane)
-                .is_none_or(|b| allow_spend(b).is_ok());
+            let lane_allowed = req.allowed_lanes.contains(&lane);
+            let budget_ok = is_lane_within_budget(&lane, pool_budgets);
 
             if lane_allowed && budget_ok {
                 return Ok(PickedLaneDecision::HonouredPicked {
@@ -179,11 +181,8 @@ pub fn resolve_picked_lane_run(
                 });
             }
 
-            let fallback_lanes: Vec<String> =
-                unbraked_allowed_lanes(&req.allowed_lanes, pool_budgets)
-                    .into_iter()
-                    .filter(|l| l != &lane)
-                    .collect();
+            let mut fallback_lanes = unbraked_allowed_lanes(&req.allowed_lanes, pool_budgets);
+            fallback_lanes.retain(|l| l != &lane);
             let decision = pick_next_job(
                 &req.machine,
                 req.quiet_hours,
@@ -195,15 +194,15 @@ pub fn resolve_picked_lane_run(
             Ok(PickedLaneDecision::Repicked { decision })
         }
         PickDecision::EmptyQueue { .. } | PickDecision::UnmetNeeds { .. } => {
-            // Machine fence (never_on / not_on) or unmet machine needs cannot be bypassed by repicking lanes.
             Ok(PickedLaneDecision::Repicked { decision: probe })
         }
         PickDecision::NoBudget { .. } => {
             if !req.allow_repick_on_brake {
-                return Err(CoreError::Refused(format!(
+                let msg = format!(
                     "picked lane `{}` is not configured for job kind `{}`",
                     lock.lane, req.job.kind
-                )));
+                );
+                return Err(CoreError::Refused(msg));
             }
             let open_lanes = unbraked_allowed_lanes(&req.allowed_lanes, pool_budgets);
             let decision = pick_next_job(

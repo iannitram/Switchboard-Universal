@@ -51,7 +51,8 @@ pub struct ProjectPromptPacket {
 }
 
 fn sanitize_inline(text: &str) -> String {
-    text.chars()
+    let collapsed: String = text
+        .chars()
         .map(|c| {
             if c == '\n' || c == '\r' || c == '\t' || c.is_control() {
                 ' '
@@ -59,18 +60,16 @@ fn sanitize_inline(text: &str) -> String {
                 c
             }
         })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect();
+    collapsed.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn sanitize_multiline(text: &str) -> String {
-    text.chars()
+    let filtered: String = text
+        .chars()
         .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
-        .collect::<String>()
-        .trim()
-        .to_string()
+        .collect();
+    filtered.trim().to_string()
 }
 
 /// Builds a bounded, UTF-8-safe project context prompt packet for the Sky prompt panel.
@@ -80,36 +79,36 @@ pub fn build_project_prompt_packet(
     validate_repo_slug(&input.snapshot.repo)?;
     let ask_clean = sanitize_multiline(input.user_ask);
     if ask_clean.is_empty() {
-        return Err(CoreError::Refused(
-            "project prompt panel ask must not be empty".to_string(),
-        ));
+        let msg = "project prompt panel ask must not be empty".to_string();
+        return Err(CoreError::Refused(msg));
     }
     if input.max_bytes < MIN_PROMPT_PANEL_MAX_BYTES {
-        return Err(CoreError::Refused(format!(
+        let msg = format!(
             "project prompt panel max_bytes ({}) must be at least {MIN_PROMPT_PANEL_MAX_BYTES}",
             input.max_bytes
-        )));
+        );
+        return Err(CoreError::Refused(msg));
     }
-    if let Some(d) = input.galaxy_distance {
-        if !d.is_finite() || !(0.0..=1.0).contains(&d) {
-            return Err(CoreError::Refused(format!(
-                "galaxy_distance must be finite within 0.0..=1.0, got {d}"
-            )));
-        }
+    if let Some(d) = input
+        .galaxy_distance
+        .filter(|d| !d.is_finite() || !(0.0..=1.0).contains(d))
+    {
+        let msg = format!("galaxy_distance must be finite within 0.0..=1.0, got {d}");
+        return Err(CoreError::Refused(msg));
     }
 
     let focused = match input.focused_issue {
         Some(num) => {
             if num == 0 {
-                return Err(CoreError::Refused(
-                    "focused_issue number must be >= 1".to_string(),
-                ));
+                let msg = "focused_issue number must be >= 1".to_string();
+                return Err(CoreError::Refused(msg));
             }
             let Some(issue) = input.snapshot.issues.iter().find(|i| i.number == num) else {
-                return Err(CoreError::Refused(format!(
+                let msg = format!(
                     "focused issue #{num} is not present in snapshot for `{}`",
                     input.snapshot.repo
-                )));
+                );
+                return Err(CoreError::Refused(msg));
             };
             Some(issue)
         }
@@ -166,11 +165,8 @@ pub fn build_project_prompt_packet(
         let labels = if star.labels.is_empty() {
             "none".to_string()
         } else {
-            star.labels
-                .iter()
-                .map(|l| sanitize_inline(l))
-                .collect::<Vec<_>>()
-                .join(", ")
+            let cleaned: Vec<String> = star.labels.iter().map(|l| sanitize_inline(l)).collect();
+            cleaned.join(", ")
         };
         let excerpt = cap_head_utf8(&sanitize_multiline(&star.body), 600);
         header.push_str(&format!(
@@ -187,10 +183,11 @@ pub fn build_project_prompt_packet(
     let ask_section = format!("\n## Ask\n{ask_clean}\n");
     let mandatory_bytes = header.len() + ask_section.len();
     if mandatory_bytes > input.max_bytes {
-        return Err(CoreError::Refused(format!(
+        let msg = format!(
             "mandatory project header and ask ({mandatory_bytes} bytes) exceed max_bytes ({})",
             input.max_bytes
-        )));
+        );
+        return Err(CoreError::Refused(msg));
     }
 
     let mut optional = String::new();

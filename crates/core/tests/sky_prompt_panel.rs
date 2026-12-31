@@ -6,14 +6,12 @@ use switchboard_core::sky::universe::{CelestialBody, CelestialStage};
 use switchboard_core::CoreError;
 
 fn sample_snapshot() -> RepoSnapshot {
+    let md = "Updated: 2026-12-31\n\nfeatures:\n- core: Core map (release: 1.0)\n";
+    let cmap = "Updated: 2026-12-31\n\nreuses:\n- craft-libs: atomic writes\n";
     RepoSnapshot {
         repo: "org/wayfinder".to_string(),
-        roadmap_md: Some(
-            "Updated: 2026-12-31\n\nfeatures:\n- core: Core map (release: 1.0)\n".to_string(),
-        ),
-        code_map_md: Some(
-            "Updated: 2026-12-31\n\nreuses:\n- craft-libs: atomic writes\n".to_string(),
-        ),
+        roadmap_md: Some(md.to_string()),
+        code_map_md: Some(cmap.to_string()),
         issues: vec![
             Issue {
                 number: 12,
@@ -107,42 +105,36 @@ fn truncates_optional_lists_on_utf8_boundaries_while_keeping_ask_whole() {
 fn carbon_prompt_panel_refuses_missing_focus_empty_ask_or_invalid_distance() {
     let snap = sample_snapshot();
 
-    assert!(matches!(
-        build_project_prompt_packet(&PromptPanelInput {
-            snapshot: &snap,
-            focused_issue: Some(999),
-            galaxy_distance: None,
-            priority_rank: None,
-            today_iso: "2026-12-31",
-            user_ask: "Hello",
-            max_bytes: 2048,
-        }),
-        Err(CoreError::Refused(_))
-    ));
+    let bad_focus = build_project_prompt_packet(&PromptPanelInput {
+        snapshot: &snap,
+        focused_issue: Some(999),
+        galaxy_distance: None,
+        priority_rank: None,
+        today_iso: "2026-12-31",
+        user_ask: "Hello",
+        max_bytes: 2048,
+    });
+    assert!(matches!(bad_focus, Err(CoreError::Refused(_))));
 
-    assert!(matches!(
-        build_project_prompt_packet(&PromptPanelInput {
-            snapshot: &snap,
-            focused_issue: None,
-            galaxy_distance: None,
-            priority_rank: None,
-            today_iso: "2026-12-31",
-            user_ask: "   \n\t  ",
-            max_bytes: 2048,
-        }),
-        Err(CoreError::Refused(_))
-    ));
+    let empty_ask = build_project_prompt_packet(&PromptPanelInput {
+        snapshot: &snap,
+        focused_issue: None,
+        galaxy_distance: None,
+        priority_rank: None,
+        today_iso: "2026-12-31",
+        user_ask: "   \n\t  ",
+        max_bytes: 2048,
+    });
+    assert!(matches!(empty_ask, Err(CoreError::Refused(_))));
 
-    assert!(matches!(
-        build_project_prompt_packet(&PromptPanelInput {
-            snapshot: &snap,
-            focused_issue: None,
-            galaxy_distance: Some(1.5),
-            priority_rank: None,
-            today_iso: "2026-12-31",
-            user_ask: "Check orbit",
-            max_bytes: 2048,
-        }),
-        Err(CoreError::Refused(_))
-    ));
+    let bad_dist = build_project_prompt_packet(&PromptPanelInput {
+        snapshot: &snap,
+        focused_issue: None,
+        galaxy_distance: Some(1.5),
+        priority_rank: None,
+        today_iso: "2026-12-31",
+        user_ask: "Check orbit",
+        max_bytes: 2048,
+    });
+    assert!(matches!(bad_dist, Err(CoreError::Refused(_))));
 }

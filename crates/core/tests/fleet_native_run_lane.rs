@@ -115,10 +115,8 @@ fn braked_pre_picked_lane_returns_exit_75_or_repicks_when_enabled() {
 
     let locked_out = resolve_picked_lane_run(&req, &abilities, &braked).unwrap();
     assert_eq!(locked_out.exit_code(), 75);
-    assert!(matches!(
-        locked_out,
-        PickedLaneDecision::BrakedPickedLane { .. }
-    ));
+    let is_braked = matches!(locked_out, PickedLaneDecision::BrakedPickedLane { .. });
+    assert!(is_braked);
 
     req.allow_repick_on_brake = true;
     let repicked = resolve_picked_lane_run(&req, &abilities, &braked).unwrap();
@@ -140,7 +138,6 @@ fn carbon_run_lane_enforces_never_on_and_rejects_forged_model_or_job_mismatch() 
     let abilities = sample_abilities();
     let budgets = sample_budgets(10.0);
 
-    // Excluded origin machine in never_on must never honour picked lane.
     let never_on_req = PickedLaneRunRequest {
         machine: "broken-box".to_string(),
         quiet_hours: false,
@@ -157,7 +154,6 @@ fn carbon_run_lane_enforces_never_on_and_rejects_forged_model_or_job_mismatch() 
     let denied = resolve_picked_lane_run(&never_on_req, &abilities, &budgets).unwrap();
     assert_eq!(denied.exit_code(), 4);
 
-    // Spoofed model name must be refused.
     let forged_model = PickedLaneRunRequest {
         machine: "worker-a".to_string(),
         quiet_hours: false,
@@ -171,12 +167,9 @@ fn carbon_run_lane_enforces_never_on_and_rejects_forged_model_or_job_mismatch() 
         }),
         allow_repick_on_brake: false,
     };
-    assert!(matches!(
-        resolve_picked_lane_run(&forged_model, &abilities, &budgets),
-        Err(CoreError::Refused(_))
-    ));
+    let res_forged = resolve_picked_lane_run(&forged_model, &abilities, &budgets);
+    assert!(matches!(res_forged, Err(CoreError::Refused(_))));
 
-    // Job ID mismatch must be refused.
     let bad_id = PickedLaneRunRequest {
         picked: Some(PickedLaneLock {
             job_id: "org/alpha#99".to_string(),
@@ -185,8 +178,6 @@ fn carbon_run_lane_enforces_never_on_and_rejects_forged_model_or_job_mismatch() 
         }),
         ..forged_model
     };
-    assert!(matches!(
-        resolve_picked_lane_run(&bad_id, &abilities, &budgets),
-        Err(CoreError::Refused(_))
-    ));
+    let res_bad_id = resolve_picked_lane_run(&bad_id, &abilities, &budgets);
+    assert!(matches!(res_bad_id, Err(CoreError::Refused(_))));
 }

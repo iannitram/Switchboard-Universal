@@ -1493,12 +1493,8 @@ fn cmd_status(args: &[String], mut json_mode: bool) -> ExitCode {
         None => None,
     };
 
-    match inspect_fleet_status(
-        Path::new(&state_dir),
-        loadouts.as_deref(),
-        now,
-        stale_after,
-    ) {
+    let loadouts_slice = loadouts.as_deref();
+    match inspect_fleet_status(Path::new(&state_dir), loadouts_slice, now, stale_after) {
         Ok(report) => {
             if json_mode {
                 match serde_json::to_string(&report) {
@@ -1735,12 +1731,14 @@ fn cmd_run_lane(args: &[String], mut json_mode: bool) -> ExitCode {
         }
     }
 
-    let (Some(machine), Some(actions_path), Some(job_path)) = (machine, actions_path, job_path)
-    else {
-        return usage_error(
-            json_mode,
-            "missing required flags for run-lane (--machine, --actions, --job)",
-        );
+    let (machine, actions_path, job_path) = match (machine, actions_path, job_path) {
+        (Some(m), Some(a), Some(j)) => (m, a, j),
+        _ => {
+            return usage_error(
+                json_mode,
+                "missing required flags for run-lane (--machine, --actions, --job)",
+            );
+        }
     };
 
     if picked_lane.is_some() != picked_model.is_some() {
@@ -1749,13 +1747,13 @@ fn cmd_run_lane(args: &[String], mut json_mode: bool) -> ExitCode {
             "--picked-lane and --picked-model must be passed together",
         );
     }
-    if pools_path.is_some() || readings_path.is_some() {
-        if pools_path.is_none() || readings_path.is_none() || now_val.is_none() {
-            return usage_error(
-                json_mode,
-                "--pools, --readings, and --now must all be provided together",
-            );
-        }
+    let any_pool_arg = pools_path.is_some() || readings_path.is_some();
+    let all_pool_args = pools_path.is_some() && readings_path.is_some() && now_val.is_some();
+    if any_pool_arg && !all_pool_args {
+        return usage_error(
+            json_mode,
+            "--pools, --readings, and --now must all be provided together",
+        );
     }
 
     let actions_raw = match fs::read_to_string(&actions_path) {
@@ -1840,10 +1838,10 @@ fn cmd_run_lane(args: &[String], mut json_mode: bool) -> ExitCode {
                         reason,
                     } => println!("braked {job_id} lane={picked_lane} ({reason})"),
                     PickedLaneDecision::Repicked { decision } => {
-                        println!("repicked exit={}", decision.exit_code())
+                        println!("repicked exit={}", decision.exit_code());
                     }
                     PickedLaneDecision::FreshPicked { decision } => {
-                        println!("fresh_picked exit={}", decision.exit_code())
+                        println!("fresh_picked exit={}", decision.exit_code());
                     }
                 }
             }

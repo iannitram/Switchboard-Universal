@@ -108,44 +108,38 @@ pub struct ProjectCelestialClassification {
 
 pub(crate) fn validate_repo_slug(repo: &str) -> Result<(), CoreError> {
     if repo.is_empty() || repo != repo.trim() {
-        return Err(CoreError::Refused(format!(
-            "invalid repository identifier `{repo}`: must be trimmed owner/name"
-        )));
+        let msg = format!("invalid repository identifier `{repo}`: must be trimmed owner/name");
+        return Err(CoreError::Refused(msg));
     }
     let Some((owner, name)) = repo.split_once('/') else {
-        return Err(CoreError::Refused(format!(
-            "invalid repository identifier `{repo}`: expected owner/name"
-        )));
+        let msg = format!("invalid repository identifier `{repo}`: expected owner/name");
+        return Err(CoreError::Refused(msg));
     };
+    let ascii_ok = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.');
     let valid_seg = |s: &str| {
-        !s.is_empty()
-            && s != "."
-            && s != ".."
-            && !s.contains('/')
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        !s.is_empty() && s != "." && s != ".." && !s.contains('/') && s.bytes().all(ascii_ok)
     };
     if !valid_seg(owner) || !valid_seg(name) {
-        return Err(CoreError::Refused(format!(
+        let msg = format!(
             "invalid repository identifier `{repo}`: owner and name must be safe ASCII slugs"
-        )));
+        );
+        return Err(CoreError::Refused(msg));
     }
     Ok(())
 }
 
 fn parse_explicit_stage(roadmap_md: &str) -> Option<CelestialStage> {
+    let punct = ['`', '*', '.', ',', ';'];
     for raw_line in roadmap_md.lines() {
-        let trimmed = raw_line.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        let Some(after) = lower
-            .strip_prefix("stage:")
-            .or_else(|| lower.strip_prefix("current stage:"))
-        else {
-            continue;
+        let lower = raw_line.trim().to_ascii_lowercase();
+        let after = match lower.strip_prefix("stage:") {
+            Some(rest) => rest,
+            None => match lower.strip_prefix("current stage:") {
+                Some(rest) => rest,
+                None => continue,
+            },
         };
-        let token = after
-            .trim()
-            .trim_matches(|c: char| matches!(c, '`' | '*' | '.' | ',' | ';'));
+        let token = after.trim().trim_matches(|c: char| punct.contains(&c));
         let matched = match token {
             "proposal" => Some(CelestialStage::Proposal),
             "grilling" => Some(CelestialStage::Grilling),
@@ -240,12 +234,11 @@ pub fn classify_project_celestial_body(
             .count();
 
         if !v1_issues.is_empty() && v1_open == 0 && dark_v1 == 0 {
-            let has_post_v1_activity = block
+            let has_after = block
                 .features
                 .iter()
-                .any(|f| matches!(f.release, Release::After1 | Release::After2))
-                && open_stars > 0;
-            if has_post_v1_activity {
+                .any(|f| matches!(f.release, Release::After1 | Release::After2));
+            if has_after && open_stars > 0 {
                 (CelestialStage::Post1, false)
             } else {
                 (CelestialStage::Release1, false)
@@ -281,10 +274,11 @@ pub fn classify_universe(
     for snap in snapshots {
         validate_repo_slug(&snap.repo)?;
         if !seen.insert(snap.repo.to_ascii_lowercase()) {
-            return Err(CoreError::Refused(format!(
+            let msg = format!(
                 "duplicate repository `{}` in universe classification",
                 snap.repo
-            )));
+            );
+            return Err(CoreError::Refused(msg));
         }
         out.push(classify_project_celestial_body(snap)?);
     }
