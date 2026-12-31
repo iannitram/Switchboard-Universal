@@ -121,11 +121,8 @@ pub fn dispatch_it_waiting_sync(
         }
     }
     if dry_run {
-        let escalated = it_waiting::classify_escalations(
-            candidates,
-            available_machines,
-            max_triage_attempts,
-        )?;
+        let escalated =
+            it_waiting::classify_escalations(candidates, available_machines, max_triage_attempts)?;
         return Ok(TriageWaitingSyncOutcome {
             escalated,
             added: 0,

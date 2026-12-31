@@ -117,6 +117,14 @@ modules:
 - sky-universe-cli-faces: crates/cli/src/cli_sky_universe.rs (present)
 - fleet-rust-run-picked-lane: crates/core/src/fleet_native/run_lane.rs (present)
 - fleet-rust-run-picked-lane: crates/cli/src/cli_fleet_native.rs (present)
+- it-triage-live-caller: crates/core/src/it_dispatch.rs (present)
+- it-triage-live-caller: crates/cli/src/cli_it_triage.rs (present)
+- autopilot-review-step-cli: crates/cli/src/cli_review_ladder.rs (present)
+- runner-live-driver-cli: crates/cli/src/cli_workflow.rs (present)
+- design-pass-scene-manifest: crates/core/src/design_pass.rs (present)
+- design-pass-scene-manifest: crates/cli/src/cli_design_pass.rs (present)
+- core-zero-dead-code-gate: crates/core/src/lib.rs (present)
+- core-zero-dead-code-gate: crates/core/src/guarded.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -125,11 +133,11 @@ modules:
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_gamemode,platforms_service,plugins,gamification,gamification_ledger,dashboard,caldav,caldav_sync,relay,relay_outbox,relay_sync,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_gamemode,platforms_service,plugins,gamification,gamification_ledger,dashboard,design_pass,caldav,caldav_sync,relay,relay_outbox,relay_sync,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
   src/fleet_native/           actions, budget, ghq, ledger, pick, run_lane, status
   src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks, webhooks_apply, webhooks_backfill, webhooks_sync
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model, galaxy, prompt_panel, universe
-  src/{waiting,reports,reports_rollup,budget,backup,backup_run,it,it_triage,it_waiting}.rs
+  src/{waiting,reports,reports_rollup,budget,backup,backup_run,it,it_dispatch,it_triage,it_waiting}.rs
   src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, learned_weights, adapters, packet, sticky, sync, sync_lease, thread, answer, ask, chat, implicit_log, label_costs, rating_log
@@ -228,7 +236,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/line_file.rs` · present · Line files, one record per line (`read`, `append`, `rewrite`; the calling store takes the lock), shared by threads, bugs, pool edits and threadless labelling costs.
 
 ### core-lib
-`crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
+`crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call (zero crate-wide `dead_code` or `unused_variables` suppressions): declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
 `crates/core/src/loadouts.rs` · present · Multi-machine loadout registry (`LoadoutRegistry`, `MachineLoadout`), 3-minute silence eviction (`SILENCE_DROP_SECONDS`), and needs-matched fleet routing (`match_machines_for_needs`).
 `crates/core/src/loadouts_sync.rs` · present · Remote loadout hydrator (`hydrate_remote_loadouts`) and 60-second heartbeat tick publisher (`tick_loadout_heartbeat`, `HeartbeatDecision`) with 180-second silence eviction.
 `crates/core/src/relay_outbox.rs` · present · Commandless ADR 0001 wake-ping outbox and per-machine burst coalescer (`plan_wake_for_needs`, `RelayOutboxStore`) routed by active `MachineLoadout` needs.
@@ -244,6 +252,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/fleet_native/run_lane.rs` · present · Pure-Rust pre-picked lane execution resolver (`resolve_picked_lane_run`, `PickedLaneLock`, `PickedLaneDecision`) honouring `fleet pick` lanes while enforcing `IT-3` fences, model parity, and exit-75 brakes.
 `crates/core/src/fleet_native/status.rs` · present · Pure-Rust native `fleet status` active in-flight job monitor and stale, silent, or clock-skewed run detector (`inspect_fleet_status`, `ActiveJobHealth`).
 `crates/core/src/dashboard.rs` · present · Six-surface legacy dashboard parity auditor (`evaluate_dashboard_parity`) and dated owner-approval retirement gate (`check_retirement_gate`, `INITIAL_PARITY_MACHINE`).
+`crates/core/src/design_pass.rs` · present · Stage 8 design-pass PNG scene manifest auditor (`audit_design_pass_scenes`) and `SKY-10` draft validator (`validate_design_pass_draft`) keeping `ready_to_file` gated on explicit owner approval.
 `crates/core/src/gamification_ledger.rs` · present · Pure-Rust `RepoSnapshot` and `JobRow` star-closure projector (`project_snapshot_closures`, `evaluate_projected_quests`) feeding `Constellation Quests`.
 `crates/core/src/gamification.rs` · present · Declarative `Constellation Quests` plugin manifest (`gamification_manifest`) and deterministic star streak, XP, level, and badge engine (`evaluate_quests`).
 `crates/core/src/caldav_sync.rs` · present · WAIT-1 to WAIT-3, U7: CalDAV-to-Waiting item synchronizer (`sync_caldav_items`, `load_waiting_with_caldav`) and completion dispatcher (`complete_caldav_waiting_item`) carrying first-seen times with zero stored credentials.
@@ -407,14 +416,14 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
 `crates/core/src/autopilot/passes.rs` · present · The review (rounds, `Capped`, `record_capped`), roadmap, merge and weekly passes and their job starter (AUTO-2 to AUTO-5, AUTO-7, IT-4): `after_poll_with`, `pm_brief`, `with_repo_rules`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
 `crates/core/src/autopilot/review_fix.rs` · present · AUTO-3, U9, U11: fix-size review escalation advisor (`evaluate_review_fix_attempt`) honouring `SMALL_FIX_LOC` (30 lines), docs/tests exemptions, and the 2-round `MAX_ROUNDS` cap.
-`crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`; R25's ladder `step` has no caller, only tests call it.
+`crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`, and R25's escalation ladder `step` driven by `switchboard review-ladder`.
 
 ### runner
 `crates/core/src/runner/mod.rs` · present · The workflow runner (runner-spec node): declares `spec`, `engine`, `state`, `waiting` and the `roadmap_run`, `bug_loop` and `score` drivers.
 
-`crates/core/src/runner/roadmap_run.rs` · present · `roadmap-run-live`: `drive_unit` and `run_frontier` take ready units through `specs/roadmap-run.json` in dependency order, parking one after `MAX_BUILD_ATTEMPTS` build failures; no face calls it yet.
+`crates/core/src/runner/roadmap_run.rs` · present · `roadmap-run-live`: `drive_unit` and `run_frontier` take ready units through `specs/roadmap-run.json` in dependency order, parking one after `MAX_BUILD_ATTEMPTS` build failures, driven by `switchboard workflow`.
 
-`crates/core/src/runner/bug_loop.rs` · present · `bug-loop-live`: `drive_bug` and `run_end_to_end` (with `BugEnv`, `BugOutcome`) take a bug through `specs/bug-loop.json`, intake then fix and release; no face calls it yet.
+`crates/core/src/runner/bug_loop.rs` · present · `bug-loop-live`: `drive_bug` and `run_end_to_end` (with `BugEnv`, `BugOutcome`) take a bug through `specs/bug-loop.json`, intake then fix and release, driven by `switchboard workflow`.
 
 `crates/core/src/runner/score.rs` · present · `run-scoring`: `score_sample` and `score_sample_into_store` sample finished runs, persist `ScoreRow` ratings to `ratings.jsonl` (`ScoreStore`), propose one spec PR (`SpecProposer`), and raise one owner item.
 
@@ -468,13 +477,14 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/trim.rs` · present · In-process context overflow limit parser (`parse_overflow_limit_tokens`), UTF-8-safe output cappers, and single-refit transcript trimmer (`trim_transcript_to_budget`).
 
 ### it
-`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`); the `it-triage` job (`triage_job`) has no caller yet.
+`crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`), and `triage_job` called by `it_dispatch`.
+`crates/core/src/it_dispatch.rs` · present · IT-2, IT-3, WAIT-1: live IT triage dispatcher (`plan_it_dispatch`, `sync_it_dispatch_waiting`) wiring `it::triage_job`, `it_triage` and `it_waiting` into `switchboard it-triage`.
 `crates/core/src/it_triage.rs` · present · IT-2, IT-3: pure-Rust fleet error signature deduplicator (`error_signature`, `plan_it_tickets`) and origin-excluded native `it-triage` job planner (`plan_it_triage_jobs` setting `never_on`).
 `crates/core/src/it_waiting.rs` · present · IT-2, IT-3, WAIT-1: native IT triage escalation and `Waiting on you` bridge (`classify_escalations`, `sync_it_triage_waiting`) carrying first-seen timestamps and clearing resolved signatures.
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `spec status`/`step`, `waiting`, `score`, `sky-universe`, `workloop`, `plugins`, `relay`, `fleet-native`, `dashboard`, `caldav`, `quests` and `webhooks`, hands other commands to `cli.rs`, and serves MCP.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, and subcommand modules (`cli_*`), hands other commands to `cli.rs`, and serves MCP.
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, and `USAGE`.
 `crates/cli/src/setup.rs` · present · Transactional `switchboard setup` (MCP client config plan, diff, backup, atomic write, re-read validation and rollback via `platform::mcp_client_paths`) and `switchboard doctor` stdio check.
 `crates/cli/src/cli_roadmap.rs` · present · CLI faces for `switchboard roadmap` (`lint`, `units`, `wire` and `drift`) over `roadmap::{lint,graph,units,drift}`, `sky::features` and `SnapshotStore`.
@@ -482,6 +492,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_bug.rs` · present · CLI faces for all fourteen `switchboard bug` subcommands (`scan`, `capture`, `validate`, `owner`, `dedupe`, `record`, `archive`, `next`, `job`, `attempts`, `lesson-check`, `signature-check`, `status-row` and `sweep`).
 `crates/cli/src/cli_score.rs` · present · CLI faces for `switchboard waiting` (`list`, `answer` with `sync_approval_line`) and `switchboard score` (`sample` persisted via `ScoreStore`, and `list`).
 `crates/cli/src/cli_sky_universe.rs` · present · CLI faces for `switchboard sky-universe` (`bodies`, `orbits` and `prompt-packet`) over `sky::{universe,galaxy,prompt_panel}`.
+`crates/cli/src/cli_it_triage.rs` · present · CLI faces for `switchboard it-triage` (`plan` and `sync-waiting`) over `it_dispatch`, `it`, `it_triage` and `it_waiting`, refusing non-dry-run state writes inside a job worktree.
+`crates/cli/src/cli_review_ladder.rs` · present · CLI faces for `switchboard review-ladder` (`step`, `advise` and `job`) over `autopilot::review::{step,review_job}` and `autopilot::review_fix` honouring `SMALL_FIX_LOC` (30) and `MAX_ROUNDS` (2).
+`crates/cli/src/cli_workflow.rs` · present · CLI faces for `switchboard workflow` (`drive-unit` and `drive-bug`) over `runner::roadmap_run::drive_unit` and `runner::bug_loop::drive_bug`, refusing non-dry-run writes inside a job worktree.
+`crates/cli/src/cli_design_pass.rs` · present · CLI faces for `switchboard design-pass` (`manifest` and `draft-issue`) over `design_pass::{audit_design_pass_scenes,validate_design_pass_draft}` enforcing owner-approved Stage 8 gating.
 `crates/cli/src/cli_runner.rs` · present · CLI faces for `switchboard spec status` and `switchboard spec step` (with `--dry-run` and `--var` `StepContext` interpolation) over `StateStore`, `RunnerItems`, `OwnerSteps` and `Engine`.
 `crates/cli/src/cli_workloop.rs` · present · CLI faces for `switchboard workloop` (`readiness`, `backlog`, `packet`, `replay`, `prep` and `sky-pricing`) over `workloop::{readiness,backlog,queue,packet,outer,prep,sky_readiness}`.
 `crates/cli/src/cli_plugins.rs` · present · CLI faces for `switchboard plugins` (`validate` and `list`) over `plugins::{validate_manifest,PluginRegistry}` with `MCP-1` to `MCP-3` role and job-worktree filtering.

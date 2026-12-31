@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use switchboard_core::design_pass::{
@@ -18,7 +18,7 @@ fn temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
-fn write_fake_png(path: &PathBuf) {
+fn write_fake_png(path: &Path) {
     let mut bytes = Vec::from(PNG_SIGNATURE);
     bytes.extend_from_slice(&[0x00, 0x00, 0x00, 0x0d, b'I', b'H', b'D', b'R']);
     fs::write(path, bytes).expect("write png");

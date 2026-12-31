@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -19,7 +19,7 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_switchboard"))
 }
 
-fn write_json(path: &PathBuf, value: &Value) {
+fn write_json(path: &Path, value: &Value) {
     fs::write(path, serde_json::to_string_pretty(value).unwrap()).unwrap();
 }
 
@@ -73,16 +73,16 @@ fn it_triage_plan_and_sync_waiting_cli_faces() {
             "--snapshots",
             snap_path.to_str().unwrap(),
             "--machine",
-            "Worker_A",
+            "Z13",
             "--json",
         ])
         .output()
         .expect("run it-triage plan");
     assert_eq!(plan_out.status.code(), Some(0));
     let pv: Value = serde_json::from_slice(&plan_out.stdout).unwrap();
-    assert_eq!(pv["canonical_origin"], "worker-a");
+    assert_eq!(pv["canonical_origin"], "strix-halo");
     assert_eq!(pv["legacy_triage_jobs"][0]["ticket"], 77);
-    assert_eq!(pv["native_triage_jobs"][0]["never_on"][0], "worker-a");
+    assert_eq!(pv["native_triage_jobs"][0]["never_on"][0], "strix-halo");
 
     write_json(
         &cand_path,
@@ -91,7 +91,7 @@ fn it_triage_plan_and_sync_waiting_cli_faces() {
             "repo": "org/pipeline",
             "issue_number": 77,
             "title": "IT: fleet.py budget: timeout",
-            "origin_machine": "worker-a",
+            "origin_machine": "strix-halo",
             "failed_attempts": 0
         }]),
     );
@@ -105,7 +105,7 @@ fn it_triage_plan_and_sync_waiting_cli_faces() {
             "--candidates",
             cand_path.to_str().unwrap(),
             "--machine",
-            "worker-a",
+            "strix-halo",
             "--dry-run",
             "--json",
         ])

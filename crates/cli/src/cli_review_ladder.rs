@@ -355,7 +355,8 @@ fn cmd_step(rest: &[String], mut json_mode: bool) -> ExitCode {
         let rg_name = out_val["rung"].as_str().unwrap_or("-");
         println!("next_state={st_name} rung={rg_name}");
     }
-    ExitCode::from(EXIT_OK)\n}
+    ExitCode::from(EXIT_OK)
+}
 
 fn cmd_advise(rest: &[String], mut json_mode: bool) -> ExitCode {
     let mut repo: Option<String> = None;
@@ -513,7 +514,6 @@ fn cmd_advise(rest: &[String], mut json_mode: bool) -> ExitCode {
                 verdict: recorded_verdict.to_string(),
                 sha: reviewed_sha,
                 needs_me: matches!(advice.next_state, ReviewState::NeedsMe),
-                comment_url: String::new(),
             }];
             let pass_next = match next_review(round, false, &snap_verdicts, &head_sha, false) {
                 Next::Nothing => "nothing".to_string(),

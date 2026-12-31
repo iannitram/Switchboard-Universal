@@ -116,6 +116,10 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      quests <summary | badges> | \
                      webhooks <verify | apply-dry | backfill-plan> | \
                      sky-universe <bodies | orbits | prompt-packet> | \
+                     it-triage <plan | sync-waiting> | \
+                     review-ladder <step | advise | job> | \
+                     workflow <drive-unit | drive-bug> | \
+                     design-pass <manifest | draft-issue> | \
                      setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored

@@ -150,8 +150,7 @@ fn copy_dir_shallow(src: &Path, dst: &Path) -> Result<(), CoreError> {
         return Ok(());
     }
     let s_disp = src.display();
-    let entries =
-        fs::read_dir(src).map_err(|e| CoreError::Io(format!("readdir {s_disp}: {e}")))?;
+    let entries = fs::read_dir(src).map_err(|e| CoreError::Io(format!("readdir {s_disp}: {e}")))?;
     for entry in entries {
         let entry = entry.map_err(|e| CoreError::Io(e.to_string()))?;
         let path = entry.path();
@@ -362,8 +361,7 @@ fn cmd_drive(rest: &[String], is_bug: bool, mut json_mode: bool) -> ExitCode {
     let (Some(spec_path), Some(unit), Some(state_dir), Some(data_dir)) =
         (spec_path, unit, state_dir, data_dir)
     else {
-        let msg =
-            "switchboard workflow: --spec, --unit, --state-dir, and --data-dir are required";
+        let msg = "switchboard workflow: --spec, --unit, --state-dir, and --data-dir are required";
         return usage_err(json_mode, msg);
     };
 

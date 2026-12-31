@@ -2,8 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use switchboard_core::fleet::FleetErrorReason;
-use switchboard_core::fleet_errors::FleetErrorRecord;
+use switchboard_core::fleet_errors::{FleetErrorRecord, ReasonRecord};
 use switchboard_core::github::{Issue, RepoSnapshot};
 use switchboard_core::it_dispatch::{
     dispatch_it_waiting_sync, plan_it_dispatch, ItDispatchPlanInput,
@@ -26,11 +25,11 @@ fn temp_dir(prefix: &str) -> PathBuf {
 
 fn sample_error() -> FleetErrorRecord {
     FleetErrorRecord {
-        at: 1_700_000_000,
         command: vec!["fleet.py".to_string(), "budget".to_string()],
         exit_code: Some(1),
         stderr: "connection reset by peer".to_string(),
-        reason: FleetErrorReason::Exit,
+        reason: ReasonRecord::Exit,
+        undo_note: None,
         message: "fleet budget failed".to_string(),
     }
 }
@@ -69,13 +68,13 @@ fn plan_it_dispatch_wires_triage_job_and_native_never_on_exclusion() {
     let report = plan_it_dispatch(&ItDispatchPlanInput {
         error_records: &errors,
         snapshots: &snaps,
-        origin_machine: "Worker_Box_1",
+        origin_machine: "Z13",
         already_queued_issues: &[102],
         pipeline_has_never_on: true,
     })
     .expect("plan dispatch");
 
-    assert_eq!(report.canonical_origin, "worker-box-1");
+    assert_eq!(report.canonical_origin, "strix-halo");
     assert_eq!(report.open_tickets.len(), 2);
     assert_eq!(report.planned_tickets.len(), 1);
     assert_eq!(report.planned_tickets[0].existing_issue, Some(101));
@@ -83,17 +82,17 @@ fn plan_it_dispatch_wires_triage_job_and_native_never_on_exclusion() {
     assert_eq!(report.legacy_triage_jobs.len(), 1);
     assert_eq!(report.legacy_triage_jobs[0]["kind"], "it-triage");
     assert_eq!(report.legacy_triage_jobs[0]["ticket"], 101);
-    assert_eq!(report.legacy_triage_jobs[0]["never_on"][0], "worker-box-1");
+    assert_eq!(report.legacy_triage_jobs[0]["never_on"][0], "strix-halo");
 
     assert_eq!(report.native_triage_jobs.len(), 1);
     assert_eq!(report.native_triage_jobs[0].id, "org/pipeline#it-101");
-    assert_eq!(report.native_triage_jobs[0].never_on, vec!["worker-box-1"]);
+    assert_eq!(report.native_triage_jobs[0].never_on, vec!["strix-halo"]);
     assert!(report.native_triage_jobs[0].not_on.is_empty());
 
     let no_never_on = plan_it_dispatch(&ItDispatchPlanInput {
         error_records: &errors,
         snapshots: &snaps,
-        origin_machine: "Worker_Box_1",
+        origin_machine: "Z13",
         already_queued_issues: &[],
         pipeline_has_never_on: false,
     })

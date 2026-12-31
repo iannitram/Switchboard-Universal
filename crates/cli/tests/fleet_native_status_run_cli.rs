@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -19,7 +19,7 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_switchboard"))
 }
 
-fn write_json(path: &PathBuf, value: &Value) {
+fn write_json(path: &Path, value: &Value) {
     fs::write(path, serde_json::to_string_pretty(value).unwrap()).unwrap();
 }
 
@@ -66,11 +66,16 @@ fn fleet_native_run_lane_honours_picked_lane_and_brakes_with_exit_75() {
     write_json(
         &actions_path,
         &json!({
-            "actions": [
-                { "kind": "build-easy", "needs": ["cargo"], "first": ["qwen", "gemini"] }
-            ],
-            "models": {
-                "build-easy": { "qwen": "qwen3-coder", "gemini": "gemini-helium" }
+            "build-easy": {
+                "label": "Build Easy",
+                "needs": ["cargo"],
+                "request": false,
+                "first": ["qwen", "gemini"],
+                "writes": true,
+                "ok": {
+                    "qwen": { "model": "qwen3-coder" },
+                    "gemini": { "model": "gemini-helium" }
+                }
             }
         }),
     );
@@ -90,18 +95,17 @@ fn fleet_native_run_lane_honours_picked_lane_and_brakes_with_exit_75() {
         &json!([{
             "pool": "gemini",
             "window_seconds": 10000,
-            "reset_at": 10000,
-            "burn_down_override": false,
-            "stale_after_seconds": 3600
+            "window_end": 10000,
+            "stale_limit_min": 120
         }]),
     );
     write_json(
         &readings_ok_path,
-        &json!({ "gemini": { "pct": 15.0, "read_at": 5000 } }),
+        &json!({ "gemini": { "pct": 15.0, "reading_age_min": 5, "source": "probe" } }),
     );
     write_json(
         &readings_brake_path,
-        &json!({ "gemini": { "pct": 95.0, "read_at": 5000 } }),
+        &json!({ "gemini": { "pct": 95.0, "reading_age_min": 5, "source": "probe" } }),
     );
 
     let ok_out = bin()
