@@ -1,18 +1,20 @@
 //! Owner steps: a step with actor `human` raises one waiting item and waits. The Waiting on you
-//! view lists the open ones (`waiting::runner_items`, `Source::RunnerStep`); no face answers one
-//! yet. The item carries the step's `ask` (needs, why, choices, recommended), the recommended
-//! choice first.
+//! view lists the open ones (`waiting::runner_items`, `Source::RunnerStep`), and
+//! `switchboard waiting answer` records the owner's choice and updates dated approval lines in
+//! `SPEC.md` and `ROADMAP.md` (`sync_approval_line`). The item carries the step's `ask` (needs,
+//! why, choices, recommended), the recommended choice first.
 //! Running the step again while its item is open raises nothing more. An answer moves the unit to
 //! the state it maps to: the recommended choice to the step's `to_state_ok`, any other choice to
 //! `to_state_fail`. Items are kept in `<data>/waiting/runner-items.json`, one change at a time under
 //! that file's lock; an answered item stays there as the record of the answer. The engine's
 //! done_when checks are not used for owner steps.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::engine::{Outcome, StepRunner};
+use super::engine::{Outcome, StepContext, StepRunner};
 use super::spec::{Actor, Ask, Spec, Step};
 use super::state::{Last, StateStore};
 use crate::clock::UnixSeconds;
@@ -21,6 +23,9 @@ use crate::CoreError;
 
 /// What the lock on `runner-items.json` says holds it.
 const HOLDER: &str = "a change to a runner waiting item";
+
+const SPEC_APPROVAL_PREFIX: &str = "**Approved by me:**";
+const ROADMAP_APPROVAL_PREFIX: &str = "Approved:";
 
 /// One question to the owner, from a human step of a unit's run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +207,136 @@ impl RunnerItems {
     }
 }
 
+fn is_approval_line(line: &str, prefix: &str) -> bool {
+    line.strip_prefix(prefix)
+        .map(str::trim)
+        .is_some_and(|rest| validate_yyyy_mm_dd(rest).is_ok())
+}
+
+fn validate_yyyy_mm_dd(date: &str) -> Result<(), CoreError> {
+    let valid = date.len() == 10
+        && date.bytes().enumerate().all(|(idx, b)| {
+            if idx == 4 || idx == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if !valid {
+        return Err(CoreError::Parse(format!(
+            "invalid approval date `{date}` (expected YYYY-MM-DD)"
+        )));
+    }
+    let month: u32 = date[5..7].parse().unwrap_or(0);
+    let day: u32 = date[8..10].parse().unwrap_or(0);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(CoreError::Parse(format!(
+            "invalid approval date `{date}` (expected YYYY-MM-DD)"
+        )));
+    }
+    Ok(())
+}
+
+/// Synchronize the dated approval line in `<clone>/SPEC.md` (`agree-spec`) or
+/// `<clone>/ROADMAP.md` (`approve-roadmap`) after answering a waiting item.
+///
+/// On `"Approve"`, writes or updates `**Approved by me:** YYYY-MM-DD` in `SPEC.md` or
+/// `Approved: YYYY-MM-DD` in `ROADMAP.md` atomically via `lock::write_whole`. On any non-approve
+/// answer (`"Needs changes"`, `"Send back"`), removes any existing approval line. Other steps
+/// return `Ok(None)`.
+pub fn sync_approval_line(
+    clone: &Path,
+    item: &WaitingItem,
+    date: &str,
+) -> Result<Option<PathBuf>, CoreError> {
+    validate_yyyy_mm_dd(date)?;
+    let Some(answer) = item.answer.as_deref() else {
+        return Err(CoreError::Parse("waiting item is not answered".into()));
+    };
+
+    let (target, prefix, desired_line, insert_after_updated) = match item.step.as_str() {
+        "agree-spec" => (
+            clone.join("SPEC.md"),
+            SPEC_APPROVAL_PREFIX,
+            format!("{SPEC_APPROVAL_PREFIX} {date}"),
+            false,
+        ),
+        "approve-roadmap" => (
+            clone.join("ROADMAP.md"),
+            ROADMAP_APPROVAL_PREFIX,
+            format!("{ROADMAP_APPROVAL_PREFIX} {date}"),
+            true,
+        ),
+        _ => return Ok(None),
+    };
+
+    let raw = fs::read_to_string(&target)
+        .map_err(|e| CoreError::Io(format!("{}: {e}", target.display())))?
+        .replace("\r\n", "\n");
+    let lines: Vec<&str> = raw.lines().collect();
+
+    let out_lines: Vec<String> = if answer == "Approve" {
+        let mut replaced = false;
+        let mut next: Vec<String> = Vec::with_capacity(lines.len() + 2);
+        for line in &lines {
+            if is_approval_line(line, prefix) {
+                if !replaced {
+                    next.push(desired_line.clone());
+                    replaced = true;
+                }
+            } else {
+                next.push((*line).to_string());
+            }
+        }
+        if !replaced {
+            if insert_after_updated {
+                if let Some(pos) = next.iter().position(|l| l.starts_with("Updated:")) {
+                    next.insert(pos + 1, desired_line);
+                } else {
+                    insert_after_title(&mut next, desired_line);
+                }
+            } else {
+                insert_after_title(&mut next, desired_line);
+            }
+        }
+        next
+    } else {
+        let mut filtered: Vec<String> = Vec::with_capacity(lines.len());
+        for line in lines {
+            if is_approval_line(line, prefix) {
+                continue;
+            }
+            if line.is_empty() && filtered.last().is_some_and(String::is_empty) {
+                continue;
+            }
+            filtered.push(line.to_string());
+        }
+        filtered
+    };
+
+    let mut rendered = out_lines.join("\n");
+    rendered.push('\n');
+    crate::lock::write_whole(&target, rendered.as_bytes())?;
+    Ok(Some(target))
+}
+
+fn insert_after_title(lines: &mut Vec<String>, desired_line: String) {
+    if let Some(pos) = lines.iter().position(|l| l.starts_with("# ")) {
+        let insert_at = if lines.get(pos + 1).is_some_and(String::is_empty) {
+            pos + 2
+        } else {
+            lines.insert(pos + 1, String::new());
+            pos + 2
+        };
+        lines.insert(insert_at, desired_line);
+        if lines.get(insert_at + 1).is_some_and(|l| !l.is_empty()) {
+            lines.insert(insert_at + 1, String::new());
+        }
+    } else {
+        lines.insert(0, desired_line);
+    }
+}
+
 /// The `StepRunner` of one spec's run: a human step raises its item (or finds the open one) and
 /// reports not now, so the unit stays where it is; every other step goes to `inner`.
 pub struct OwnerSteps<'a> {
@@ -221,5 +356,17 @@ impl StepRunner for OwnerSteps<'_> {
         })?;
         self.items.raise(self.spec, step, unit, ask, self.now)?;
         Ok(Outcome::NotNow)
+    }
+
+    fn run_with_context(
+        &self,
+        step: &Step,
+        unit: &str,
+        ctx: &StepContext,
+    ) -> Result<Outcome, CoreError> {
+        if step.actor != Actor::Human {
+            return self.inner.run_with_context(step, unit, ctx);
+        }
+        self.run(step, unit)
     }
 }

@@ -1,0 +1,31 @@
+{
+  "id": "runner-step-status-cli",
+  "what": "Expose switchboard spec status and switchboard spec step CLI subcommands over StateStore, RunnerItems, OwnerSteps, StepContext, and FleetBridge with --dry-run placeholder validation.",
+  "expectations": [
+    "switchboard spec status reports started or unstarted RunState standings and open WaitingItems per spec and unit",
+    "switchboard spec step --dry-run previews interpolated commands without mutating StateStore and fails closed on missing placeholders",
+    "switchboard spec step executes human steps via OwnerSteps and switchboard/pipeline steps end-to-end"
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_runner.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "tools/arch_lint.py",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/cli_runner.rs"
+  ],
+  "verify": [
+    {
+      "name": "cli-runner",
+      "cmd": "cargo test -p switchboard-cli --test cli_runner"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_runner.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs"
+  ]
+}

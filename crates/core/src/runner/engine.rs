@@ -7,10 +7,14 @@
 //!
 //! A step whose home is the pipeline and that has a command goes through the fleet bridge, whatever
 //! its kind. Every other step goes to the `StepRunner` the caller gives; the engine starts no
-//! process of its own. A placeholder such as `<repo>` or `<issue>` in a pipeline command reaches
-//! `fleet.py` unchanged; filling in unit values belongs to a later node. After a retryable failure
-//! the saved state is already `to_state_fail`, but the pending retry pins the failed step, so any
-//! step that leaves `to_state_fail` waits until the retries are used up.
+//! process of its own. Placeholder tokens such as `<repo>`, `<issue>` or `<batch_file>` in a
+//! command are substituted from `StepContext` (seeded automatically with `unit`, and `repo` plus
+//! `issue` when `unit` has `owner/name#123` shape); any unresolved `<placeholder>` fails closed
+//! with `CoreError::Parse` before invoking `fleet.py` or saving modified state. After a retryable
+//! failure the saved state is already `to_state_fail`, but the pending retry pins the failed step,
+//! so any step that leaves `to_state_fail` waits until the retries are used up.
+
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -18,6 +22,99 @@ use super::spec::{Check, Spec, Step};
 use super::state::{Halt, Last, RunState, StateStore};
 use crate::fleet::FleetBridge;
 use crate::CoreError;
+
+/// Named values substituted for `<placeholder>` tokens in a step's command.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StepContext {
+    pub vars: BTreeMap<String, String>,
+}
+
+impl StepContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Seed `unit`, and `repo` + `issue` when `unit` has `owner/name#123` shape.
+    pub fn from_unit(unit: &str) -> Self {
+        let mut ctx = Self::new();
+        if !unit.is_empty() {
+            ctx.insert("unit", unit);
+        }
+        if let Some((repo, num)) = unit.split_once('#') {
+            if !repo.is_empty() && !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) {
+                ctx.insert("repo", repo);
+                ctx.insert("issue", num);
+            }
+        }
+        ctx
+    }
+
+    pub fn with(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.insert(key, value);
+        self
+    }
+
+    pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        self.vars.insert(key.into(), value.into());
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.vars.get(key).map(String::as_str)
+    }
+
+    fn merged_for_unit(&self, unit: &str) -> Self {
+        let mut merged = Self::from_unit(unit);
+        for (k, v) in &self.vars {
+            merged.vars.insert(k.clone(), v.clone());
+        }
+        merged
+    }
+}
+
+fn is_placeholder_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')
+}
+
+/// Substitute `<token>` placeholders in `command` from `ctx`, failing closed with
+/// `CoreError::Parse` if any `<token>` is missing or empty in `ctx`.
+pub fn interpolate_command(command: &str, ctx: &StepContext) -> Result<String, CoreError> {
+    let bytes = command.as_bytes();
+    let mut out = String::with_capacity(command.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len() && is_placeholder_byte(bytes[end]) {
+                end += 1;
+            }
+            if end > start && end < bytes.len() && bytes[end] == b'>' {
+                let key = &command[start..end];
+                let val = ctx.get(key).filter(|v| !v.is_empty()).ok_or_else(|| {
+                    CoreError::Parse(format!(
+                        "unresolved placeholder `<{key}>` in command `{command}`"
+                    ))
+                })?;
+                out.push_str(val);
+                i = end + 1;
+                continue;
+            }
+        }
+        let ch = command[i..]
+            .chars()
+            .next()
+            .ok_or_else(|| CoreError::Parse("invalid UTF-8 boundary".into()))?;
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    Ok(out)
+}
+
+/// Substitute `<token>` placeholders word-by-word so replacement values containing spaces remain
+/// one argument element.
+pub fn interpolate_words(words: &[&str], ctx: &StepContext) -> Result<Vec<String>, CoreError> {
+    words.iter().map(|w| interpolate_command(w, ctx)).collect()
+}
 
 /// What a step's command or task produced.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +128,15 @@ pub enum Outcome {
 /// Starts the command, model task or question of a step for one unit.
 pub trait StepRunner {
     fn run(&self, step: &Step, unit: &str) -> Result<Outcome, CoreError>;
+
+    fn run_with_context(
+        &self,
+        step: &Step,
+        unit: &str,
+        _ctx: &StepContext,
+    ) -> Result<Outcome, CoreError> {
+        self.run(step, unit)
+    }
 }
 
 /// Decides whether one done_when check holds for an outcome.
@@ -113,9 +219,20 @@ pub struct Engine<'a> {
 }
 
 impl Engine<'_> {
-    /// Run the next step of `spec` for `unit` and save the run state. A unit that has not started
-    /// begins at the spec's first state; one with saved state continues from it.
+    /// Run the next step of `spec` for `unit` using `StepContext::from_unit(unit)` and save the
+    /// run state.
     pub fn step(&self, spec: &Spec, unit: &str) -> Result<StepReport, CoreError> {
+        self.step_with_context(spec, unit, &StepContext::from_unit(unit))
+    }
+
+    /// Run the next step of `spec` for `unit` with explicit `StepContext` overrides merged over
+    /// `StepContext::from_unit(unit)`, saving the run state on completion.
+    pub fn step_with_context(
+        &self,
+        spec: &Spec,
+        unit: &str,
+        ctx: &StepContext,
+    ) -> Result<StepReport, CoreError> {
         let mut run = match self.store.load(&spec.id, unit)? {
             Some(run) => run,
             None => {
@@ -136,8 +253,9 @@ impl Engine<'_> {
         let Some(step) = step else {
             return Ok(StepReport::Idle);
         };
+        let merged = ctx.merged_for_unit(unit);
         run.last_step = Some(step.id.clone());
-        let outcome = self.start(step, unit)?;
+        let outcome = self.start(step, unit, &merged)?;
         if outcome == Outcome::NotNow {
             run.last = Some(Last::NotNow);
             run.note = "not now".into();
@@ -200,13 +318,13 @@ impl Engine<'_> {
         Ok(report)
     }
 
-    /// Start the step: a step with home `pipeline` and a command, of any kind, through the fleet bridge, anything else through the
-    /// runner.
-    fn start(&self, step: &Step, unit: &str) -> Result<Outcome, CoreError> {
+    /// Start the step: a step with home `pipeline` and a command, of any kind, runs through the
+    /// fleet bridge with `<placeholder>` tokens interpolated; anything else goes through `runner`.
+    fn start(&self, step: &Step, unit: &str, ctx: &StepContext) -> Result<Outcome, CoreError> {
         if step.run.home != "pipeline" || step.run.command.trim().is_empty() {
-            return self.runner.run(step, unit);
+            return self.runner.run_with_context(step, unit, ctx);
         }
-        let words: Vec<&str> = step
+        let raw_words: Vec<&str> = step
             .run
             .command
             .split_whitespace()
@@ -214,13 +332,15 @@ impl Engine<'_> {
             .skip(1)
             .filter(|w| *w != "--json")
             .collect();
-        if words.is_empty() {
+        if raw_words.is_empty() {
             return Err(CoreError::Parse(format!(
                 "step {}: a pipeline command must run fleet.py",
                 step.id
             )));
         }
-        Ok(match self.bridge.run_outcome(&words) {
+        let filled = interpolate_words(&raw_words, ctx)?;
+        let word_refs: Vec<&str> = filled.iter().map(String::as_str).collect();
+        Ok(match self.bridge.run_outcome(&word_refs) {
             Ok((Some(75), _)) => Outcome::NotNow,
             Ok((Some(code), json)) => Outcome::Exit { code, json },
             Ok((None, _)) => {

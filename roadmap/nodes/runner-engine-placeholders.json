@@ -1,0 +1,25 @@
+{
+  "id": "runner-engine-placeholders",
+  "what": "Substitute typed StepContext placeholders (<repo>, <issue>, <unit>, <clone>, <batch_file>, <card.json>, <job.json>, <lane>, <size>, <kind>, <machine>) in Engine pipeline and step commands, failing closed on unresolved placeholders.",
+  "expectations": [
+    "StepContext::from_unit automatically populates unit, repo and issue for owner/name#number units",
+    "interpolate_command and interpolate_words replace <token> placeholders and reject unresolved placeholders with CoreError::Parse before spawning",
+    "Engine::step_with_context passes context to pipeline commands and StepRunner::run_with_context while keeping Engine::step backwards-compatible"
+  ],
+  "files_allowed": [
+    "crates/core/src/runner/engine.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/runner_engine_placeholders.rs"
+  ],
+  "verify": [
+    {
+      "name": "runner-engine-placeholders",
+      "cmd": "cargo test -p switchboard-core --test runner_engine_placeholders"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/runner/engine.rs"
+  ]
+}

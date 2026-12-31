@@ -180,7 +180,7 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("confirm_guarded", GITHUB, Some("confirm_guarded"), None, None, Some("the typed confirm is in the app only (CORE-3)"), ALL_ROLES, None, None),
     row!("confirm", GITHUB, None, Some("confirm"), None, None, ALL_ROLES, None, None),
     row!("autopilot", &[Effect::Read, Effect::WriteLocal, Effect::WriteGithub, Effect::Spawn], None, Some("autopilot"), None, None, ALL_ROLES, None, None),
-    row!("spec", READ, None, Some("spec"), None, None, ALL_ROLES, None, None),
+    row!("spec", &[Effect::Read, Effect::WriteLocal, Effect::Spawn], None, Some("spec"), None, None, ALL_ROLES, None, None),
     row!("roadmap", &[Effect::Read, Effect::WriteLocal], None, Some("roadmap"), None, None, ALL_ROLES, None, None),
     row!("unit", &[Effect::Read, Effect::WriteLocal, Effect::WriteGithub, Effect::Spawn], None, Some("unit"), None, None, ALL_ROLES, None, None),
     row!("bug", &[Effect::Read, Effect::WriteLocal, Effect::Spawn], None, Some("bug"), None, None, ALL_ROLES, None, None),
