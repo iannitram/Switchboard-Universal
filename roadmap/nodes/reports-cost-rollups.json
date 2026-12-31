@@ -1,0 +1,26 @@
+{
+  "id": "reports-cost-rollups",
+  "what": "Pool spend, project outcome, unverified-check, and work-tree move rollups over filtered job reports (REP-3).",
+  "expectations": [
+    "Aggregate tokens, USD, runtime seconds, and report counts per compute pool with unassigned fallback.",
+    "Aggregate pass, fail, unverified, and work-tree move counts per project over optional REP-3 filters.",
+    "Refuse empty or control-character report IDs and negative or non-finite cost and duration values."
+  ],
+  "files_allowed": [
+    "crates/core/src/reports_rollup.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/reports_rollup.rs"
+  ],
+  "verify": [
+    {
+      "name": "reports-cost-rollups",
+      "cmd": "cargo test -p switchboard-core --test reports_rollup"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/reports_rollup.rs"
+  ]
+}

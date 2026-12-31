@@ -1,0 +1,26 @@
+{
+  "id": "it-triage-native-planner",
+  "what": "Pure-Rust IT ticket signature deduplicator (IT-2) and origin-excluded native triage job planner (IT-3).",
+  "expectations": [
+    "Normalize fleet error commands and UTF-8 stderr excerpts into deterministic IT signature keys and titles.",
+    "Group repeated fleet failures onto existing open IT tickets rather than opening duplicate issues.",
+    "Plan native it-triage jobs with canonical origin machine in never_on and empty not_on."
+  ],
+  "files_allowed": [
+    "crates/core/src/it_triage.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/it_triage_native.rs"
+  ],
+  "verify": [
+    {
+      "name": "it-triage-native-planner",
+      "cmd": "cargo test -p switchboard-core --test it_triage_native"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/it_triage.rs"
+  ]
+}

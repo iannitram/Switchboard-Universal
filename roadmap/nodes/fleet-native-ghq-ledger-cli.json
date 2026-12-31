@@ -1,0 +1,26 @@
+{
+  "id": "fleet-native-ghq-ledger-cli",
+  "what": "CLI subcommands for switchboard fleet-native ghq-enqueue, ghq-claim, and card-record.",
+  "expectations": [
+    "Expose ghq-enqueue and ghq-claim over GhqStore with spacing and key idempotency.",
+    "Expose card-record over NativeLedgerStore writing done cards and machine ledger end events.",
+    "Preserve existing fleet-native budget, allow, pick, and classify subcommands and exit-code contracts."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_fleet_native.rs",
+    "crates/cli/src/cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/fleet_native_ghq_ledger_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-native-ghq-ledger-cli",
+      "cmd": "cargo test -p switchboard-cli --test fleet_native_ghq_ledger_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_fleet_native.rs"
+  ]
+}
