@@ -1,0 +1,30 @@
+{
+  "id": "waiting-answer-approval-cli",
+  "what": "Expose switchboard waiting answer <id> <choice>, write dated SPEC.md and ROADMAP.md approval lines atomically via sync_approval_line on agree-spec and approve-roadmap answers, and mark agree-spec done_when exists: true.",
+  "expectations": [
+    "sync_approval_line writes or removes '**Approved by me:** YYYY-MM-DD' in SPEC.md and 'Approved: YYYY-MM-DD' in ROADMAP.md atomically via lock::write_whole",
+    "switchboard waiting answer records the owner choice, transitions the saved RunState, and updates clone approval lines when --clone is given",
+    "specs/roadmap-run.json agree-spec waiting_item done_when carries exists: true"
+  ],
+  "files_allowed": [
+    "crates/core/src/runner/waiting.rs",
+    "crates/cli/src/cli_score.rs",
+    "crates/cli/src/cli.rs",
+    "specs/roadmap-run.json",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/waiting_approval_lines.rs",
+    "crates/cli/tests/cli_runner.rs"
+  ],
+  "verify": [
+    {
+      "name": "waiting-approval-lines",
+      "cmd": "cargo test -p switchboard-core --test waiting_approval_lines"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/runner/waiting.rs",
+    "crates/cli/src/cli_score.rs"
+  ]
+}

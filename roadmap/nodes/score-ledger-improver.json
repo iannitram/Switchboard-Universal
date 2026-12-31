@@ -1,0 +1,29 @@
+{
+  "id": "score-ledger-improver",
+  "what": "Persist ScoreRow rating events atomically to <state>/ledger/ratings.jsonl via ScoreStore on line_file under FileLock, deduplicate already-scored (unit, scorer) runs, and expose switchboard score list.",
+  "expectations": [
+    "ScoreStore appends rating events compatible with both specs/roadmap-run.json score_row and joblog::read_all",
+    "score_sample_into_store skips already-scored (unit, scorer) pairs unless rescore is requested",
+    "switchboard score sample persists to ratings.jsonl and switchboard score list filters by --spec and --failed-only"
+  ],
+  "files_allowed": [
+    "crates/core/src/runner/score.rs",
+    "crates/cli/src/cli_score.rs",
+    "crates/cli/src/cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/score_ledger.rs",
+    "crates/cli/tests/cli_runner.rs"
+  ],
+  "verify": [
+    {
+      "name": "score-ledger",
+      "cmd": "cargo test -p switchboard-core --test score_ledger"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/runner/score.rs",
+    "crates/cli/src/cli_score.rs"
+  ]
+}

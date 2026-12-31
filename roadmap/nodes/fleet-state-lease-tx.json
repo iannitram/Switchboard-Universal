@@ -1,0 +1,28 @@
+{
+  "id": "fleet-state-lease-tx",
+  "what": "Implement multi-file Git object-tree lease transactions (unit::lease::LeaseStore) for fleet-state branch writes with private ref fetches, base tree collision checks, single-parent commit-tree commits, explicit SHA force-with-lease pushes, and lost-reply token reconciliation.",
+  "expectations": [
+    "CreateExclusive rejects existing paths, directory collisions, and ancestor blob collisions in base commit B",
+    "transact pushes single-parent commits with --force-with-lease=refs/heads/<branch>:<B>, retries disjoint-path races, and rejects '=' up-to-date no-ops",
+    "Lost push replies carrying SB-Lease-Token reconcile cleanly as LeaseOutcome::Reconciled"
+  ],
+  "files_allowed": [
+    "crates/core/src/unit/lease.rs",
+    "crates/core/src/unit/mod.rs",
+    "tools/arch_lint.py",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_state_lease.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-state-lease",
+      "cmd": "cargo test -p switchboard-core --test fleet_state_lease"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/unit/lease.rs",
+    "crates/core/src/unit/mod.rs"
+  ]
+}

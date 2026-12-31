@@ -76,7 +76,7 @@
    "run": {"kind": "question", "command": "", "home": "switchboard", "exists": true, "task": "Do you approve SPEC.md as the destination?", "max_context_bytes": 0},
    "ask": {"needs": "Read the project's description and say whether it is right.", "why": "Nothing can be planned or built until you agree on what the finished project is.", "choices": ["Approve", "Needs changes"], "recommended": "Approve"},
    "outputs": [{"name": "approved_on", "type": "date", "to": "spec_approval.approved_on"}, {"name": "waiting_item", "type": "waiting_item", "to": "waiting_item"}],
-   "done_when": [{"check": "git -C <clone> grep -qE '^\\*\\*Approved by me:\\*\\* [0-9]{4}-[0-9]{2}-[0-9]{2}' -- SPEC.md exits 0", "exists": true}, {"check": "this step's waiting_item has answered set and .answer == Approve", "exists": false}],
+   "done_when": [{"check": "git -C <clone> grep -qE '^\\*\\*Approved by me:\\*\\* [0-9]{4}-[0-9]{2}-[0-9]{2}' -- SPEC.md exits 0", "exists": true}, {"check": "this step's waiting_item has answered set and .answer == Approve", "exists": true}],
    "on_fail": {"retry": 0, "then": "ask-owner", "escalate_via": ""}},
   {"id": "build-roadmap", "from_state": "spec-agreed", "to_state_ok": "roadmap-drafted", "to_state_fail": "spec-agreed",
    "actor": "strong",

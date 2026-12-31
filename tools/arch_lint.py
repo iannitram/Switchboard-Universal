@@ -15,6 +15,7 @@ DOC = Path("docs/mcp-tools.md")
 SPAWN_ALLOWLIST = {
     "app/src-tauri/src/main.rs",
     "crates/cli/src/cli_bug.rs",
+    "crates/cli/src/cli_runner.rs",
     "crates/cli/src/cli_unit.rs",
     "crates/cli/src/setup.rs",
     "crates/core/src/autopilot/driver.rs",
@@ -30,6 +31,7 @@ SPAWN_ALLOWLIST = {
     "crates/core/src/platform.rs",
     "crates/core/src/reports.rs",
     "crates/core/src/unit/claim.rs",
+    "crates/core/src/unit/lease.rs",
 }
 # Named directory allowlist, entry -> reason. Only these two integration-test directories are
 # exempt; a tests/ directory anywhere else (e.g. inside src/) is still checked.
