@@ -96,6 +96,11 @@ modules:
 - workloop-prep-locked-checks: crates/core/src/workloop/prep.rs (present)
 - waiting-caldav-sync: crates/core/src/caldav_sync.rs (present)
 - caldav-cli-faces: crates/cli/src/cli_caldav.rs (present)
+- relay-outbox-coalescer: crates/core/src/relay_outbox.rs (present)
+- webhooks-backfill-reconciler: crates/core/src/github/webhooks_backfill.rs (present)
+- autopilot-review-fix-ladder: crates/core/src/autopilot/review_fix.rs (present)
+- gamification-ledger-projector: crates/core/src/gamification_ledger.rs (present)
+- quests-cli-faces: crates/cli/src/cli_quests.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -104,15 +109,15 @@ modules:
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_service,plugins,gamification,dashboard,caldav,caldav_sync,relay,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_service,plugins,gamification,gamification_ledger,dashboard,caldav,caldav_sync,relay,relay_outbox,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
   src/fleet_native/           actions, budget, ghq, ledger, pick
-  src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks, webhooks_apply
+  src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks, webhooks_apply, webhooks_backfill
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,reports_rollup,budget,backup,backup_run,it,it_triage}.rs
   src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
   src/frontdoor/              router, labeller, learned_weights, adapters, packet, sticky, sync, sync_lease, thread, answer, ask, chat, implicit_log, label_costs, rating_log
-  src/autopilot/              review, driver, classify, weekly, loops, passes, run
+  src/autopilot/              review, review_fix, driver, classify, weekly, loops, passes, run
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
   src/unit/                   proof, frontier, claim, lease, job, land
@@ -209,6 +214,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
 `crates/core/src/loadouts.rs` · present · Multi-machine loadout registry (`LoadoutRegistry`, `MachineLoadout`), 3-minute silence eviction (`SILENCE_DROP_SECONDS`), and needs-matched fleet routing (`match_machines_for_needs`).
 `crates/core/src/loadouts_sync.rs` · present · Remote loadout hydrator (`hydrate_remote_loadouts`) and 60-second heartbeat tick publisher (`tick_loadout_heartbeat`, `HeartbeatDecision`) with 180-second silence eviction.
+`crates/core/src/relay_outbox.rs` · present · Commandless ADR 0001 wake-ping outbox and per-machine burst coalescer (`plan_wake_for_needs`, `RelayOutboxStore`) routed by active `MachineLoadout` needs.
 `crates/core/src/relay.rs` · present · ADR 0001 wake-then-pull relay protocol: commandless `WakePing` parser (`parse_wake_ping`), skew/replay `WakeInbox`, and `AbilitiesIndex`-checked job dispatcher (`handle_wake_and_pull`).
 `crates/core/src/plugins.rs` · present · Declarative plugin manifest validator (`validate_manifest`, `CORE_VIEWS`) and extension registry (`PluginRegistry`) enforcing `CORE-3`, `MCP-1`/`MCP-2` role gates, and `MCP-3` job-worktree stripping.
 `crates/core/src/fleet_native/mod.rs` · present · Pure-Rust native fleet port modules (`budget`, `ghq`, `ledger`, `pick`) supporting `fleet-rust` without spawning Python subprocesses.
@@ -218,6 +224,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/fleet_native/actions.rs` · present · Pure-Rust native `actions.json` and `config.json` loader (`parse_native_actions`, `load_native_actions_from_root`) and `U12` per-machine live context-window resolver (`parse_live_context_windows`).
 `crates/core/src/fleet_native/pick.rs` · present · Pure-Rust fleet job picker (`pick_next_job`, `IT-3` `never_on` and quiet-hours `not_on`) returning exit codes `0`/`3`/`4`/`5`, and `AUTO-9` done-card classifier (`classify_done_card`).
 `crates/core/src/dashboard.rs` · present · Six-surface legacy dashboard parity auditor (`evaluate_dashboard_parity`) and dated owner-approval retirement gate (`check_retirement_gate`, `INITIAL_PARITY_MACHINE`).
+`crates/core/src/gamification_ledger.rs` · present · Pure-Rust `RepoSnapshot` and `JobRow` star-closure projector (`project_snapshot_closures`, `evaluate_projected_quests`) feeding `Constellation Quests`.
 `crates/core/src/gamification.rs` · present · Declarative `Constellation Quests` plugin manifest (`gamification_manifest`) and deterministic star streak, XP, level, and badge engine (`evaluate_quests`).
 `crates/core/src/caldav_sync.rs` · present · WAIT-1 to WAIT-3, U7: CalDAV-to-Waiting item synchronizer (`sync_caldav_items`, `load_waiting_with_caldav`) and completion dispatcher (`complete_caldav_waiting_item`) carrying first-seen times with zero stored credentials.
 `crates/core/src/caldav.rs` · present · Pure-Rust RFC 5545 `VTODO` directory reader and locked completion writer (`DirectoryCalDav`, `parse_ics_vtodos`, `mark_ics_vtodo_completed`) implementing `waiting::CalDav` with zero stored credentials (`U7`/`R34`).
@@ -244,6 +251,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 ### github-archive
 `crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.
 `crates/core/src/github/webhooks.rs` · present · Pure-Rust SHA-256 and HMAC-SHA256 GitHub webhook verifier (`verify_github_signature`), Funnel path receiver (`WebhookReceiver`), nightly `backfill_due`, and `shared_snapshot_tree_edit`.
+`crates/core/src/github/webhooks_backfill.rs` · present · Startup and nightly GitHub webhook backfill reconciler (`reconcile_repo_snapshot`, `run_backfill_batch`) healing drifted `RepoSnapshot`s and emitting `fleet-state` tree edits.
 `crates/core/src/github/webhooks_apply.rs` · present · Incremental GitHub webhook payload applier (`apply_webhook_payload`, `WebhookApplyOutcome`) updating `RepoSnapshot` and emitting `shared_snapshot_tree_edit`.
 
 ### sky
@@ -374,6 +382,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/autopilot/driver.rs` · present · The satellite's script loops, at most Qwen plus one service job (AUTO-6, AUTO-9): `tick`, `may_start`, `load_config`, `LaneRunner`, `ChildRunner`, `classify_failed`.
 `crates/core/src/autopilot/weekly.rs` · present · When the weekly run is due, which ROADMAPs changed, and this computer's UTC offset (AUTO-2, AUTO-5): `weekly_due`, `roadmap_changed`, `local_utc_offset`.
 `crates/core/src/autopilot/passes.rs` · present · The review (rounds, `Capped`, `record_capped`), roadmap, merge and weekly passes and their job starter (AUTO-2 to AUTO-5, AUTO-7, IT-4): `after_poll_with`, `pm_brief`, `with_repo_rules`, `merge_pass`, `weekly_run_with`, `record_refused_merges`, `JobStarter`, `FleetStarter`.
+`crates/core/src/autopilot/review_fix.rs` · present · AUTO-3, U9, U11: fix-size review escalation advisor (`evaluate_review_fix_attempt`) honouring `SMALL_FIX_LOC` (30 lines), docs/tests exemptions, and the 2-round `MAX_ROUNDS` cap.
 `crates/core/src/autopilot/review.rs` · present · AUTO-3: the round rule (`next_review`, `Next`, at most `MAX_ROUNDS` reviews for a PR), `first_rung`, `review_job`; R25's ladder `step` has no caller, only tests call it.
 
 ### runner
@@ -452,6 +461,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_fleet_native.rs` · present · CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim` and `card-record`) over `fleet_native::{budget,ghq,ledger,pick}`.
 `crates/cli/src/cli_dashboard.rs` · present · CLI faces for `switchboard dashboard` (`parity` and `retire-check`) over `dashboard::{evaluate_dashboard_parity,check_retirement_gate}`.
 `crates/cli/src/cli_caldav.rs` · present · CLI faces for `switchboard caldav` (`list` and `complete`) over `DirectoryCalDav` and `caldav_sync`, refusing completion writes inside a job worktree.
+`crates/cli/src/cli_quests.rs` · present · CLI faces for `switchboard quests` (`summary` and `badges`) over `gamification` and `gamification_ledger`.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
