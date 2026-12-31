@@ -33,6 +33,7 @@ pub mod github;
 pub mod guarded;
 pub mod it;
 pub mod it_triage;
+pub mod it_waiting;
 pub mod joblog;
 pub mod line_file;
 pub mod loadouts;
