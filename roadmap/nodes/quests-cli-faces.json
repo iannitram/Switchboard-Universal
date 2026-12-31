@@ -11,11 +11,13 @@
     "crates/cli/src/main.rs",
     "crates/cli/src/cli.rs",
     "crates/core/src/faces.rs",
-    "docs/code-map.md"
+    "docs/code-map.md",
+    "crates/core/src/gamification.rs"
   ],
   "test_files": [
     "crates/cli/tests/quests_cli.rs",
-    "crates/core/tests/faces_registry.rs"
+    "crates/core/tests/faces_registry.rs",
+    "crates/core/tests/gamification_plugin.rs"
   ],
   "verify": [
     {

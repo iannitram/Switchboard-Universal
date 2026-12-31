@@ -29,7 +29,7 @@ pub fn gamification_manifest() -> PluginManifest {
             entry_html: "views/quests.html".to_string(),
         }],
         commands: vec![PluginCommandSpec {
-            name: "quests".to_string(),
+            name: "gamification-quests".to_string(),
             description: "Show constellation quest progress, streaks and badges.".to_string(),
             effects: vec![PluginEffect::Read],
             roles: Vec::new(),
