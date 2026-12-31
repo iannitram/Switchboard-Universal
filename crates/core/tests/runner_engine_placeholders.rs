@@ -171,7 +171,9 @@ fn missing_placeholder_fails_closed_without_corrupting_saved_state() {
         checks: &BasicChecks,
         store: &store,
     };
-    let err = engine.step(&spec, "acme/core#12").unwrap_err();
+    let err = engine
+        .step_with_context(&spec, "acme/core#12", &StepContext::new())
+        .unwrap_err();
     match err {
         CoreError::Parse(msg) => assert!(msg.contains("<batch_file>"), "{msg}"),
         other => panic!("expected Parse error, got {other:?}"),

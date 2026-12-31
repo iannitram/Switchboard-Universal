@@ -53,7 +53,7 @@ fn lint_fixture(name: &str, roadmap_md: &str, specs: &[(&str, String)]) -> LintR
 fn repo_roadmap_parses_nodes_and_unspecified() {
     let text = std::fs::read_to_string(repo_root().join("ROADMAP.md")).unwrap();
     let graph = roadmap::graph::parse(&text).expect("ROADMAP.md parses");
-    assert_eq!(graph.nodes.len(), 129);
+    assert_eq!(graph.nodes.len(), 134);
     let first = &graph.nodes[0];
     assert_eq!(first.id, "runner-spec");
     assert_eq!(first.feature, "runner");
@@ -66,12 +66,9 @@ fn repo_roadmap_parses_nodes_and_unspecified() {
         .find(|n| n.id == "fleet-state-write")
         .unwrap();
     assert_eq!(fleet.node_type, roadmap::graph::NodeType::Research);
-    assert_eq!(graph.unspecified.len(), 7);
-    assert_eq!(graph.unspecified[0].id, "approval-lines");
-    assert_eq!(
-        graph.unspecified[0].waits_on,
-        vec!["runner-waiting".to_string()]
-    );
+    assert_eq!(graph.unspecified.len(), 6);
+    assert_eq!(graph.unspecified[0].id, "picked-lane");
+    assert_eq!(graph.unspecified[0].waits_on, vec!["unit-job".to_string()]);
 }
 
 #[test]

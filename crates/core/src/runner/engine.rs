@@ -7,10 +7,11 @@
 //!
 //! A step whose home is the pipeline and that has a command goes through the fleet bridge, whatever
 //! its kind. Every other step goes to the `StepRunner` the caller gives; the engine starts no
-//! process of its own. Placeholder tokens such as `<repo>`, `<issue>` or `<batch_file>` in a
-//! command are substituted from `StepContext` (seeded automatically with `unit`, and `repo` plus
-//! `issue` when `unit` has `owner/name#123` shape); any unresolved `<placeholder>` fails closed
-//! with `CoreError::Parse` before invoking `fleet.py` or saving modified state. After a retryable
+//! process of its own. In `Engine::step_with_context`, placeholder tokens such as `<repo>`,
+//! `<issue>` or `<batch_file>` in a command are substituted from `StepContext` (seeded with `unit`,
+//! plus `repo` and `issue` for `owner/name#123` units), failing closed with `CoreError::Parse` on
+//! unresolved placeholders before invoking `fleet.py` or saving modified state; `Engine::step`
+//! keeps raw uninterpolated arguments for legacy callers. After a retryable
 //! failure the saved state is already `to_state_fail`, but the pending retry pins the failed step,
 //! so any step that leaves `to_state_fail` waits until the retries are used up.
 
@@ -219,19 +220,29 @@ pub struct Engine<'a> {
 }
 
 impl Engine<'_> {
-    /// Run the next step of `spec` for `unit` using `StepContext::from_unit(unit)` and save the
-    /// run state.
+    /// Run the next step of `spec` for `unit` without placeholder substitution (backwards
+    /// compatible with pre-context callers) and save the run state.
     pub fn step(&self, spec: &Spec, unit: &str) -> Result<StepReport, CoreError> {
-        self.step_with_context(spec, unit, &StepContext::from_unit(unit))
+        self.step_inner(spec, unit, None)
     }
 
-    /// Run the next step of `spec` for `unit` with explicit `StepContext` overrides merged over
-    /// `StepContext::from_unit(unit)`, saving the run state on completion.
+    /// Run the next step of `spec` for `unit` with `StepContext` overrides merged over
+    /// `StepContext::from_unit(unit)`, substituting `<placeholder>` tokens and saving the run
+    /// state on completion.
     pub fn step_with_context(
         &self,
         spec: &Spec,
         unit: &str,
         ctx: &StepContext,
+    ) -> Result<StepReport, CoreError> {
+        self.step_inner(spec, unit, Some(ctx))
+    }
+
+    fn step_inner(
+        &self,
+        spec: &Spec,
+        unit: &str,
+        ctx: Option<&StepContext>,
     ) -> Result<StepReport, CoreError> {
         let mut run = match self.store.load(&spec.id, unit)? {
             Some(run) => run,
@@ -253,9 +264,9 @@ impl Engine<'_> {
         let Some(step) = step else {
             return Ok(StepReport::Idle);
         };
-        let merged = ctx.merged_for_unit(unit);
+        let merged = ctx.map(|c| c.merged_for_unit(unit));
         run.last_step = Some(step.id.clone());
-        let outcome = self.start(step, unit, &merged)?;
+        let outcome = self.start(step, unit, merged.as_ref())?;
         if outcome == Outcome::NotNow {
             run.last = Some(Last::NotNow);
             run.note = "not now".into();
@@ -319,10 +330,19 @@ impl Engine<'_> {
     }
 
     /// Start the step: a step with home `pipeline` and a command, of any kind, runs through the
-    /// fleet bridge with `<placeholder>` tokens interpolated; anything else goes through `runner`.
-    fn start(&self, step: &Step, unit: &str, ctx: &StepContext) -> Result<Outcome, CoreError> {
+    /// fleet bridge (interpolating `<placeholder>` tokens when `ctx` is supplied); anything else
+    /// goes through `runner`.
+    fn start(
+        &self,
+        step: &Step,
+        unit: &str,
+        ctx: Option<&StepContext>,
+    ) -> Result<Outcome, CoreError> {
         if step.run.home != "pipeline" || step.run.command.trim().is_empty() {
-            return self.runner.run_with_context(step, unit, ctx);
+            return match ctx {
+                Some(c) => self.runner.run_with_context(step, unit, c),
+                None => self.runner.run(step, unit),
+            };
         }
         let raw_words: Vec<&str> = step
             .run
@@ -338,8 +358,14 @@ impl Engine<'_> {
                 step.id
             )));
         }
-        let filled = interpolate_words(&raw_words, ctx)?;
-        let word_refs: Vec<&str> = filled.iter().map(String::as_str).collect();
+        let filled: Vec<String>;
+        let word_refs: Vec<&str> = match ctx {
+            Some(c) => {
+                filled = interpolate_words(&raw_words, c)?;
+                filled.iter().map(String::as_str).collect()
+            }
+            None => raw_words,
+        };
         Ok(match self.bridge.run_outcome(&word_refs) {
             Ok((Some(75), _)) => Outcome::NotNow,
             Ok((Some(code), json)) => Outcome::Exit { code, json },
