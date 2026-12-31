@@ -77,18 +77,17 @@ fn matches_view_stem(stem_lower: &str, view: &str) -> bool {
 
 /// Audits `scenes_dir` for valid PNG captures covering every view in [`VIEW_FEATURES`].
 pub fn audit_scene_directory(scenes_dir: &Path) -> Result<DesignPassManifestReport, CoreError> {
+    let disp = scenes_dir.display();
     if !scenes_dir.is_dir() {
-        let msg = format!("scenes directory does not exist: {}", scenes_dir.display());
+        let msg = format!("scenes directory does not exist: {disp}");
         return Err(CoreError::Io(msg));
     }
 
     let mut png_entries: Vec<(String, String, bool)> = Vec::new();
     let entries = fs::read_dir(scenes_dir)
-        .map_err(|e| CoreError::Io(format!("read scenes dir {}: {e}", scenes_dir.display())))?;
+        .map_err(|e| CoreError::Io(format!("read scenes dir {disp}: {e}")))?;
     for entry in entries {
-        let entry = entry.map_err(|e| {
-            CoreError::Io(format!("iterate scenes dir {}: {e}", scenes_dir.display()))
-        })?;
+        let entry = entry.map_err(|e| CoreError::Io(format!("iterate scenes dir {disp}: {e}")))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') {
             continue;
@@ -165,9 +164,8 @@ pub fn audit_scene_directory(scenes_dir: &Path) -> Result<DesignPassManifestRepo
 fn validate_known_view(raw: &str) -> Result<String, CoreError> {
     let trimmed = raw.trim().to_ascii_lowercase();
     if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
-        return Err(CoreError::Refused(
-            "design-pass view name must not be empty".to_string(),
-        ));
+        let msg = "design-pass view name must not be empty".to_string();
+        return Err(CoreError::Refused(msg));
     }
     let known = trimmed == "shell"
         || VIEW_FEATURES
@@ -191,25 +189,22 @@ fn validate_screenshot_rel(raw: &str, scenes_dir: Option<&Path>) -> Result<Strin
         || !trimmed.to_ascii_lowercase().ends_with(".png")
     {
         let msg = format!(
-            "invalid screenshot filename `{raw}`: must be a safe relative .png path"
+            "invalid screenshot filename `{raw}`: expected a safe relative .png path without traversal"
         );
         return Err(CoreError::Refused(msg));
     }
     if let Some(dir) = scenes_dir {
         let full = dir.join(trimmed);
         if !full.is_file() || !is_valid_png(&full) {
-            let msg = format!(
-                "screenshot `{trimmed}` is missing or not a valid PNG in {}",
-                dir.display()
-            );
+            let disp = dir.display();
+            let msg = format!("screenshot `{trimmed}` is missing or invalid PNG in {disp}");
             return Err(CoreError::Refused(msg));
         }
     }
     Ok(trimmed.to_string())
 }
 
-/// Validates a Stage 8 `design-pass` draft issue and assigns its `SKY-10` labels.
-///
+/// Validates a Stage 8 `design-pass` draft issue and assigns its `SKY-10` labels.\n///
 /// `ready_to_file` is `true` only when `input.owner_approved` is explicitly `true`,
 /// preserving the 2026-12-25 owner review gate before any issue is filed.
 pub fn prepare_design_pass_draft(
@@ -218,28 +213,24 @@ pub fn prepare_design_pass_draft(
 ) -> Result<ValidatedDesignPassDraft, CoreError> {
     let title = input.title.trim();
     if title.is_empty() || title.chars().any(char::is_control) {
-        return Err(CoreError::Refused(
-            "design-pass draft title must be non-empty single-line text".to_string(),
-        ));
+        let msg = "design-pass draft title must be non-empty single-line text".to_string();
+        return Err(CoreError::Refused(msg));
     }
     let summary = input.summary.trim();
     let bad_summary_ctrl = summary
         .chars()
         .any(|c| c != '\n' && c != '\t' && c.is_control());
     if summary.is_empty() || bad_summary_ctrl {
-        return Err(CoreError::Refused(
-            "design-pass draft summary must be non-empty clean text".to_string(),
-        ));
+        let msg = "design-pass draft summary must be non-empty clean text".to_string();
+        return Err(CoreError::Refused(msg));
     }
     if input.views.is_empty() {
-        return Err(CoreError::Refused(
-            "design-pass draft must reference at least one view".to_string(),
-        ));
+        let msg = "design-pass draft must reference at least one view".to_string();
+        return Err(CoreError::Refused(msg));
     }
     if input.screenshots.is_empty() {
-        return Err(CoreError::Refused(
-            "design-pass draft must attach at least one PNG screenshot".to_string(),
-        ));
+        let msg = "design-pass draft must attach at least one PNG screenshot".to_string();
+        return Err(CoreError::Refused(msg));
     }
 
     let mut canonical_views = Vec::new();
@@ -262,9 +253,7 @@ pub fn prepare_design_pass_draft(
     let feature_label = design_pass_label(&view_refs);
     let labels = vec!["design-pass".to_string(), feature_label];
 
-    let mut body = format!(
-        "## Design Pass Finding\n\n{summary}\n\n### Views\n"
-    );
+    let mut body = format!("## Design Pass Finding\n\n{summary}\n\n### Views\n");
     for v in &canonical_views {
         body.push_str(&format!("- `{v}`\n"));
     }

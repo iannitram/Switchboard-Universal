@@ -9,16 +9,20 @@ mod cli;
 pub mod cli_bug;
 pub mod cli_caldav;
 pub mod cli_dashboard;
+pub mod cli_design_pass;
 pub mod cli_fleet_native;
+pub mod cli_it_triage;
 pub mod cli_plugins;
 pub mod cli_quests;
 pub mod cli_relay;
+pub mod cli_review_ladder;
 pub mod cli_roadmap;
 pub mod cli_runner;
 pub mod cli_score;
 pub mod cli_sky_universe;
 pub mod cli_unit;
 pub mod cli_webhooks;
+pub mod cli_workflow;
 pub mod cli_workloop;
 pub mod mcp;
 pub mod setup;
@@ -294,6 +298,10 @@ fn main() -> ExitCode {
                 cli_runner::command,
                 cli_score::command,
                 cli_sky_universe::command,
+                cli_it_triage::command,
+                cli_review_ladder::command,
+                cli_workflow::command,
+                cli_design_pass::command,
                 cli_workloop::command,
                 cli_plugins::command,
                 cli_relay::command,

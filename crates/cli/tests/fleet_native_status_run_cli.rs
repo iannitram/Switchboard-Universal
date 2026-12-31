@@ -28,16 +28,10 @@ fn fleet_native_status_detects_healthy_and_stale_jobs() {
     let dir = temp_dir("sw-fn-status");
     let ledger_dir = dir.join("ledger");
     fs::create_dir_all(&ledger_dir).unwrap();
-    fs::write(
-        ledger_dir.join("worker-a.jsonl"),
-        concat!(
-            r#"{"event":"start","id":"org/a#1","repo":"org/a","kind":"build","lane":"qwen","model":"qwen3","at":100}"#,
-            "\n",
-            r#"{"event":"start","id":"org/a#2","repo":"org/a","kind":"build","lane":"gemini","model":"helium","at":4900}"#,
-            "\n"
-        ),
-    )
-    .unwrap();
+    let line1 = r#"{"event":"start","id":"org/a#1","repo":"org/a","kind":"build","lane":"qwen","model":"qwen3","at":100}"#;
+    let line2 = r#"{"event":"start","id":"org/a#2","repo":"org/a","kind":"build","lane":"gemini","model":"helium","at":4900}"#;
+    let ledger_body = format!("{line1}\n{line2}\n");
+    fs::write(ledger_dir.join("worker-a.jsonl"), ledger_body).unwrap();
 
     let out = bin()
         .args([

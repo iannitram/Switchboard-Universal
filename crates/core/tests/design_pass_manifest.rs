@@ -63,10 +63,8 @@ fn prepare_design_pass_draft_assigns_sky10_labels_and_enforces_owner_approval_ga
         Some(&dir),
     )
     .expect("single view draft");
-    assert_eq!(
-        single_view.labels,
-        vec!["design-pass".to_string(), "feature:frontdoor".to_string()]
-    );
+    let expected_fd = vec!["design-pass".to_string(), "feature:frontdoor".to_string()];
+    assert_eq!(single_view.labels, expected_fd);
     assert!(!single_view.ready_to_file);
 
     let cross_view = prepare_design_pass_draft(
@@ -83,10 +81,8 @@ fn prepare_design_pass_draft_assigns_sky10_labels_and_enforces_owner_approval_ga
         Some(&dir),
     )
     .expect("cross view draft");
-    assert_eq!(
-        cross_view.labels,
-        vec!["design-pass".to_string(), "feature:shell".to_string()]
-    );
+    let expected_shell = vec!["design-pass".to_string(), "feature:shell".to_string()];
+    assert_eq!(cross_view.labels, expected_shell);
     assert!(cross_view.ready_to_file);
     let _ = fs::remove_dir_all(&dir);
 }

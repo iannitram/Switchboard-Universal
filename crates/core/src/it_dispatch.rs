@@ -16,9 +16,7 @@ use crate::fleet_native::pick::NativeJobCandidate;
 use crate::github::RepoSnapshot;
 use crate::it::{self, ItTicket};
 use crate::it_triage::{self, PlannedItTicket};
-use crate::it_waiting::{
-    self, TriageCandidateTicket, TriageWaitingSyncOutcome,
-};
+use crate::it_waiting::{self, TriageCandidateTicket, TriageWaitingSyncOutcome};
 use crate::CoreError;
 
 /// Inputs to plan IT ticket deduplication and origin-excluded `it-triage` jobs.
@@ -71,7 +69,8 @@ pub fn plan_it_dispatch(
     let mut seen_tickets: BTreeSet<(String, u64)> = BTreeSet::new();
     for ticket in &open_tickets {
         if ticket.number == 0 {
-            let msg = format!("invalid IT ticket number 0 in repo '{}'", ticket.repo);
+            let repo = &ticket.repo;
+            let msg = format!("invalid IT ticket number 0 in repo '{repo}'");
             return Err(CoreError::Refused(msg));
         }
         if queued_set.contains(&ticket.number) {
