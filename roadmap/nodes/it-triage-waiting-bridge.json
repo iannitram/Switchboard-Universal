@@ -1,0 +1,26 @@
+{
+  "id": "it-triage-waiting-bridge",
+  "what": "IT triage escalation and Waiting on you local.json synchronizer for unroutable and retry-exhausted tickets.",
+  "expectations": [
+    "Escalate IT tickets when no eligible non-origin machine exists or failed triage attempts reach max_triage_attempts.",
+    "Preserve original since timestamps across repeated sync ticks using deterministic it-triage:<signature_key> links.",
+    "Clean up resolved triage escalations without touching unrelated LocalItems or manual GitHub IT ticket entries."
+  ],
+  "files_allowed": [
+    "crates/core/src/it_waiting.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/it_waiting.rs"
+  ],
+  "verify": [
+    {
+      "name": "it-triage-waiting-bridge",
+      "cmd": "cargo test -p switchboard-core --test it_waiting"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/it_waiting.rs"
+  ]
+}

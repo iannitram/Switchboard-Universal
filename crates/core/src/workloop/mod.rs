@@ -22,6 +22,7 @@ pub mod readiness;
 pub mod run;
 pub mod sky_readiness;
 pub mod symbols;
+pub mod trim;
 pub mod wall_clock;
 
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,13 @@ pub use run::{
 pub use symbols::{
     check_symbol_fence, extract_exported_symbols, ExportedSymbol, SymbolFence, SymbolViolation,
     SymbolViolationKind,
+};
+pub use trim::{
+    cap_command_output_tail, cap_file_read, cap_head_utf8, cap_tail_utf8, cap_tool_result,
+    effective_context_budget, parse_overflow_limit_tokens, trim_transcript_to_budget,
+    TranscriptEntry, TranscriptKind, TrimmedTranscript, DEFAULT_CLOUD_BUDGET_TOKENS,
+    DEFAULT_LOCAL_BUDGET_TOKENS, KEEP_RECENT_MESSAGES, MAX_COMMAND_TAIL_BYTES, MAX_FILE_READ_BYTES,
+    MAX_TOOL_RESULT_BYTES, OLD_TOOL_RESULT_MAX_CHARS,
 };
 pub use wall_clock::{
     assess_unverified_merge_gate, clock_budget_for_size, evaluate_turn_clock, TurnClockBudget,
