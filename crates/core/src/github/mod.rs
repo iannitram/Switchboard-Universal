@@ -12,5 +12,6 @@ pub mod queue;
 pub mod snapshot;
 pub mod transport;
 pub mod webhooks;
+pub mod webhooks_apply;
 
 pub use snapshot::{Issue, Milestone, PullRequest, RepoSnapshot, ReviewVerdict};

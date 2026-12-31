@@ -1,0 +1,26 @@
+{
+  "id": "webhooks-incremental-apply",
+  "what": "Incremental GitHub webhook payload applier over RepoSnapshot emitting shared fleet-state tree edits.",
+  "expectations": [
+    "Apply issues, pull_request, check_suite, and repository archive webhook payloads deterministically to RepoSnapshot.",
+    "Reset pull request ci_on_head to pending when head_sha changes while preserving review verdicts.",
+    "Refuse missing or mismatched repository.full_name payloads and omit tree edits on idempotent replays."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/webhooks_apply.rs",
+    "crates/core/src/github/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/github_webhooks_apply.rs"
+  ],
+  "verify": [
+    {
+      "name": "webhooks-incremental-apply",
+      "cmd": "cargo test -p switchboard-core --test github_webhooks_apply"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/webhooks_apply.rs"
+  ]
+}

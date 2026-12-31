@@ -13,4 +13,5 @@ pub mod rating_log;
 pub mod router;
 pub mod sticky;
 pub mod sync;
+pub mod sync_lease;
 pub mod thread;

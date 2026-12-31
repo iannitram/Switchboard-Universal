@@ -1,0 +1,26 @@
+{
+  "id": "chat-sync-lease-publisher",
+  "what": "Batch chat thread discovery, bidirectional reconciliation, and leased fleet-state publisher.",
+  "expectations": [
+    "Discover local thread JSONL files while ignoring lock sidecars and dotfiles.",
+    "Reconcile all local and remote chat threads deterministically while refusing duplicate or traversal keys.",
+    "Publish merged chat thread edits to fleet-state in a single atomic LeaseStore transaction."
+  ],
+  "files_allowed": [
+    "crates/core/src/frontdoor/sync_lease.rs",
+    "crates/core/src/frontdoor/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/chat_sync_lease.rs"
+  ],
+  "verify": [
+    {
+      "name": "chat-sync-lease-publisher",
+      "cmd": "cargo test -p switchboard-core --test chat_sync_lease"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/sync_lease.rs"
+  ]
+}

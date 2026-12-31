@@ -1,0 +1,26 @@
+{
+  "id": "loadouts-heartbeat-publisher",
+  "what": "Remote loadout hydrator and 60-second heartbeat tick publisher with 180-second silence eviction.",
+  "expectations": [
+    "Hydrate remote machine loadouts while refusing path-vs-payload machine identifier spoofing.",
+    "Enforce 60-second publish cadence with force override and canonical machine alias normalization.",
+    "Partition fleet loadouts into active vs silent-evicted machines at the 180-second threshold."
+  ],
+  "files_allowed": [
+    "crates/core/src/loadouts_sync.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/loadouts_sync.rs"
+  ],
+  "verify": [
+    {
+      "name": "loadouts-heartbeat-publisher",
+      "cmd": "cargo test -p switchboard-core --test loadouts_sync"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/loadouts_sync.rs"
+  ]
+}
