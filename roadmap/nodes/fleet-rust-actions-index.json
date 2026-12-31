@@ -1,0 +1,26 @@
+{
+  "id": "fleet-rust-actions-index",
+  "what": "Pure-Rust native fleet actions and live context-window resolver eliminating Python fleet actions subprocesses.",
+  "expectations": [
+    "Load and validate native actions.json and config.json directly into AbilitiesIndex and FleetModels without spawning Python.",
+    "Resolve per-machine and per-service live context windows (U12) while refusing zero, negative, or malformed window sizes.",
+    "Refuse unknown services in kind `first` lists and duplicate canonical machine aliases in native config."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/actions.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_actions.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-actions-index",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_actions"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/actions.rs"
+  ]
+}

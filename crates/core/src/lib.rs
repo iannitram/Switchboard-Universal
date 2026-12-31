@@ -17,6 +17,7 @@ pub mod budget;
 pub mod budget_quota;
 pub mod bug;
 pub mod caldav;
+pub mod caldav_sync;
 pub mod clock;
 pub mod confirm;
 pub mod dashboard;

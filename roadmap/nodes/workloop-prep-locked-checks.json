@@ -1,0 +1,26 @@
+{
+  "id": "workloop-prep-locked-checks",
+  "what": "Pure-Rust prep-loop node-to-StarSpec compiler enforcing disjoint files_allowed and locked_test_files fences.",
+  "expectations": [
+    "Compile roadmap/nodes/<id>.json specs and briefs into workloop::StarSpec with deterministic LockedCheck entries.",
+    "Refuse any node where files_allowed overlaps test_files or contains path traversal or control characters.",
+    "Evaluate immediate star ReadinessReport against compiled brief byte caps and code-map module entries."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/prep.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_prep.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-prep-locked-checks",
+      "cmd": "cargo test -p switchboard-core --test workloop_prep"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/prep.rs"
+  ]
+}
