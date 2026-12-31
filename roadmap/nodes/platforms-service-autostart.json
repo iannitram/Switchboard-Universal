@@ -1,0 +1,26 @@
+{
+  "id": "platforms-service-autostart",
+  "what": "Pure-Rust logon autostart service descriptor generator for headless switchboard relay across Linux, macOS, and Windows.",
+  "expectations": [
+    "Generate systemd user units, macOS LaunchAgents plists, and Windows LogonTrigger task XML without spawning processes.",
+    "Escape systemd percent/quote/backslash sequences and XML entities safely.",
+    "Refuse relative paths, parent-directory traversal, and control-character injection."
+  ],
+  "files_allowed": [
+    "crates/core/src/platforms_service.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/platforms_service.rs"
+  ],
+  "verify": [
+    {
+      "name": "platforms-service-autostart",
+      "cmd": "cargo test -p switchboard-core --test platforms_service"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/platforms_service.rs"
+  ]
+}

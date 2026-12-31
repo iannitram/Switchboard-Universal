@@ -7,6 +7,7 @@
 pub mod autopilot;
 mod cli;
 pub mod cli_bug;
+pub mod cli_dashboard;
 pub mod cli_fleet_native;
 pub mod cli_plugins;
 pub mod cli_relay;
@@ -292,6 +293,7 @@ fn main() -> ExitCode {
                 cli_plugins::command,
                 cli_relay::command,
                 cli_fleet_native::command,
+                cli_dashboard::command,
             ] {
                 if let Some(code) = handler(&argv) {
                     return code;

@@ -1,0 +1,29 @@
+{
+  "id": "dashboard-cli-faces",
+  "what": "CLI faces for switchboard dashboard parity and retire-check over the pure-Rust dashboard retirement gate.",
+  "expectations": [
+    "Expose switchboard dashboard parity and switchboard dashboard retire-check with --json output and strict exit codes.",
+    "Enforce post-2026-11-08 owner re-confirmation and strix-halo-first parity through the CLI.",
+    "Register dashboard in CLI USAGE and faces::REGISTRY while keeping default MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_dashboard.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/dashboard_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "dashboard-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test dashboard_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_dashboard.rs"
+  ]
+}
