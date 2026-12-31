@@ -1,0 +1,27 @@
+{
+  "id": "sky-stage-celestial-body",
+  "issue": 333,
+  "what": "Codify project lifecycle stage to celestial body mapping in the Sky universe.",
+  "expectations": [
+    "Map every development stage (proposal through post-1.0, parked, and archived) to a deterministic CelestialBody and ambient glow.",
+    "Honour archived flag over stale roadmap text and derive stage heuristically from 1.0 milestone stars when unstamped.",
+    "Reject malformed repository slugs and duplicate universe entries."
+  ],
+  "files_allowed": [
+    "crates/core/src/sky/universe.rs",
+    "crates/core/src/sky/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/sky_universe_celestial.rs"
+  ],
+  "verify": [
+    {
+      "name": "sky-stage-celestial-body",
+      "cmd": "cargo test -p switchboard-core --test sky_universe_celestial"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/sky/universe.rs"
+  ]
+}
