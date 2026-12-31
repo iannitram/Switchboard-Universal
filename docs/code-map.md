@@ -1,6 +1,6 @@
 # Code map
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
 Each source file has one line of its own, at most 400 bytes and with no issue number: `` `path` · status · one sentence `` saying what the file owns, its Musts (`SPEC.md`) and the few public names a caller uses. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
@@ -91,6 +91,11 @@ modules:
 - chat-sync-lease-publisher: crates/core/src/frontdoor/sync_lease.rs (present)
 - loadouts-heartbeat-publisher: crates/core/src/loadouts_sync.rs (present)
 - dashboard-cli-faces: crates/cli/src/cli_dashboard.rs (present)
+- fleet-rust-actions-index: crates/core/src/fleet_native/actions.rs (present)
+- frontdoor-implicit-weights: crates/core/src/frontdoor/learned_weights.rs (present)
+- workloop-prep-locked-checks: crates/core/src/workloop/prep.rs (present)
+- waiting-caldav-sync: crates/core/src/caldav_sync.rs (present)
+- caldav-cli-faces: crates/cli/src/cli_caldav.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -99,19 +104,19 @@ modules:
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_service,plugins,gamification,dashboard,caldav,relay,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
-  src/fleet_native/           budget, ghq, ledger, pick
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,platforms_service,plugins,gamification,dashboard,caldav,caldav_sync,relay,loadouts,loadouts_sync,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/fleet_native/           actions, budget, ghq, ledger, pick
   src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks, webhooks_apply
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,reports_rollup,budget,backup,backup_run,it,it_triage}.rs
   src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
-  src/frontdoor/              router, labeller, adapters, packet, sticky, sync, sync_lease, thread, answer, ask, chat, implicit_log, label_costs, rating_log
+  src/frontdoor/              router, labeller, learned_weights, adapters, packet, sticky, sync, sync_lease, thread, answer, ask, chat, implicit_log, label_costs, rating_log
   src/autopilot/              review, driver, classify, weekly, loops, passes, run
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
   src/unit/                   proof, frontier, claim, lease, job, land
-  src/workloop/               backlog, run, packet, judge, progress, handoff, readiness, sky_readiness, symbols, queue, outer (`local-only`, after 1.0)
+  src/workloop/               backlog, run, packet, prep, judge, progress, handoff, readiness, sky_readiness, symbols, queue, outer (`local-only`, after 1.0)
   tests/                      one test file per issue; fixtures/ (fleet stub, recorded answers)
 crates/cli/                   the `switchboard` binary: main.rs, cli.rs, cli_frontdoor.rs, mcp.rs, mcp_frontdoor.rs, autopilot.rs
 app/                          the React face (Vite): src/App.tsx, src/views/, src/core.ts, src/brocrew/, src/sky/, src/sky3d/
@@ -210,9 +215,11 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/fleet_native/budget.rs` · present · Pure-Rust pool budget pace evaluator (`evaluate_pool_pace`, `evaluate_fleet_budget`) with stale suppression, burn-down overrides, and `AUTO-1` exit-75 spend gate (`allow_spend`).
 `crates/core/src/fleet_native/ghq.rs` · present · Pure-Rust throttled GitHub create queue (`GhqStore`, `GH-4`) with `FileLock`-guarded keyed deduplication, monotonic spacing, and secondary rate-limit requeue.
 `crates/core/src/fleet_native/ledger.rs` · present · Lock-guarded native machine ledger (`NativeLedgerStore`, `record_start`, `record_done`, `read_events`) and collision-free atomic `jobs/done` card persistence (`NativeDoneCard`, `U9`).
+`crates/core/src/fleet_native/actions.rs` · present · Pure-Rust native `actions.json` and `config.json` loader (`parse_native_actions`, `load_native_actions_from_root`) and `U12` per-machine live context-window resolver (`parse_live_context_windows`).
 `crates/core/src/fleet_native/pick.rs` · present · Pure-Rust fleet job picker (`pick_next_job`, `IT-3` `never_on` and quiet-hours `not_on`) returning exit codes `0`/`3`/`4`/`5`, and `AUTO-9` done-card classifier (`classify_done_card`).
 `crates/core/src/dashboard.rs` · present · Six-surface legacy dashboard parity auditor (`evaluate_dashboard_parity`) and dated owner-approval retirement gate (`check_retirement_gate`, `INITIAL_PARITY_MACHINE`).
 `crates/core/src/gamification.rs` · present · Declarative `Constellation Quests` plugin manifest (`gamification_manifest`) and deterministic star streak, XP, level, and badge engine (`evaluate_quests`).
+`crates/core/src/caldav_sync.rs` · present · WAIT-1 to WAIT-3, U7: CalDAV-to-Waiting item synchronizer (`sync_caldav_items`, `load_waiting_with_caldav`) and completion dispatcher (`complete_caldav_waiting_item`) carrying first-seen times with zero stored credentials.
 `crates/core/src/caldav.rs` · present · Pure-Rust RFC 5545 `VTODO` directory reader and locked completion writer (`DirectoryCalDav`, `parse_ics_vtodos`, `mark_ics_vtodo_completed`) implementing `waiting::CalDav` with zero stored credentials (`U7`/`R34`).
 
 ### github
@@ -349,6 +356,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/sticky.rs` · present · What moves a sticky chat, and the rating and implicit-signal rows (FD-5, FD-9, FD-10): `signals`, `open_chat`, `move_signals`, `rating_row`, `implicit_row`, `with_move`, `thumbs_down_counts`.
 `crates/core/src/frontdoor/thread.rs` · present · A chat thread as one locked line file (`line_file`) under its handoff id (FD-13): `ThreadStore` (`append_all`, `upsert`, `change`, `turns`, `read`, `list`), `is_turn`.
 `crates/core/src/frontdoor/sync.rs` · present · FD-13: deterministic `fleet-state` chat thread JSONL sync (`sync_thread_dir`, `merge_thread_rows`, `fleet_chat_path`) preserving turn order and in-place rating upserts.
+`crates/core/src/frontdoor/learned_weights.rs` · present · FD-4, FD-9, U10, U11: configurable implicit-signal weighter (`ImplicitWeightPolicy`, `score_lanes_with_policy`), `SMALL_FIX_LOC` pass-share computer (`compute_reviewer_fix_stats`), and deterministic bounded exploration picker (`pick_with_bounded_exploration`).
 `crates/core/src/frontdoor/sync_lease.rs` · present · FD-13: batch local chat thread discovery (`discover_local_thread_ids`), bidirectional reconciliation (`plan_all_threads_sync`), and atomic `LeaseStore` publisher (`publish_threads_with_lease`).
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
@@ -421,6 +429,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/workloop/symbols.rs` · present · Rust and TypeScript exported symbol extractor (`extract_exported_symbols`) and symbol fence verifier (`check_symbol_fence`, `SymbolFence`, `SymbolViolation`) stripping comments and string literals.
 `crates/core/src/workloop/queue.rs` · present · Prompt-prefix affinity key (`star_prefix_key`), greedy KV-cache prefix ordering (`order_by_prefix`) and overnight local shift scheduler (`OvernightShiftWindow`, `plan_overnight_shift`).
 `crates/core/src/workloop/outer.rs` · present · Dependency-unblocking outer backlog loop (`run_outer_backlog`, `BacklogRunReport`) and deterministic replay bench (`run_replay_bench`, `ReplayFixture`, `classify_outcome_tag`).
+`crates/core/src/workloop/prep.rs` · present · Pure-Rust prep-loop node-to-`StarSpec` compiler (`compile_prep_star`, `compile_prep_star_from_repo_root`) enforcing disjoint `files_allowed` and `locked_test_files` fences (`local-only`).
 `crates/core/src/workloop/sky_readiness.rs` · present · SKY-7: Sky star readiness badge annotator (`annotate_sky_readiness`, `readiness_badge_color`) and longest blocking chain local-Qwen vs cloud cost estimator (`price_longest_chain`).
 
 ### it
@@ -442,6 +451,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_relay.rs` · present · CLI faces for `switchboard relay` (`ping-check` and `pull-dry`) over `relay::{parse_wake_ping,WakeInbox,handle_wake_and_pull}` enforcing ADR 0001 commandless wake-then-pull.
 `crates/cli/src/cli_fleet_native.rs` · present · CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim` and `card-record`) over `fleet_native::{budget,ghq,ledger,pick}`.
 `crates/cli/src/cli_dashboard.rs` · present · CLI faces for `switchboard dashboard` (`parity` and `retire-check`) over `dashboard::{evaluate_dashboard_parity,check_retirement_gate}`.
+`crates/cli/src/cli_caldav.rs` · present · CLI faces for `switchboard caldav` (`list` and `complete`) over `DirectoryCalDav` and `caldav_sync`, refusing completion writes inside a job worktree.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
