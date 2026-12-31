@@ -242,6 +242,11 @@ nodes:
 - relay-outbox-lease-sync: Commandless ADR 0001 fleet-state wake-outbox publisher and remote machine wake consumer (feature: relay, type: build, size: medium, kind: state, after: relay-outbox-coalescer)
 - platforms-gamemode-memory-probe: Pure-Rust SteamOS Game Mode display session classifier and llama-swap co-resident labeller memory planner (feature: platforms, type: build, size: medium, kind: pure-fn, after: platforms-service-autostart)
 - fleet-native-actions-cli: CLI subcommands for switchboard fleet-native actions and live context-window lookup (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-actions-index fleet-native-ghq-ledger-cli)
+- webhooks-delivery-dedup-sync: Lock-guarded X-GitHub-Delivery replay deduplicator and leased fleet-state webhook publisher (feature: webhooks, type: build, size: medium, kind: state, after: webhooks-backfill-reconciler)
+- workloop-context-trim-refit: In-process context overflow limit parser, UTF-8 output cappers and single-refit transcript trimmer (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-wall-clock-policy)
+- it-triage-waiting-bridge: Pure-Rust IT triage escalation and Waiting on you synchronizer carrying first-seen timestamps (feature: it, type: build, size: medium, kind: state, after: it-triage-native-planner waiting-caldav-sync)
+- workloop-prep-pricing-cli: CLI subcommands for switchboard workloop prep and sky-pricing over prep fences and longest-chain cost estimation (feature: local-only, type: build, size: medium, kind: wiring, after: workloop-sky-readiness-pricing workloop-prep-locked-checks workloop-cli-faces)
+- webhooks-cli-faces: CLI faces for switchboard webhooks verify, apply-dry and backfill-plan (feature: webhooks, type: build, size: medium, kind: wiring, after: webhooks-backfill-reconciler)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -255,7 +260,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 82** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 87** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -341,6 +346,11 @@ Waves **1 to 82** are built across the roadmap graph below: Waves 1 to 17 comple
 | 80 | Done | `relay` commandless ADR 0001 `fleet-state` wake-outbox publisher and target-machine wake consumer | `relay-outbox-lease-sync` | completed |
 | 81 | Done | `platforms` `U1` SteamOS Game Mode display classifier and `U8` `llama-swap` co-resident labeller memory planner | `platforms-gamemode-memory-probe` | completed |
 | 82 | Done | `switchboard fleet-native` (`actions`, `window`) CLI subcommands over `fleet_native::actions` | `fleet-native-actions-cli` | completed |
+| 83 | Done | `webhooks` lock-guarded `X-GitHub-Delivery` replay deduplicator and leased `fleet-state` webhook publisher | `webhooks-delivery-dedup-sync` | completed |
+| 84 | Done | `local-only` context overflow error limit parser, UTF-8-safe output cappers, and single-refit transcript trimmer | `workloop-context-trim-refit` | completed |
+| 85 | Done | `it` native triage escalation and `Waiting on you` synchronizer carrying first-seen timestamps (`IT-2`, `IT-3`, `WAIT-1`) | `it-triage-waiting-bridge` | completed |
+| 86 | Done | `switchboard workloop` (`prep`, `sky-pricing`) CLI subcommands over locked-check fences and chain pricing | `workloop-prep-pricing-cli` | completed |
+| 87 | Done | `switchboard webhooks` (`verify`, `apply-dry`, `backfill-plan`) CLI faces | `webhooks-cli-faces` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 
