@@ -1,6 +1,6 @@
-//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim`, and `card-record`).
+//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim`, `card-record`, `actions`, and `window`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
@@ -9,6 +9,9 @@ use serde_json::{json, Value};
 use switchboard_core::abilities::AbilitiesIndex;
 use switchboard_core::clock::UnixSeconds;
 use switchboard_core::error::{ErrorBody, ErrorCode};
+use switchboard_core::fleet_native::actions::{
+    load_native_actions_from_root, parse_live_context_windows, KNOWN_SERVICES,
+};
 use switchboard_core::fleet_native::budget::{
     allow_spend, evaluate_fleet_budget, NativePoolBudget, PoolReadingInput, PoolWindowConfig,
 };
@@ -190,7 +193,7 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         }
         return Some(usage_error(
             json_mode,
-            "missing subcommand (expected 'budget', 'allow', 'pick', 'classify', 'ghq-enqueue', 'ghq-claim', or 'card-record')",
+            "missing subcommand (expected 'budget', 'allow', 'pick', 'classify', 'ghq-enqueue', 'ghq-claim', 'card-record', 'actions', or 'window')",
         ));
     };
     if let Err(msg) = validate_prefix_flags(&after[..rel_sub], &mut json_mode) {
@@ -207,6 +210,8 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         "ghq-enqueue" => Some(cmd_ghq_enqueue(rest, json_mode)),
         "ghq-claim" => Some(cmd_ghq_claim(rest, json_mode)),
         "card-record" => Some(cmd_card_record(rest, json_mode)),
+        "actions" => Some(cmd_actions(rest, json_mode)),
+        "window" => Some(cmd_window(rest, json_mode)),
         other => Some(usage_error(
             json_mode,
             &format!("unknown subcommand '{other}'"),
@@ -1099,4 +1104,255 @@ fn cmd_card_record(args: &[String], mut json_mode: bool) -> ExitCode {
         }
         Err(e) => failure(json_mode, "card-record", &e.to_string()),
     }
+}
+
+fn set_once(
+    slot: &mut Option<String>,
+    value: &str,
+    flag: &str,
+    json_mode: bool,
+) -> Result<(), ExitCode> {
+    if value.trim().is_empty() {
+        return Err(usage_error(json_mode, &format!("missing value for {flag}")));
+    }
+    if slot.is_some() {
+        return Err(usage_error(json_mode, &format!("duplicate flag {flag}")));
+    }
+    *slot = Some(value.to_string());
+    Ok(())
+}
+
+fn cmd_actions(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut pipeline_dir: Option<String> = None;
+    let mut machine: Option<String> = None;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--pipeline" => {
+                let Ok(v) = take_val(args, &mut i, "--pipeline", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut pipeline_dir, v, "--pipeline", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--pipeline=") => {
+                let v = &arg["--pipeline=".len()..];
+                if let Err(code) = set_once(&mut pipeline_dir, v, "--pipeline", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--machine" => {
+                let Ok(v) = take_val(args, &mut i, "--machine", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--machine=") => {
+                let v = &arg["--machine=".len()..];
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let Some(pipeline_dir) = pipeline_dir else {
+        return usage_error(json_mode, "missing required flag for actions (--pipeline)");
+    };
+
+    let bundle = match load_native_actions_from_root(Path::new(&pipeline_dir), machine.as_deref()) {
+        Ok(b) => b,
+        Err(e) => return failure(json_mode, "actions", &e.to_string()),
+    };
+
+    let mut services_set = BTreeSet::new();
+    for entry in &bundle.abilities.entries {
+        for svc in &entry.first {
+            services_set.insert(svc.clone());
+        }
+    }
+    for model_map in bundle.abilities.models.values() {
+        for svc in model_map.keys() {
+            services_set.insert(svc.clone());
+        }
+    }
+    let services: Vec<String> = services_set.into_iter().collect();
+    let models_configured =
+        usize::from(bundle.fleet_models.qwen.is_some()) + bundle.fleet_models.claudeapi.len();
+
+    if json_mode {
+        println!(
+            "{}",
+            json!({
+                "ok": true,
+                "canonical_machine": bundle.canonical_machine,
+                "default_window": bundle.windows.default_window,
+                "service_windows": bundle.windows.service_windows,
+                "machine_windows": bundle.windows.machine_windows,
+                "services": services,
+                "models_configured": models_configured,
+            })
+        );
+    } else {
+        let machine_label = bundle.canonical_machine.as_deref().unwrap_or("none");
+        println!(
+            "machine={machine_label} default_window={} services={} models_configured={models_configured}",
+            bundle.windows.default_window,
+            services.join(",")
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_window(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut config_path: Option<String> = None;
+    let mut service: Option<String> = None;
+    let mut machine: Option<String> = None;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--config" => {
+                let Ok(v) = take_val(args, &mut i, "--config", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut config_path, v, "--config", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--config=") => {
+                let v = &arg["--config=".len()..];
+                if let Err(code) = set_once(&mut config_path, v, "--config", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--service" => {
+                let Ok(v) = take_val(args, &mut i, "--service", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut service, v, "--service", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--service=") => {
+                let v = &arg["--service=".len()..];
+                if let Err(code) = set_once(&mut service, v, "--service", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--machine" => {
+                let Ok(v) = take_val(args, &mut i, "--machine", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--machine=") => {
+                let v = &arg["--machine=".len()..];
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(config_path), Some(service)) = (config_path, service) else {
+        return usage_error(
+            json_mode,
+            "missing required flags for window (--config, --service)",
+        );
+    };
+    if !KNOWN_SERVICES.contains(&service.as_str()) {
+        return usage_error(
+            json_mode,
+            &format!(
+                "unknown service '{service}' (expected one of {})",
+                KNOWN_SERVICES.join(", ")
+            ),
+        );
+    }
+
+    let raw = match fs::read_to_string(&config_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "window",
+                &format!("failed to read '{config_path}': {e}"),
+            )
+        }
+    };
+    let cfg: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => return failure(json_mode, "window", &format!("invalid config JSON: {e}")),
+    };
+    let windows = match parse_live_context_windows(&cfg) {
+        Ok(w) => w,
+        Err(e) => return failure(json_mode, "window", &e.to_string()),
+    };
+    let window_tokens = windows.window_for(&service, machine.as_deref());
+
+    if json_mode {
+        println!(
+            "{}",
+            json!({
+                "ok": true,
+                "service": service,
+                "machine": machine,
+                "window_tokens": window_tokens,
+            })
+        );
+    } else {
+        let machine_label = machine.as_deref().unwrap_or("none");
+        println!("service={service} machine={machine_label} window_tokens={window_tokens}");
+    }
+    ExitCode::SUCCESS
 }

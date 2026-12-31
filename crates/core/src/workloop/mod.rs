@@ -22,6 +22,7 @@ pub mod readiness;
 pub mod run;
 pub mod sky_readiness;
 pub mod symbols;
+pub mod wall_clock;
 
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +57,11 @@ pub use run::{
 pub use symbols::{
     check_symbol_fence, extract_exported_symbols, ExportedSymbol, SymbolFence, SymbolViolation,
     SymbolViolationKind,
+};
+pub use wall_clock::{
+    assess_unverified_merge_gate, clock_budget_for_size, evaluate_turn_clock, TurnClockBudget,
+    TurnClockPolicy, TurnClockVerdict, UnverifiedMergeAssessment, EASY_QUIET_SECS, EASY_WALL_SECS,
+    HARD_QUIET_SECS, HARD_WALL_SECS, MEDIUM_QUIET_SECS, MEDIUM_WALL_SECS,
 };
 
 /// A single locked verification check defined for a star before the build starts.
