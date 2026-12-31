@@ -1,6 +1,6 @@
 use switchboard_core::github::{Issue, PullRequest, RepoSnapshot};
 use switchboard_core::sky::prompt_panel::{
-    build_project_prompt_packet, DEFAULT_PROMPT_PANEL_MAX_BYTES, PromptPanelInput,
+    build_project_prompt_packet, PromptPanelInput, DEFAULT_PROMPT_PANEL_MAX_BYTES,
 };
 use switchboard_core::sky::universe::{CelestialBody, CelestialStage};
 use switchboard_core::CoreError;
