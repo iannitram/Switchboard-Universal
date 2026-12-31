@@ -1,0 +1,29 @@
+{
+  "id": "workloop-cli-faces",
+  "what": "CLI faces for switchboard workloop readiness, backlog, packet, and replay with --json support.",
+  "expectations": [
+    "Expose switchboard workloop readiness, backlog, packet, and replay in switchboard-cli and faces::REGISTRY.",
+    "Return exit code 0 on passing replay fixtures, 1 on failing fixtures or runtime errors, and 2 on usage errors.",
+    "Keep MCP tool registrations unchanged while updating CLI USAGE coverage."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_workloop.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/workloop_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test workloop_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_workloop.rs"
+  ]
+}

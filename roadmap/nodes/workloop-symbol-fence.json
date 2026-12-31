@@ -1,0 +1,26 @@
+{
+  "id": "workloop-symbol-fence",
+  "what": "Symbol fence verifier that extracts exported Rust and TypeScript/TSX symbols and catches removed protected exports or unauthorized additions.",
+  "expectations": [
+    "Strip line comments, block comments, and string literals before scanning exports.",
+    "Flag removed protected symbols (or all prior exports when protected_symbols is empty).",
+    "Enforce allowed_new_symbols when specified while permitting private helper functions."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/symbols.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_symbol_fence.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-symbol-fence",
+      "cmd": "cargo test -p switchboard-core --test workloop_symbol_fence"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/symbols.rs"
+  ]
+}
