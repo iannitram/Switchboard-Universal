@@ -1,0 +1,29 @@
+{
+  "id": "fleet-native-cli-faces",
+  "what": "CLI faces for switchboard fleet-native budget, allow, pick, and classify over pure-Rust fleet_native.",
+  "expectations": [
+    "Expose switchboard fleet-native budget, allow, pick, and classify with --json support.",
+    "Preserve exit code 75 on braked allow checks and exit codes 3, 4, and 5 with JSON stdout on pick checks.",
+    "Register fleet-native in CLI USAGE and faces::REGISTRY while keeping MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_fleet_native.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/fleet_native_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-native-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test fleet_native_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_fleet_native.rs"
+  ]
+}

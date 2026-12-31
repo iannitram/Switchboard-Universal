@@ -212,6 +212,11 @@ nodes:
 - fleet-rust-ghq-throttle: Pure-Rust throttled GitHub create queue with keyed deduplication and secondary rate-limit requeue (feature: fleet-rust, type: build, size: medium, kind: state, after: craft-atomic)
 - fleet-rust-pick-classify: Pure-Rust fleet job picker honouring IT-3 never_on exclusions and AUTO-9 done-card failure classifier (feature: fleet-rust, type: build, size: medium, kind: pure-fn, after: loadouts-fleet-routing)
 - plugins-cli-faces: CLI faces for switchboard plugins validate and switchboard plugins list with role and worktree filtering (feature: plugins, type: build, size: medium, kind: wiring, after: plugins-manifest-registry)
+- dashboard-parity-retirement-gate: Six-surface dashboard parity auditor and dated owner-approval retirement gate requiring strix-halo first (feature: dashboard, type: build, size: medium, kind: pure-fn, after: loadouts-fleet-routing)
+- gamification-plugin-engine: Declarative Constellation Quests plugin manifest and deterministic star streak, XP and badge engine (feature: gamification, type: build, size: medium, kind: pure-fn, after: plugins-manifest-registry)
+- caldav-vtodo-reader: Pure-Rust RFC 5545 VTODO directory reader and locked completion writer implementing waiting::CalDav with zero stored credentials (feature: waiting, type: build, size: medium, kind: state, after: craft-atomic)
+- relay-cli-faces: CLI faces for switchboard relay ping-check and switchboard relay pull-dry enforcing ADR 0001 (feature: relay, type: build, size: medium, kind: wiring, after: relay-wake-pull)
+- fleet-native-cli-faces: CLI faces for switchboard fleet-native budget, allow, pick and classify preserving exit codes 75 and 3/4/5 (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-budget-pace fleet-rust-pick-classify)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -225,7 +230,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 52** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 57** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -281,6 +286,11 @@ Waves **1 to 52** are built across the roadmap graph below: Waves 1 to 17 comple
 | 50 | Done | `fleet_native::ghq` pure-Rust throttled GitHub create queue (`GH-4`) with keyed deduplication and `429` requeue | `fleet-rust-ghq-throttle` | completed |
 | 51 | Done | `fleet_native::pick` pure-Rust `never_on`/`not_on` job picker (`IT-3`) and done-card failure classifier (`AUTO-9`) | `fleet-rust-pick-classify` | completed |
 | 52 | Done | `switchboard plugins` CLI faces (`validate`, `list`) with role and worktree MCP filtering | `plugins-cli-faces` | completed |
+| 53 | Done | `dashboard` six-surface parity auditor and dated (`> 2026-11-08`) owner-approval retirement gate | `dashboard-parity-retirement-gate` | completed |
+| 54 | Done | `gamification` declarative plugin manifest and deterministic star streak, XP, and badge engine | `gamification-plugin-engine` | completed |
+| 55 | Done | `caldav` pure-Rust RFC 5545 `VTODO` directory reader and completion writer (`WAIT-1`, `WAIT-2`, `U7`) | `caldav-vtodo-reader` | completed |
+| 56 | Done | `switchboard relay` CLI faces (`ping-check`, `pull-dry`) enforcing ADR 0001 commandless wake-then-pull | `relay-cli-faces` | completed |
+| 57 | Done | `switchboard fleet-native` CLI faces (`budget`, `allow`, `pick`, `classify`) over pure-Rust `fleet_native` | `fleet-native-cli-faces` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

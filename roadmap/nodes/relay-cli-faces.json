@@ -1,0 +1,29 @@
+{
+  "id": "relay-cli-faces",
+  "what": "CLI faces for switchboard relay ping-check and switchboard relay pull-dry enforcing ADR 0001.",
+  "expectations": [
+    "Validate commandless wake pings and timestamp skew windows via switchboard relay ping-check.",
+    "Simulate ADR 0001 wake-then-pull job gating via switchboard relay pull-dry without spawning processes.",
+    "Register relay in CLI USAGE and faces::REGISTRY while keeping MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_relay.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/relay_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "relay-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test relay_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_relay.rs"
+  ]
+}

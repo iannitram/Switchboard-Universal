@@ -1,0 +1,26 @@
+{
+  "id": "gamification-plugin-engine",
+  "what": "Declarative gamification plugin manifest and deterministic star streak, XP, and badge engine built on plugins.",
+  "expectations": [
+    "Produce a valid PluginManifest that passes validate_manifest without shadowing core views, commands, or role-free MCP tools.",
+    "Deduplicate replayed star closure events and compute exact multi-day streaks across month and year boundaries.",
+    "Award deterministic XP, levels, and badges for closed stars, local Qwen turns, and first-pass reviews."
+  ],
+  "files_allowed": [
+    "crates/core/src/gamification.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/gamification_plugin.rs"
+  ],
+  "verify": [
+    {
+      "name": "gamification-plugin-engine",
+      "cmd": "cargo test -p switchboard-core --test gamification_plugin"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/gamification.rs"
+  ]
+}

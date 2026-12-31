@@ -1,0 +1,26 @@
+{
+  "id": "caldav-vtodo-reader",
+  "what": "Pure-Rust RFC 5545 VTODO directory reader and completion writer implementing waiting::CalDav with zero stored credentials.",
+  "expectations": [
+    "Parse folded RFC 5545 VTODO entries, property parameters, and escaped text without external crates.",
+    "Implement waiting::CalDav open_tasks and atomic locked mark_done interoperating with from_caldav and tick_caldav.",
+    "Store zero credentials on disk in compliance with U7 and R34."
+  ],
+  "files_allowed": [
+    "crates/core/src/caldav.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/caldav_vtodo.rs"
+  ],
+  "verify": [
+    {
+      "name": "caldav-vtodo-reader",
+      "cmd": "cargo test -p switchboard-core --test caldav_vtodo"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/caldav.rs"
+  ]
+}

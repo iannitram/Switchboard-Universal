@@ -1,0 +1,26 @@
+{
+  "id": "dashboard-parity-retirement-gate",
+  "what": "Fleet dashboard parity auditor across all six Switchboard surfaces and dated owner-approval retirement gate.",
+  "expectations": [
+    "Audit Sky, Waiting, Reports, Budget, Loadout, and Frontdoor parity, staleness, and blocking gaps.",
+    "Refuse retirement without explicit owner re-confirmation dated strictly after 2026-11-08.",
+    "Require strix-halo parity before allowing retirement on other machines or everywhere."
+  ],
+  "files_allowed": [
+    "crates/core/src/dashboard.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/dashboard_parity.rs"
+  ],
+  "verify": [
+    {
+      "name": "dashboard-parity-retirement-gate",
+      "cmd": "cargo test -p switchboard-core --test dashboard_parity"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/dashboard.rs"
+  ]
+}
