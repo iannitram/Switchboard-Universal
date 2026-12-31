@@ -1,0 +1,30 @@
+{
+  "id": "workloop-backlog-progress",
+  "what": "Implement workloop::backlog (dependency-ordered ready stars via sky::chain with locked-check readiness and one-star-per-repo cap) and workloop::progress (deterministic worktree fingerprint and 2-unchanged-turn StallGuard persisted via state_file).",
+  "expectations": [
+    "backlog orders unblocked ready stars deterministically, rejects stars missing locked checks or files_allowed, and caps active stars at one per repo",
+    "hash_worktree computes a deterministic tree digest excluding .git, target and node_modules",
+    "StallGuard persists unchanged-turn streaks across restarts and triggers Stalled after 2 unchanged turns"
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/mod.rs",
+    "crates/core/src/workloop/backlog.rs",
+    "crates/core/src/workloop/progress.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_backlog_progress.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-backlog-progress",
+      "cmd": "cargo test -p switchboard-core --test workloop_backlog_progress"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/mod.rs",
+    "crates/core/src/workloop/backlog.rs",
+    "crates/core/src/workloop/progress.rs"
+  ]
+}

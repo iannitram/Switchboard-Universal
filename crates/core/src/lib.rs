@@ -42,5 +42,6 @@ pub mod sky;
 pub mod state_file;
 pub mod unit;
 pub mod waiting;
+pub mod workloop;
 
 pub use error::{CoreError, ErrorBody, ErrorCode};

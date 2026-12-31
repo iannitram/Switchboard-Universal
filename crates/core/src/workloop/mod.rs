@@ -1,0 +1,66 @@
+//! `workloop`: unattended per-star build loop (`docs/work-loop.md`, `local-only`, after 1.0).
+//!
+//! Runs stars in dependency order where every builder turn starts with a fresh-context catch-up
+//! packet built by code to the probed model window. The harness—never the builder—runs every
+//! locked check, records three-valued results (`Good`, `Passed`, `NotGood`, `Unverified`), checks
+//! `files_allowed`, writes the handoff from objective facts, and enforces the stall guard and
+//! persisted caps.
+//!
+//! No module under `workloop/` spawns raw shell processes directly; builder turns and check runs
+//! execute through caller-supplied traits (`TurnExecutor`, `CheckRunner`, `BudgetGate`,
+//! `TurnRouter`) backed by `FleetBridge`.
+
+pub mod backlog;
+pub mod handoff;
+pub mod judge;
+pub mod packet;
+pub mod progress;
+pub mod run;
+
+use serde::{Deserialize, Serialize};
+
+pub use backlog::{next_per_repo, plan_backlog, BacklogPlan, ReadinessGap};
+pub use handoff::{build_handoff, DiffStat, HandoffInput, HandoffRecord, HandoffStore};
+pub use judge::{
+    check_file_fence, judge_round, CheckExecution, CheckOutcome, CheckRunner, CheckValue,
+    FenceViolation, RoundJudgment,
+};
+pub use packet::{
+    build_catch_up_packet, extract_code_map_snippet, CatchUpPacket, PacketError, PacketInputs,
+    CHARS_PER_TOKEN, DEFAULT_WINDOW_SHARE_DEN, DEFAULT_WINDOW_SHARE_NUM,
+};
+pub use progress::{hash_worktree, ProgressVerdict, StallGuard, StallState, MAX_UNCHANGED_TURNS};
+pub use run::{
+    BudgetGate, ModelPick, ParkReason, StarDriver, StarOutcome, StarRunState, TurnExecutor,
+    TurnResult, TurnRouter, WorkloopCaps,
+};
+
+/// A single locked verification check defined for a star before the build starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockedCheck {
+    pub name: String,
+    pub command: String,
+    pub required_for_good: bool,
+}
+
+/// Full specification of one star entering the work loop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StarSpec {
+    pub repo: String,
+    pub issue: u64,
+    pub node_id: Option<String>,
+    pub title: String,
+    pub size: String,
+    pub brief: String,
+    pub files_allowed: Vec<String>,
+    pub locked_test_files: Vec<String>,
+    pub code_map_modules: Vec<String>,
+    pub checks: Vec<LockedCheck>,
+}
+
+impl StarSpec {
+    /// Canonical identifier in `<repo>#<issue>` form.
+    pub fn star_id(&self) -> String {
+        format!("{}#{}", self.repo, self.issue)
+    }
+}

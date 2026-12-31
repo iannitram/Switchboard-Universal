@@ -1,0 +1,25 @@
+{
+  "id": "workloop-handoff",
+  "what": "Implement workloop::handoff so the harness writes and persists objective per-turn HandoffRecords (files changed, diff stat, three-valued check standings, failing tails, open unknowns, bounded model closing notes) on disk.",
+  "expectations": [
+    "build_handoff records objective files_changed, DiffStat, check standings, fence violations, failing tails, and bounds untrusted model closing lines",
+    "HandoffStore saves and reloads per-star HandoffRecords atomically via state_file",
+    "HandoffRecord::render produces deterministic text for cold fresh-context turns"
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/handoff.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_handoff.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-handoff",
+      "cmd": "cargo test -p switchboard-core --test workloop_handoff"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/handoff.rs"
+  ]
+}

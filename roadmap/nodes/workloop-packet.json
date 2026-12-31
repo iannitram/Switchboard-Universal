@@ -1,0 +1,25 @@
+{
+  "id": "workloop-packet",
+  "what": "Implement workloop::packet to assemble fresh-context catch-up packets within a probed context-window share without trimming the star brief, sharing link and open-question verification with frontdoor::packet.",
+  "expectations": [
+    "build_catch_up_packet refuses with PacketError::BriefExceedsBudget instead of trimming Section 1 when the star brief exceeds the probed window budget",
+    "Round 0 packets keep the same 6-section prompt shape with standing, handoff, and failing-output sections empty",
+    "Failing output tails trim cleanly to fit the remaining byte budget and open unknowns/links are verified via frontdoor::packet helpers"
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/packet.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_packet.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-packet",
+      "cmd": "cargo test -p switchboard-core --test workloop_packet"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/packet.rs"
+  ]
+}
