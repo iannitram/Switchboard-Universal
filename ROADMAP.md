@@ -222,6 +222,11 @@ nodes:
 - workloop-sky-readiness-pricing: Sky star readiness badge annotator and longest blocking chain Qwen vs cloud cost estimator (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-readiness-brief)
 - fleet-rust-ledger-cards: Lock-guarded native machine ledger JSONL writer and atomic jobs/done card store (feature: fleet-rust, type: build, size: medium, kind: state, after: fleet-rust-pick-classify)
 - fleet-native-ghq-ledger-cli: CLI subcommands for switchboard fleet-native ghq-enqueue, ghq-claim and card-record (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-ghq-throttle fleet-rust-ledger-cards fleet-native-cli-faces)
+- platforms-service-autostart: Pure-Rust logon autostart service descriptor generator for headless switchboard relay across Linux, macOS and Windows (feature: platforms, type: build, size: medium, kind: pure-fn, after: platforms-mac-win-seams relay-cli-faces)
+- webhooks-incremental-apply: Incremental GitHub webhook payload applier over RepoSnapshot emitting shared fleet-state tree edits (feature: webhooks, type: build, size: medium, kind: state, after: webhooks-shared-snapshot)
+- chat-sync-lease-publisher: Batch chat thread discovery, bidirectional reconciliation and leased fleet-state publisher (feature: chat-sync, type: build, size: medium, kind: state, after: chat-sync-fleet-state)
+- loadouts-heartbeat-publisher: Remote loadout hydrator and 60-second heartbeat tick publisher with 180-second silence eviction (feature: loadouts, type: build, size: medium, kind: state, after: loadouts-fleet-routing)
+- dashboard-cli-faces: CLI faces for switchboard dashboard parity and retire-check over the dated owner-approval retirement gate (feature: dashboard, type: build, size: medium, kind: wiring, after: dashboard-parity-retirement-gate)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -235,7 +240,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 62** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 67** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -301,6 +306,11 @@ Waves **1 to 62** are built across the roadmap graph below: Waves 1 to 17 comple
 | 60 | Done | `workloop` Sky star readiness badge annotator and longest-chain Qwen vs cloud cost estimator (`SKY-7`) | `workloop-sky-readiness-pricing` | completed |
 | 61 | Done | `fleet-rust` locked machine ledger JSONL writer and collision-free atomic `jobs/done` card store (`U9`) | `fleet-rust-ledger-cards` | completed |
 | 62 | Done | `switchboard fleet-native` CLI subcommands (`ghq-enqueue`, `ghq-claim`, `card-record`) | `fleet-native-ghq-ledger-cli` | completed |
+| 63 | Done | `platforms` logon autostart service descriptor generator for headless `switchboard relay` (`systemd`, `launchd`, Windows Task XML) | `platforms-service-autostart` | completed |
+| 64 | Done | `webhooks` incremental `RepoSnapshot` event applier resetting PR `ci_on_head` on SHA updates and closing merged-PR issues | `webhooks-incremental-apply` | completed |
+| 65 | Done | `chat-sync` batch thread discovery, bidirectional merge, and single-transaction `LeaseStore` publisher | `chat-sync-lease-publisher` | completed |
+| 66 | Done | `loadouts` remote loadout hydrator and 60-second heartbeat tick publisher with 180-second silence eviction | `loadouts-heartbeat-publisher` | completed |
+| 67 | Done | `switchboard dashboard` CLI faces (`parity`, `retire-check`) enforcing post-2026-11-08 owner approval | `dashboard-cli-faces` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 
