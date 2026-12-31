@@ -207,6 +207,11 @@ nodes:
 - relay-wake-pull: Headless wake-then-pull relay protocol enforcing ADR 0001 commandless pings and actions.json checks (feature: relay, type: build, size: medium, kind: state, after: loadouts-fleet-routing)
 - webhooks-shared-snapshot: Pure-Rust GitHub webhook HMAC-SHA256 verifier, event filter, nightly backfill and shared snapshot export (feature: webhooks, type: build, size: medium, kind: state, after: fleet-state-lease-tx)
 - plugins-manifest-registry: Declarative plugin manifest validator and sandboxed extension registry enforcing core-shadow and MCP worktree guards (feature: plugins, type: build, size: medium, kind: pure-fn, after: none)
+- platforms-mac-win-seams: Mac and Windows extended loadout probes, bundle descriptors and R34 owner-approved keychain command specs (feature: platforms, type: build, size: medium, kind: pure-fn, after: cli-setup-doctor)
+- fleet-rust-budget-pace: Pure-Rust native fleet pool pace evaluator, burn-down override and AUTO-1 exit-75 spend gate (feature: fleet-rust, type: build, size: medium, kind: pure-fn, after: quota-lock-backoff)
+- fleet-rust-ghq-throttle: Pure-Rust throttled GitHub create queue with keyed deduplication and secondary rate-limit requeue (feature: fleet-rust, type: build, size: medium, kind: state, after: craft-atomic)
+- fleet-rust-pick-classify: Pure-Rust fleet job picker honouring IT-3 never_on exclusions and AUTO-9 done-card failure classifier (feature: fleet-rust, type: build, size: medium, kind: pure-fn, after: loadouts-fleet-routing)
+- plugins-cli-faces: CLI faces for switchboard plugins validate and switchboard plugins list with role and worktree filtering (feature: plugins, type: build, size: medium, kind: wiring, after: plugins-manifest-registry)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -220,7 +225,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 47** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 52** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -271,6 +276,11 @@ Waves **1 to 47** are built across the roadmap graph below: Waves 1 to 17 comple
 | 45 | Done | `relay` ADR 0001 wake-then-pull protocol, nonce/skew inbox, and `AbilitiesIndex` job gate | `relay-wake-pull` | completed |
 | 46 | Done | `github::webhooks` pure-Rust SHA-256/HMAC-SHA256 verifier, Funnel path receiver, and shared snapshot backfill | `webhooks-shared-snapshot` | completed |
 | 47 | Done | `plugins` declarative manifest validator and extension registry enforcing `CORE-3` and `MCP-1`/`MCP-3` guards | `plugins-manifest-registry` | completed |
+| 48 | Done | `platforms_ext` Mac and Windows extended loadout probes, bundle descriptors, and `R34` keychain command specs | `platforms-mac-win-seams` | completed |
+| 49 | Done | `fleet_native::budget` pure-Rust pool pace evaluator, burn-down override, and `AUTO-1` exit-75 spend gate | `fleet-rust-budget-pace` | completed |
+| 50 | Done | `fleet_native::ghq` pure-Rust throttled GitHub create queue (`GH-4`) with keyed deduplication and `429` requeue | `fleet-rust-ghq-throttle` | completed |
+| 51 | Done | `fleet_native::pick` pure-Rust `never_on`/`not_on` job picker (`IT-3`) and done-card failure classifier (`AUTO-9`) | `fleet-rust-pick-classify` | completed |
+| 52 | Done | `switchboard plugins` CLI faces (`validate`, `list`) with role and worktree MCP filtering | `plugins-cli-faces` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

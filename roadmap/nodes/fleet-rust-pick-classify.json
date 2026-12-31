@@ -1,0 +1,26 @@
+{
+  "id": "fleet-rust-pick-classify",
+  "what": "Pure-Rust fleet job picker honouring IT-3 never_on exclusions and AUTO-9 done-card failure classifier.",
+  "expectations": [
+    "Exclude never_on machines at all hours using canonicalized machine aliases and not_on machines during quiet hours.",
+    "Preserve structured exit codes 0 (Picked), 3 (NoBudget), 4 (EmptyQueue), and 5 (UnmetNeeds).",
+    "Classify done cards by outcome and failure_mode into CleanPass, FleetError, or CodingFailure."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/pick.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_pick.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-pick-classify",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_pick"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/pick.rs"
+  ]
+}

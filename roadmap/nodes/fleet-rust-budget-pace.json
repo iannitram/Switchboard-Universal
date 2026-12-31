@@ -1,0 +1,28 @@
+{
+  "id": "fleet-rust-budget-pace",
+  "what": "Pure-Rust native fleet budget pace evaluator and AUTO-1 exit-75 spend gate.",
+  "expectations": [
+    "Compute linear window pace, delta, stale reading suppression, burn-down overrides, and 5-hour pace brakes.",
+    "Return exit code 75 from allow_spend whenever a pool is braked or over its 5-hour pace.",
+    "Reject non-finite, negative, or malformed pool window configurations and readings."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/mod.rs",
+    "crates/core/src/fleet_native/budget.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_budget.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-budget-pace",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_budget"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/mod.rs",
+    "crates/core/src/fleet_native/budget.rs"
+  ]
+}

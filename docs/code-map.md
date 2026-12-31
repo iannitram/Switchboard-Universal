@@ -70,6 +70,12 @@ modules:
 - relay-wake-pull: crates/core/src/relay.rs (present)
 - webhooks-shared-snapshot: crates/core/src/github/webhooks.rs (present)
 - plugins-manifest-registry: crates/core/src/plugins.rs (present)
+- platforms-mac-win-seams: crates/core/src/platforms_ext.rs (present)
+- fleet-rust-budget-pace: crates/core/src/fleet_native/mod.rs (present)
+- fleet-rust-budget-pace: crates/core/src/fleet_native/budget.rs (present)
+- fleet-rust-ghq-throttle: crates/core/src/fleet_native/ghq.rs (present)
+- fleet-rust-pick-classify: crates/core/src/fleet_native/pick.rs (present)
+- plugins-cli-faces: crates/cli/src/cli_plugins.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -78,7 +84,8 @@ modules:
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,plugins,relay,loadouts,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,platforms_ext,plugins,relay,loadouts,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/fleet_native/           budget, ghq, pick
   src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,budget,backup,backup_run,it}.rs
@@ -160,6 +167,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-platform
 `crates/core/src/platform.rs` · present · The R04 seams (see Platforms above): `current_os`, `python_launcher`, `default_dev_root`, `default_nextcloud_dir`, `loadout_probes`, `TokenStore`.
+`crates/core/src/platforms_ext.rs` · present · Mac and Windows extended loadout probes (`extended_loadout_probes`), AppImage/dmg/nsis bundle specs (`bundle_spec_for`), and `R34` owner-approved keychain command specs (`keychain_read_spec`, `keychain_store_spec`).
 
 ### core-clock, core-error, core-error-code
 `crates/core/src/clock.rs` · present · The injected clock the poll, reading ages and the weekly run tell time by: `Clock`, `SystemClock`, `FixedClock`.
@@ -182,6 +190,10 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/loadouts.rs` · present · Multi-machine loadout registry (`LoadoutRegistry`, `MachineLoadout`), 3-minute silence eviction (`SILENCE_DROP_SECONDS`), and needs-matched fleet routing (`match_machines_for_needs`).
 `crates/core/src/relay.rs` · present · ADR 0001 wake-then-pull relay protocol: commandless `WakePing` parser (`parse_wake_ping`), skew/replay `WakeInbox`, and `AbilitiesIndex`-checked job dispatcher (`handle_wake_and_pull`).
 `crates/core/src/plugins.rs` · present · Declarative plugin manifest validator (`validate_manifest`, `CORE_VIEWS`) and extension registry (`PluginRegistry`) enforcing `CORE-3`, `MCP-1`/`MCP-2` role gates, and `MCP-3` job-worktree stripping.
+`crates/core/src/fleet_native/mod.rs` · present · Pure-Rust native fleet port modules (`budget`, `ghq`, `pick`) supporting `fleet-rust` without spawning Python subprocesses.
+`crates/core/src/fleet_native/budget.rs` · present · Pure-Rust pool budget pace evaluator (`evaluate_pool_pace`, `evaluate_fleet_budget`) with stale suppression, burn-down overrides, and `AUTO-1` exit-75 spend gate (`allow_spend`).
+`crates/core/src/fleet_native/ghq.rs` · present · Pure-Rust throttled GitHub create queue (`GhqStore`, `GH-4`) with `FileLock`-guarded keyed deduplication, monotonic spacing, and secondary rate-limit requeue.
+`crates/core/src/fleet_native/pick.rs` · present · Pure-Rust fleet job picker (`pick_next_job`, `IT-3` `never_on` and quiet-hours `not_on`) returning exit codes `0`/`3`/`4`/`5`, and `AUTO-9` done-card classifier (`classify_done_card`).
 
 ### github
 `crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the eight github modules and re-exports the snapshot types.
@@ -392,7 +404,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `spec status`/`step`, `waiting`, `score` and `workloop`, hands other commands to `cli.rs`, and serves MCP.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `spec status`/`step`, `waiting`, `score`, `workloop` and `plugins`, hands other commands to `cli.rs`, and serves MCP.
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, and `USAGE`.
 `crates/cli/src/setup.rs` · present · Transactional `switchboard setup` (MCP client config plan, diff, backup, atomic write, re-read validation and rollback via `platform::mcp_client_paths`) and `switchboard doctor` stdio check.
 `crates/cli/src/cli_roadmap.rs` · present · CLI faces for `switchboard roadmap` (`lint`, `units`, `wire` and `drift`) over `roadmap::{lint,graph,units,drift}`, `sky::features` and `SnapshotStore`.
@@ -401,6 +413,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_score.rs` · present · CLI faces for `switchboard waiting` (`list`, `answer` with `sync_approval_line`) and `switchboard score` (`sample` persisted via `ScoreStore`, and `list`).
 `crates/cli/src/cli_runner.rs` · present · CLI faces for `switchboard spec status` and `switchboard spec step` (with `--dry-run` and `--var` `StepContext` interpolation) over `StateStore`, `RunnerItems`, `OwnerSteps` and `Engine`.
 `crates/cli/src/cli_workloop.rs` · present · CLI faces for `switchboard workloop` (`readiness`, `backlog`, `packet` and `replay`) over `workloop::{readiness,backlog,queue,packet,outer}`.
+`crates/cli/src/cli_plugins.rs` · present · CLI faces for `switchboard plugins` (`validate` and `list`) over `plugins::{validate_manifest,PluginRegistry}` with `MCP-1` to `MCP-3` role and job-worktree filtering.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp

@@ -1,0 +1,26 @@
+{
+  "id": "fleet-rust-ghq-throttle",
+  "what": "Pure-Rust throttled GitHub create queue (GH-4) with keyed deduplication and secondary rate-limit requeue.",
+  "expectations": [
+    "Persist pending and completed queue keys under a single FileLock via state_file.",
+    "Space consecutive enqueued GitHub creates monotonically by min_spacing_secs across batch bursts.",
+    "Requeue secondary-rate-limited items without dropping items or failing jobs."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/ghq.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_ghq.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-ghq-throttle",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_ghq"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/ghq.rs"
+  ]
+}

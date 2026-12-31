@@ -1,0 +1,29 @@
+{
+  "id": "plugins-cli-faces",
+  "what": "CLI faces for switchboard plugins validate and switchboard plugins list with role and worktree filtering.",
+  "expectations": [
+    "Expose switchboard plugins validate and list in switchboard-cli and faces::REGISTRY.",
+    "Filter visible plugin MCP tools by caller role and job-worktree restrictions (MCP-1 to MCP-3).",
+    "Return exit code 0 on valid runs, 1 on validation or I/O errors, and 2 on usage errors."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_plugins.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/plugins_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "plugins-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test plugins_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_plugins.rs"
+  ]
+}
