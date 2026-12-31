@@ -1,0 +1,26 @@
+{
+  "id": "webhooks-delivery-dedup-sync",
+  "what": "Persistent X-GitHub-Delivery replay deduplicator and leased fleet-state webhook publisher.",
+  "expectations": [
+    "Validate delivery IDs and verify webhook path and HMAC signature before touching the delivery ledger.",
+    "Reject replayed delivery IDs across store reloads with FIFO retention capped at max_entries.",
+    "Apply webhook payloads to a cloned RepoSnapshot and commit via LeaseStore before recording delivery IDs."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/webhooks_sync.rs",
+    "crates/core/src/github/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/github_webhooks_sync.rs"
+  ],
+  "verify": [
+    {
+      "name": "webhooks-delivery-dedup-sync",
+      "cmd": "cargo test -p switchboard-core --test github_webhooks_sync"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/webhooks_sync.rs"
+  ]
+}

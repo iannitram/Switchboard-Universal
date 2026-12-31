@@ -17,6 +17,7 @@ pub mod cli_roadmap;
 pub mod cli_runner;
 pub mod cli_score;
 pub mod cli_unit;
+pub mod cli_webhooks;
 pub mod cli_workloop;
 pub mod mcp;
 pub mod setup;
@@ -298,6 +299,7 @@ fn main() -> ExitCode {
                 cli_dashboard::command,
                 cli_caldav::command,
                 cli_quests::command,
+                cli_webhooks::command,
             ] {
                 if let Some(code) = handler(&argv) {
                     return code;

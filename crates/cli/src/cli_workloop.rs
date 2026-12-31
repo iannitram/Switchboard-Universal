@@ -1,22 +1,28 @@
-//! CLI faces for `switchboard workloop` (`readiness`, `backlog`, `packet`, `replay`).
+//! CLI faces for `switchboard workloop` (`readiness`, `backlog`, `packet`, `replay`, `prep`, `sky-pricing`).
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde::de::DeserializeOwned;
 use switchboard_core::error::{CoreError, ErrorBody, ErrorCode};
 use switchboard_core::github::Issue;
+use switchboard_core::roadmap::graph::SpecFile;
+use switchboard_core::rules::Role;
 use switchboard_core::workloop::backlog::plan_backlog;
 use switchboard_core::workloop::outer::{run_replay_bench, ReplayFixture};
 use switchboard_core::workloop::packet::{
     build_catch_up_packet, extract_code_map_snippet, PacketInputs,
 };
+use switchboard_core::workloop::prep::{compile_prep_star_with_window, PrepNodeInput};
 use switchboard_core::workloop::queue::{
     order_by_prefix, plan_overnight_shift, OvernightShiftWindow,
 };
 use switchboard_core::workloop::readiness::{evaluate_readiness, ReadinessLevel};
+use switchboard_core::workloop::sky_readiness::{
+    annotate_sky_readiness, price_longest_chain, ChainPricingConfig,
+};
 use switchboard_core::workloop::StarSpec;
 
 const DEFAULT_WINDOW_TOKENS: usize = 32_768;
@@ -54,7 +60,7 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
             return Some(emit_usage_error(&msg, json));
         }
         return Some(emit_usage_error(
-            "missing workloop subcommand (expected: readiness, backlog, packet, replay)",
+            "missing workloop subcommand (expected: readiness, backlog, packet, replay, prep, sky-pricing)",
             json,
         ));
     };
@@ -69,9 +75,11 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         "backlog" => Some(cmd_backlog(sub_args, json)),
         "packet" => Some(cmd_packet(sub_args, json)),
         "replay" => Some(cmd_replay(sub_args, json)),
+        "prep" => Some(cmd_prep(sub_args, json)),
+        "sky-pricing" => Some(cmd_sky_pricing(sub_args, json)),
         other => Some(emit_usage_error(
             &format!(
-                "unknown workloop subcommand '{other}' (expected: readiness, backlog, packet, replay)"
+                "unknown workloop subcommand '{other}' (expected: readiness, backlog, packet, replay, prep, sky-pricing)"
             ),
             json,
         )),
@@ -170,8 +178,11 @@ fn validate_role_flag(argv: &[String]) -> Result<(), String> {
                 .get(i + 1)
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty() && !s.starts_with('-'));
-            if val.is_none() {
+            let Some(role) = val else {
                 return Err("flag --role requires a non-empty value".to_string());
+            };
+            if Role::parse(role).is_none() {
+                return Err(format!("invalid --role '{role}'"));
             }
             i += 2;
             continue;
@@ -180,6 +191,9 @@ fn validate_role_flag(argv: &[String]) -> Result<(), String> {
             if val.trim().is_empty() {
                 return Err("flag --role requires a non-empty value".to_string());
             }
+            if Role::parse(val.trim()).is_none() {
+                return Err(format!("invalid --role '{}'", val.trim()));
+            }
         }
         i += 1;
     }
@@ -187,6 +201,7 @@ fn validate_role_flag(argv: &[String]) -> Result<(), String> {
 }
 
 fn validate_subcommand_args(argv: &[String], allowed_value_flags: &[&str]) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -209,6 +224,9 @@ fn validate_subcommand_args(argv: &[String], allowed_value_flags: &[&str]) -> Re
             };
             if !allowed_value_flags.contains(&name) {
                 return Err(format!("unknown flag '{name}'"));
+            }
+            if !seen.insert(name.to_string()) {
+                return Err(format!("duplicate flag '{name}'"));
             }
             match inline_val {
                 Some(v) if !v.is_empty() => i += 1,
@@ -563,4 +581,243 @@ fn cmd_replay(argv: &[String], json: bool) -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+fn validate_node_id(id: &str, label: &str) -> Result<(), CoreError> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        || id.starts_with('-')
+        || id.ends_with('-')
+    {
+        return Err(CoreError::Refused(format!(
+            "invalid {label} node id `{id}`: must be lowercase ASCII [a-z0-9-]"
+        )));
+    }
+    Ok(())
+}
+
+fn check_sibling_node_fences(
+    clone_dir: &Path,
+    node_id: &str,
+    other_nodes_csv: &str,
+    compiled_allowed: &[String],
+    compiled_tests: &[String],
+) -> Result<(), CoreError> {
+    let allowed_set: BTreeSet<&str> = compiled_allowed.iter().map(String::as_str).collect();
+    let test_set: BTreeSet<&str> = compiled_tests.iter().map(String::as_str).collect();
+
+    for raw in other_nodes_csv.split(',') {
+        let other_id = raw.trim();
+        if other_id.is_empty() || other_id == node_id {
+            continue;
+        }
+        validate_node_id(other_id, "sibling")?;
+        let path = clone_dir
+            .join("roadmap")
+            .join("nodes")
+            .join(format!("{other_id}.json"));
+        let raw_spec = fs::read_to_string(&path)
+            .map_err(|e| CoreError::Io(format!("read {}: {e}", path.display())))?;
+        let sibling: SpecFile = serde_json::from_str(&raw_spec)
+            .map_err(|e| CoreError::Parse(format!("parse {}: {e}", path.display())))?;
+
+        for path_str in &sibling.files_allowed {
+            if allowed_set.contains(path_str.as_str()) {
+                return Err(CoreError::Refused(format!(
+                    "overlapping files_allowed fence `{path_str}` between `{node_id}` and `{other_id}`"
+                )));
+            }
+            if test_set.contains(path_str.as_str()) {
+                return Err(CoreError::Refused(format!(
+                    "locked test file `{path_str}` in `{node_id}` overlaps files_allowed in `{other_id}`"
+                )));
+            }
+        }
+        for path_str in &sibling.test_files {
+            if allowed_set.contains(path_str.as_str()) {
+                return Err(CoreError::Refused(format!(
+                    "files_allowed `{path_str}` in `{node_id}` overlaps locked test_files in `{other_id}`"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_prep(argv: &[String], json: bool) -> ExitCode {
+    if let Err(msg) = validate_subcommand_args(
+        argv,
+        &[
+            "--clone",
+            "--node",
+            "--input",
+            "--other-nodes",
+            "--window",
+            "--share-pct",
+        ],
+    ) {
+        return emit_usage_error(&msg, json);
+    }
+    let Some(clone_dir) = flag_value(argv, "--clone") else {
+        return emit_usage_error("missing required flag --clone <dir>", json);
+    };
+    let Some(node_id) = flag_value(argv, "--node") else {
+        return emit_usage_error("missing required flag --node <id>", json);
+    };
+    let Some(input_path) = flag_value(argv, "--input") else {
+        return emit_usage_error("missing required flag --input <file>", json);
+    };
+    let other_nodes = flag_value(argv, "--other-nodes");
+    let window_tokens = match parse_usize_flag(argv, "--window", DEFAULT_WINDOW_TOKENS) {
+        Ok(v) => v,
+        Err(msg) => return emit_usage_error(&msg, json),
+    };
+    let share_pct = match parse_u8_flag(argv, "--share-pct", DEFAULT_SHARE_PCT) {
+        Ok(v) => v,
+        Err(msg) => return emit_usage_error(&msg, json),
+    };
+
+    if let Err(e) = validate_node_id(&node_id, "target") {
+        return emit_core_error(&e, json);
+    }
+    let input: PrepNodeInput = match read_json_file(&input_path) {
+        Ok(v) => v,
+        Err(e) => return emit_core_error(&e, json),
+    };
+    let clone_path = PathBuf::from(&clone_dir);
+    let node_spec_path = clone_path
+        .join("roadmap")
+        .join("nodes")
+        .join(format!("{node_id}.json"));
+    let node_json = match fs::read_to_string(&node_spec_path) {
+        Ok(text) => text,
+        Err(e) => {
+            return emit_core_error(
+                &CoreError::Io(format!("read {}: {e}", node_spec_path.display())),
+                json,
+            );
+        }
+    };
+
+    let compiled =
+        match compile_prep_star_with_window(&input, &node_json, &node_id, window_tokens, share_pct)
+        {
+            Ok(c) => c,
+            Err(e) => return emit_core_error(&e, json),
+        };
+
+    if let Some(ref csv) = other_nodes {
+        if let Err(e) = check_sibling_node_fences(
+            &clone_path,
+            &node_id,
+            csv,
+            &compiled.spec.files_allowed,
+            &compiled.spec.locked_test_files,
+        ) {
+            return emit_core_error(&e, json);
+        }
+    }
+
+    if json {
+        match serde_json::to_string(&compiled) {
+            Ok(encoded) => println!("{encoded}"),
+            Err(e) => return emit_core_error(&CoreError::Parse(e.to_string()), json),
+        }
+    } else {
+        println!(
+            "{}: {:?} ({}/{} bytes, {} allowed, {} checks)",
+            compiled.spec.star_id(),
+            compiled.readiness.level,
+            compiled.readiness.brief_bytes,
+            compiled.readiness.size_cap_bytes,
+            compiled.spec.files_allowed.len(),
+            compiled.spec.checks.len()
+        );
+    }
+
+    ExitCode::SUCCESS
+}
+
+fn cmd_sky_pricing(argv: &[String], json: bool) -> ExitCode {
+    if let Err(msg) = validate_subcommand_args(
+        argv,
+        &["--issues", "--stars", "--code-map", "--pricing", "--window"],
+    ) {
+        return emit_usage_error(&msg, json);
+    }
+    let Some(issues_path) = flag_value(argv, "--issues") else {
+        return emit_usage_error("missing required flag --issues <file>", json);
+    };
+    let Some(stars_path) = flag_value(argv, "--stars") else {
+        return emit_usage_error("missing required flag --stars <file>", json);
+    };
+    let code_map_path = flag_value(argv, "--code-map");
+    let pricing_path = flag_value(argv, "--pricing");
+    let window_tokens = match parse_usize_flag(argv, "--window", DEFAULT_WINDOW_TOKENS) {
+        Ok(v) => v,
+        Err(msg) => return emit_usage_error(&msg, json),
+    };
+
+    let issues: Vec<Issue> = match read_json_file(&issues_path) {
+        Ok(v) => v,
+        Err(e) => return emit_core_error(&e, json),
+    };
+    let stars: Vec<StarSpec> = match read_json_file(&stars_path) {
+        Ok(v) => v,
+        Err(e) => return emit_core_error(&e, json),
+    };
+    let code_map = match code_map_path {
+        Some(path) => match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) => {
+                return emit_core_error(
+                    &CoreError::Io(format!("failed to read '{path}': {e}")),
+                    json,
+                );
+            }
+        },
+        None => String::new(),
+    };
+    let pricing: ChainPricingConfig = match pricing_path {
+        Some(path) => match read_json_file(&path) {
+            Ok(cfg) => cfg,
+            Err(e) => return emit_core_error(&e, json),
+        },
+        None => ChainPricingConfig::default(),
+    };
+
+    let annotations = match annotate_sky_readiness(&issues, &stars, &code_map, window_tokens) {
+        Ok(a) => a,
+        Err(e) => return emit_core_error(&e, json),
+    };
+    let chain_cost = match price_longest_chain(&issues, &stars, &code_map, window_tokens, &pricing)
+    {
+        Ok(c) => c,
+        Err(e) => return emit_core_error(&e, json),
+    };
+
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "annotations": annotations,
+                "chain_cost": chain_cost,
+            })
+        );
+    } else {
+        println!(
+            "annotations={} chain_len={} qwen_hours={:.2} paid_fallback_usd={:.2} (ready={} cloud_or_split={} missing={})",
+            annotations.len(),
+            chain_cost.chain_issues.len(),
+            chain_cost.total_qwen_hours,
+            chain_cost.paid_fallback_usd,
+            chain_cost.local_ready_stars,
+            chain_cost.cloud_or_split_stars,
+            chain_cost.missing_spec_stars
+        );
+    }
+
+    ExitCode::SUCCESS
 }
