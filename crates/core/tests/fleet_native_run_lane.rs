@@ -128,7 +128,7 @@ fn braked_pre_picked_lane_returns_exit_75_or_repicks_when_enabled() {
                 job_id: "org/alpha#42".to_string(),
                 lane: "codex".to_string(),
                 model: "gpt-codex".to_string(),
-            }
+            },
         }
     );
 }

@@ -72,7 +72,10 @@ fn workflow_drive_unit_and_drive_bug_cli_faces() {
     fs::create_dir_all(&data_dir).unwrap();
 
     write_json(&spec_path, &minimal_spec("roadmap-test"));
-    write_json(&outcomes_path, &json!({ "step-1": { "code": 0, "json": {} } }));
+    write_json(
+        &outcomes_path,
+        &json!({ "step-1": { "code": 0, "json": {} } }),
+    );
 
     // Dry-run leaves state_dir untouched.
     let dry_out = bin()
@@ -127,9 +130,9 @@ fn workflow_drive_unit_and_drive_bug_cli_faces() {
     assert!(fs::read_dir(&state_dir).unwrap().count() >= 1);
 
     // Non-dry-run refused inside a job worktree.
-    let wt_dir = dir.join("worktrees").join("job-2");
+    let wt_dir = dir.join("jobs-wt").join("fleet-job-2");
     fs::create_dir_all(&wt_dir).unwrap();
-    fs::write(wt_dir.join(".git"), "gitdir: /tmp/fake\n").unwrap();
+    fs::write(wt_dir.join(".git"), "gitdir: /tmp/fleet-job-2\n").unwrap();
     let refused = bin()
         .current_dir(&wt_dir)
         .args([

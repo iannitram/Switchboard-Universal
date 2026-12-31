@@ -144,12 +144,14 @@ fn set_unique<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String>
 }
 
 fn copy_dir_shallow(src: &Path, dst: &Path) -> Result<(), CoreError> {
-    fs::create_dir_all(dst).map_err(|e| CoreError::Io(format!("mkdir {}: {e}", dst.display())))?;
+    let d_disp = dst.display();
+    fs::create_dir_all(dst).map_err(|e| CoreError::Io(format!("mkdir {d_disp}: {e}")))?;
     if !src.is_dir() {
         return Ok(());
     }
+    let s_disp = src.display();
     let entries =
-        fs::read_dir(src).map_err(|e| CoreError::Io(format!("readdir {}: {e}", src.display())))?;
+        fs::read_dir(src).map_err(|e| CoreError::Io(format!("readdir {s_disp}: {e}")))?;
     for entry in entries {
         let entry = entry.map_err(|e| CoreError::Io(e.to_string()))?;
         let path = entry.path();
@@ -163,7 +165,10 @@ fn copy_dir_shallow(src: &Path, dst: &Path) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn prepare_scratch(state_dir: &Path, data_dir: &Path) -> Result<(PathBuf, PathBuf, PathBuf), CoreError> {
+fn prepare_scratch(
+    state_dir: &Path,
+    data_dir: &Path,
+) -> Result<(PathBuf, PathBuf, PathBuf), CoreError> {
     let seq = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let root = std::env::temp_dir().join(format!("sw-workflow-dry-{pid}-{seq}"));
@@ -200,8 +205,9 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
             i += 1;
         } else if arg == "--role" {
             let next_val = argv.get(i + 1);
-            let next_ok = next_val
-                .filter(|v| !v.trim().is_empty() && !v.starts_with('-') && v.as_str() != "workflow");
+            let next_ok = next_val.filter(|v| {
+                !v.trim().is_empty() && !v.starts_with('-') && v.as_str() != "workflow"
+            });
             let Some(val) = next_ok else {
                 let msg = "switchboard workflow: missing value for --role";
                 return Some(usage_err(json_mode, msg));
@@ -257,7 +263,8 @@ fn cmd_drive(rest: &[String], is_bug: bool, mut json_mode: bool) -> ExitCode {
             i += 1;
         } else if arg == "--dry-run" {
             if dry_run {
-                return usage_err(json_mode, "switchboard workflow: duplicate --dry-run");
+                let msg = "switchboard workflow: duplicate --dry-run";
+                return usage_err(json_mode, msg);
             }
             dry_run = true;
             i += 1;
@@ -402,12 +409,16 @@ fn cmd_drive(rest: &[String], is_bug: bool, mut json_mode: bool) -> ExitCode {
             let disp = p.display();
             let raw = match fs::read_to_string(p) {
                 Ok(s) => s,
-                Err(e) => return core_err(json_mode, &CoreError::Io(format!("read {disp}: {e}"))),
+                Err(e) => {
+                    let err = CoreError::Io(format!("read {disp}: {e}"));
+                    return core_err(json_mode, &err);
+                }
             };
             match serde_json::from_str(&raw) {
                 Ok(m) => m,
                 Err(e) => {
-                    return core_err(json_mode, &CoreError::Parse(format!("parse {disp}: {e}")));
+                    let err = CoreError::Parse(format!("parse {disp}: {e}"));
+                    return core_err(json_mode, &err);
                 }
             }
         }

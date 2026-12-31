@@ -204,7 +204,8 @@ fn validate_screenshot_rel(raw: &str, scenes_dir: Option<&Path>) -> Result<Strin
     Ok(trimmed.to_string())
 }
 
-/// Validates a Stage 8 `design-pass` draft issue and assigns its `SKY-10` labels.\n///
+/// Validates a Stage 8 `design-pass` draft issue and assigns its `SKY-10` labels.
+///
 /// `ready_to_file` is `true` only when `input.owner_approved` is explicitly `true`,
 /// preserving the 2026-12-25 owner review gate before any issue is filed.
 pub fn prepare_design_pass_draft(

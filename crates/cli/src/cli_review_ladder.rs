@@ -254,7 +254,8 @@ fn cmd_step(rest: &[String], mut json_mode: bool) -> ExitCode {
             i += 1;
         } else if arg == "--docs-only" {
             if docs_only {
-                return usage_err(json_mode, "switchboard review-ladder: duplicate --docs-only");
+                let msg = "switchboard review-ladder: duplicate --docs-only";
+                return usage_err(json_mode, msg);
             }
             docs_only = true;
             i += 1;
@@ -308,7 +309,8 @@ fn cmd_step(rest: &[String], mut json_mode: bool) -> ExitCode {
         return usage_err(json_mode, &msg);
     };
     if !(1..=3).contains(&try_n) {
-        return usage_err(json_mode, "switchboard review-ladder: --try must be 1..=3");
+        let msg = "switchboard review-ladder: --try must be 1..=3";
+        return usage_err(json_mode, msg);
     }
     let Some(state) = build_state(&state_raw, rung, try_n) else {
         let msg = format!("switchboard review-ladder: invalid --state `{state_raw}`");
@@ -353,8 +355,7 @@ fn cmd_step(rest: &[String], mut json_mode: bool) -> ExitCode {
         let rg_name = out_val["rung"].as_str().unwrap_or("-");
         println!("next_state={st_name} rung={rg_name}");
     }
-    ExitCode::from(EXIT_OK)
-}
+    ExitCode::from(EXIT_OK)\n}
 
 fn cmd_advise(rest: &[String], mut json_mode: bool) -> ExitCode {
     let mut repo: Option<String> = None;
@@ -377,7 +378,8 @@ fn cmd_advise(rest: &[String], mut json_mode: bool) -> ExitCode {
             i += 1;
         } else if arg == "--docs-only" {
             if docs_only {
-                return usage_err(json_mode, "switchboard review-ladder: duplicate --docs-only");
+                let msg = "switchboard review-ladder: duplicate --docs-only";
+                return usage_err(json_mode, msg);
             }
             docs_only = true;
             i += 1;
@@ -590,7 +592,8 @@ fn cmd_job(rest: &[String], mut json_mode: bool) -> ExitCode {
     let (Some(repo), Some(pr_raw), Some(issue_raw), Some(size_raw), Some(builder_svc)) =
         (repo, pr_raw, issue_raw, size_raw, builder_svc)
     else {
-        let msg = "switchboard review-ladder: --repo, --pr, --issue, --size, and --builder-service are required";
+        let msg =
+            "switchboard review-ladder: --repo, --pr, --issue, --size, and --builder-service are required";
         return usage_err(json_mode, msg);
     };
 

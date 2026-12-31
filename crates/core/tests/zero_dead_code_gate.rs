@@ -23,10 +23,13 @@ fn roadmap_leaves_only_owner_gated_stage_8_design_pass_in_unspecified() {
     let roadmap_md = fs::read_to_string(root.join("ROADMAP.md")).expect("read ROADMAP.md");
     let graph = roadmap::graph::parse(&roadmap_md).expect("parse ROADMAP.md");
     let nodes_len = graph.nodes.len();
-    assert!(nodes_len >= 199, "expected >= 199 roadmap nodes, got {nodes_len}");
+    assert!(nodes_len >= 199, "expected >= 199 nodes, got {nodes_len}");
     assert_eq!(graph.unspecified.len(), 1);
     assert_eq!(graph.unspecified[0].id, "design-pass");
-    assert_eq!(graph.unspecified[0].waits_on, vec!["shell-scenes".to_string()]);
+    assert_eq!(
+        graph.unspecified[0].waits_on,
+        vec!["shell-scenes".to_string()]
+    );
 
     let lint = roadmap::lint(&root).expect("lint repo roadmap");
     let errs = &lint.errors;

@@ -206,7 +206,8 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             i += 1;
         } else if arg == "--no-never-on" {
             if no_never_on {
-                return usage_err(json_mode, "switchboard it-triage: duplicate --no-never-on");
+                let msg = "switchboard it-triage: duplicate --no-never-on";
+                return usage_err(json_mode, msg);
             }
             no_never_on = true;
             i += 1;
@@ -233,7 +234,8 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--errors=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --errors");
+                let msg = "switchboard it-triage: empty --errors";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut errors_path, PathBuf::from(val), "--errors") {
                 return usage_err(json_mode, &msg);
@@ -249,7 +251,8 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--snapshots=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --snapshots");
+                let msg = "switchboard it-triage: empty --snapshots";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut snapshots_path, PathBuf::from(val), "--snapshots") {
                 return usage_err(json_mode, &msg);
@@ -265,7 +268,8 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--machine=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --machine");
+                let msg = "switchboard it-triage: empty --machine";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut machine, val.to_string(), "--machine") {
                 return usage_err(json_mode, &msg);
@@ -281,7 +285,8 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--queued=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --queued");
+                let msg = "switchboard it-triage: empty --queued";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut queued_raw, val.to_string(), "--queued") {
                 return usage_err(json_mode, &msg);
@@ -318,11 +323,17 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
     let err_disp = errors_path.display();
     let err_raw = match fs::read_to_string(&errors_path) {
         Ok(s) => s,
-        Err(e) => return core_err(json_mode, &CoreError::Io(format!("read {err_disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Io(format!("read {err_disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
     let error_records: Vec<FleetErrorRecord> = match serde_json::from_str(&err_raw) {
         Ok(v) => v,
-        Err(e) => return core_err(json_mode, &CoreError::Parse(format!("parse {err_disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Parse(format!("parse {err_disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
 
     let snapshots = match load_snapshots(&snapshots_path) {
@@ -342,7 +353,10 @@ fn cmd_plan(rest: &[String], mut json_mode: bool) -> ExitCode {
             if json_mode {
                 match serde_json::to_string(&report) {
                     Ok(line) => println!("{line}"),
-                    Err(e) => return core_err(json_mode, &CoreError::Parse(e.to_string())),
+                    Err(e) => {
+                        let err = CoreError::Parse(e.to_string());
+                        return core_err(json_mode, &err);
+                    }
                 }
             } else {
                 let orig = &report.canonical_origin;
@@ -373,7 +387,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             i += 1;
         } else if arg == "--dry-run" {
             if dry_run {
-                return usage_err(json_mode, "switchboard it-triage: duplicate --dry-run");
+                let msg = "switchboard it-triage: duplicate --dry-run";
+                return usage_err(json_mode, msg);
             }
             dry_run = true;
             i += 1;
@@ -400,7 +415,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--data-dir=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --data-dir");
+                let msg = "switchboard it-triage: empty --data-dir";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut data_dir, PathBuf::from(val), "--data-dir") {
                 return usage_err(json_mode, &msg);
@@ -416,7 +432,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--candidates=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --candidates");
+                let msg = "switchboard it-triage: empty --candidates";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut candidates_path, PathBuf::from(val), "--candidates") {
                 return usage_err(json_mode, &msg);
@@ -430,7 +447,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             machines.push(val.to_string());
         } else if let Some(val) = arg.strip_prefix("--machine=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --machine");
+                let msg = "switchboard it-triage: empty --machine";
+                return usage_err(json_mode, msg);
             }
             machines.push(val.to_string());
             i += 1;
@@ -444,7 +462,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--max-attempts=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --max-attempts");
+                let msg = "switchboard it-triage: empty --max-attempts";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut max_attempts_raw, val.to_string(), "--max-attempts") {
                 return usage_err(json_mode, &msg);
@@ -460,7 +479,8 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--now=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard it-triage: empty --now");
+                let msg = "switchboard it-triage: empty --now";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut now_raw, val.to_string(), "--now") {
                 return usage_err(json_mode, &msg);
@@ -512,11 +532,17 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
     let c_disp = candidates_path.display();
     let c_raw = match fs::read_to_string(&candidates_path) {
         Ok(s) => s,
-        Err(e) => return core_err(json_mode, &CoreError::Io(format!("read {c_disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Io(format!("read {c_disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
     let candidates: Vec<TriageCandidateTicket> = match serde_json::from_str(&c_raw) {
         Ok(v) => v,
-        Err(e) => return core_err(json_mode, &CoreError::Parse(format!("parse {c_disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Parse(format!("parse {c_disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
 
     match dispatch_it_waiting_sync(
@@ -531,7 +557,10 @@ fn cmd_sync_waiting(rest: &[String], mut json_mode: bool) -> ExitCode {
             if json_mode {
                 match serde_json::to_string(&outcome) {
                     Ok(line) => println!("{line}"),
-                    Err(e) => return core_err(json_mode, &CoreError::Parse(e.to_string())),
+                    Err(e) => {
+                        let err = CoreError::Parse(e.to_string());
+                        return core_err(json_mode, &err);
+                    }
                 }
             } else {
                 let esc = outcome.escalated.len();

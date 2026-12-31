@@ -125,7 +125,10 @@ fn carbon_it_dispatch_dry_run_writes_nothing_and_rejects_bad_machine() {
     )
     .expect("dry run");
     assert_eq!(dry.escalated.len(), 1);
-    assert_eq!(dry.escalated[0].reason, EscalationReason::UnroutableNoEligibleMachine);
+    assert_eq!(
+        dry.escalated[0].reason,
+        EscalationReason::UnroutableNoEligibleMachine
+    );
     assert!(!dir.join("waiting").join("local.json").exists());
 
     let live = dispatch_it_waiting_sync(

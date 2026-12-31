@@ -117,9 +117,9 @@ fn it_triage_plan_and_sync_waiting_cli_faces() {
     assert!(!data_dir.join("waiting").join("local.json").exists());
 
     // Worktree guard refuses non-dry-run inside a fleet job worktree.
-    let wt_dir = dir.join("worktrees").join("job-1");
+    let wt_dir = dir.join("jobs-wt").join("fleet-job-1");
     fs::create_dir_all(&wt_dir).unwrap();
-    fs::write(wt_dir.join(".git"), "gitdir: /tmp/fake\n").unwrap();
+    fs::write(wt_dir.join(".git"), "gitdir: /tmp/fleet-job-1\n").unwrap();
     let refused = bin()
         .current_dir(&wt_dir)
         .args([

@@ -185,7 +185,8 @@ fn cmd_manifest(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--scenes-dir=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard design-pass: empty --scenes-dir");
+                let msg = "switchboard design-pass: empty --scenes-dir";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut scenes_dir, PathBuf::from(val), "--scenes-dir") {
                 return usage_err(json_mode, &msg);
@@ -198,7 +199,8 @@ fn cmd_manifest(rest: &[String], mut json_mode: bool) -> ExitCode {
     }
 
     let Some(scenes_dir) = scenes_dir else {
-        return usage_err(json_mode, "switchboard design-pass: --scenes-dir is required");
+        let msg = "switchboard design-pass: --scenes-dir is required";
+        return usage_err(json_mode, msg);
     };
 
     match audit_scene_directory(&scenes_dir) {
@@ -206,7 +208,10 @@ fn cmd_manifest(rest: &[String], mut json_mode: bool) -> ExitCode {
             if json_mode {
                 match serde_json::to_string(&report) {
                     Ok(line) => println!("{line}"),
-                    Err(e) => return core_err(json_mode, &CoreError::Parse(e.to_string())),
+                    Err(e) => {
+                        let err = CoreError::Parse(e.to_string());
+                        return core_err(json_mode, &err);
+                    }
                 }
             } else {
                 let cov = report.all_views_covered;
@@ -254,7 +259,8 @@ fn cmd_draft_issue(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--input=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard design-pass: empty --input");
+                let msg = "switchboard design-pass: empty --input";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut input_path, PathBuf::from(val), "--input") {
                 return usage_err(json_mode, &msg);
@@ -270,7 +276,8 @@ fn cmd_draft_issue(rest: &[String], mut json_mode: bool) -> ExitCode {
             }
         } else if let Some(val) = arg.strip_prefix("--scenes-dir=") {
             if val.trim().is_empty() {
-                return usage_err(json_mode, "switchboard design-pass: empty --scenes-dir");
+                let msg = "switchboard design-pass: empty --scenes-dir";
+                return usage_err(json_mode, msg);
             }
             if let Err(msg) = set_unique(&mut scenes_dir, PathBuf::from(val), "--scenes-dir") {
                 return usage_err(json_mode, &msg);
@@ -283,17 +290,24 @@ fn cmd_draft_issue(rest: &[String], mut json_mode: bool) -> ExitCode {
     }
 
     let Some(input_path) = input_path else {
-        return usage_err(json_mode, "switchboard design-pass: --input is required");
+        let msg = "switchboard design-pass: --input is required";
+        return usage_err(json_mode, msg);
     };
 
     let disp = input_path.display();
     let raw = match fs::read_to_string(&input_path) {
         Ok(s) => s,
-        Err(e) => return core_err(json_mode, &CoreError::Io(format!("read {disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Io(format!("read {disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
     let draft_input: DesignPassDraftInput = match serde_json::from_str(&raw) {
         Ok(d) => d,
-        Err(e) => return core_err(json_mode, &CoreError::Parse(format!("parse {disp}: {e}"))),
+        Err(e) => {
+            let err = CoreError::Parse(format!("parse {disp}: {e}"));
+            return core_err(json_mode, &err);
+        }
     };
 
     match prepare_design_pass_draft(&draft_input, scenes_dir.as_deref()) {
@@ -301,7 +315,10 @@ fn cmd_draft_issue(rest: &[String], mut json_mode: bool) -> ExitCode {
             if json_mode {
                 match serde_json::to_string(&validated) {
                     Ok(line) => println!("{line}"),
-                    Err(e) => return core_err(json_mode, &CoreError::Parse(e.to_string())),
+                    Err(e) => {
+                        let err = CoreError::Parse(e.to_string());
+                        return core_err(json_mode, &err);
+                    }
                 }
             } else {
                 let title = &validated.title;
