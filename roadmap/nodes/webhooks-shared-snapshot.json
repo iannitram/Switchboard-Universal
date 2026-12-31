@@ -1,0 +1,26 @@
+{
+  "id": "webhooks-shared-snapshot",
+  "what": "Pure-Rust GitHub webhook HMAC-SHA256 verifier, secret Funnel path receiver, nightly backfill schedule, and shared snapshot export.",
+  "expectations": [
+    "Verify X-Hub-Signature-256 in constant time using pure-Rust SHA-256 and HMAC-SHA256.",
+    "Enforce secret-checked Funnel path, deduplicate X-GitHub-Delivery IDs, and filter watched repositories.",
+    "Compute startup and nightly UTC backfill_due schedules and export RepoSnapshot TreeEdit::Upsert records."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/webhooks.rs",
+    "crates/core/src/github/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/github_webhooks.rs"
+  ],
+  "verify": [
+    {
+      "name": "webhooks-shared-snapshot",
+      "cmd": "cargo test -p switchboard-core --test github_webhooks"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/webhooks.rs"
+  ]
+}

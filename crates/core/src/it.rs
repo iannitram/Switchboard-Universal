@@ -9,19 +9,19 @@ use crate::fleet::{FleetBridge, FleetError, FleetErrorLog};
 use crate::github::queue::Create;
 use crate::platform::{current_os, loadout_probes, Probe};
 use crate::CoreError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// IT-1: what this machine can do right now.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loadout {
     pub read_at: UnixSeconds,
     /// CLI name and whether it is signed in.
     pub clis: Vec<(String, bool)>,
     /// CLIs whose sign-in probe ran out of time (#433): their `clis` entry is `false`, but they
     /// are not known to be signed out. Left out of the JSON when none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timed_out: Vec<String>,
     pub models_loaded: Vec<String>,
     pub toolchains: Vec<String>,

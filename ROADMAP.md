@@ -202,6 +202,11 @@ nodes:
 - workloop-qwen-shift-queue: Prefix-ordered local Qwen queue and overnight shift window scheduler for KV-cache reuse (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-readiness-brief)
 - workloop-replay-outer: Outer dependency-unblocking backlog loop and deterministic workloop replay bench (feature: local-only, type: build, size: medium, kind: state, after: workloop-run)
 - workloop-cli-faces: CLI faces for switchboard workloop readiness, backlog, packet and replay (feature: local-only, type: build, size: medium, kind: wiring, after: workloop-qwen-shift-queue workloop-replay-outer)
+- chat-sync-fleet-state: Deterministic chat thread JSONL sync and rating upsert merge over fleet-state (feature: chat-sync, type: build, size: medium, kind: state, after: fleet-state-lease-tx)
+- loadouts-fleet-routing: Multi-machine loadout registry with 3-minute silence eviction and needs-matched routing (feature: loadouts, type: build, size: medium, kind: state, after: fleet-state-lease-tx)
+- relay-wake-pull: Headless wake-then-pull relay protocol enforcing ADR 0001 commandless pings and actions.json checks (feature: relay, type: build, size: medium, kind: state, after: loadouts-fleet-routing)
+- webhooks-shared-snapshot: Pure-Rust GitHub webhook HMAC-SHA256 verifier, event filter, nightly backfill and shared snapshot export (feature: webhooks, type: build, size: medium, kind: state, after: fleet-state-lease-tx)
+- plugins-manifest-registry: Declarative plugin manifest validator and sandboxed extension registry enforcing core-shadow and MCP worktree guards (feature: plugins, type: build, size: medium, kind: pure-fn, after: none)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -215,7 +220,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 42** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 47** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -261,6 +266,11 @@ Waves **1 to 42** are built across the roadmap graph below: Waves 1 to 17 comple
 | 40 | Done | `workloop::queue` prefix-ordered local Qwen queue and overnight shift scheduler | `workloop-qwen-shift-queue` | completed |
 | 41 | Done | `workloop::outer` dependency-unblocking outer backlog loop and deterministic replay bench | `workloop-replay-outer` | completed |
 | 42 | Done | `switchboard workloop` CLI faces (`readiness`, `backlog`, `packet`, `replay`) | `workloop-cli-faces` | completed |
+| 43 | Done | `frontdoor::sync` chat thread JSONL synchronization and rating-upsert merge over `fleet-state` | `chat-sync-fleet-state` | completed |
+| 44 | Done | `loadouts` multi-machine loadout registry, 3-minute silence eviction, and needs-matched routing | `loadouts-fleet-routing` | completed |
+| 45 | Done | `relay` ADR 0001 wake-then-pull protocol, nonce/skew inbox, and `AbilitiesIndex` job gate | `relay-wake-pull` | completed |
+| 46 | Done | `github::webhooks` pure-Rust SHA-256/HMAC-SHA256 verifier, Funnel path receiver, and shared snapshot backfill | `webhooks-shared-snapshot` | completed |
+| 47 | Done | `plugins` declarative manifest validator and extension registry enforcing `CORE-3` and `MCP-1`/`MCP-3` guards | `plugins-manifest-registry` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

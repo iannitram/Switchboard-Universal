@@ -1,0 +1,27 @@
+{
+  "id": "loadouts-fleet-routing",
+  "what": "Multi-machine loadout registry with 1-minute publish cadence, 3-minute silence eviction, and needs-matched routing.",
+  "expectations": [
+    "Evict machines silent strictly longer than 180 seconds from fleet routing.",
+    "Canonicalize machine aliases and prevent out-of-order stale snapshots from overwriting fresher loadouts.",
+    "Filter eligible machines by unmet needs and exclusions, ranking idle machines ahead of busy ones."
+  ],
+  "files_allowed": [
+    "crates/core/src/loadouts.rs",
+    "crates/core/src/it.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/loadouts_fleet_routing.rs"
+  ],
+  "verify": [
+    {
+      "name": "loadouts-fleet-routing",
+      "cmd": "cargo test -p switchboard-core --test loadouts_fleet_routing"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/loadouts.rs"
+  ]
+}
