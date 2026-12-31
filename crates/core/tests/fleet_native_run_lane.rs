@@ -13,18 +13,16 @@ use switchboard_core::CoreError;
 
 fn sample_abilities() -> AbilitiesIndex {
     AbilitiesIndex::from_json(&json!({
-        "actions": [
-            {
-                "kind": "build-easy",
-                "needs": ["cargo"],
-                "first": ["qwen", "gemini", "codex"]
-            }
-        ],
-        "models": {
-            "build-easy": {
-                "qwen": "qwen3-coder",
-                "gemini": "gemini-helium",
-                "codex": "gpt-codex"
+        "build-easy": {
+            "label": "Build Easy",
+            "needs": ["cargo"],
+            "request": false,
+            "first": ["qwen", "gemini", "codex"],
+            "writes": true,
+            "ok": {
+                "qwen": { "model": "qwen3-coder" },
+                "gemini": { "model": "gemini-helium" },
+                "codex": { "model": "gpt-codex" }
             }
         }
     }))
@@ -46,16 +44,20 @@ fn sample_budgets(gemini_pct: f64) -> BTreeMap<String, NativePoolBudget> {
     let cfgs = vec![PoolWindowConfig {
         pool: "gemini".to_string(),
         window_seconds: 10_000,
-        reset_at: 10_000,
-        burn_down_override: false,
-        stale_after_seconds: 3_600,
+        window_end: 10_000,
+        stale_limit_min: 120,
+        burn_down_until: None,
+        burn_cap_pct: None,
     }];
     let mut readings = BTreeMap::new();
     readings.insert(
         "gemini".to_string(),
         PoolReadingInput {
             pct: gemini_pct,
-            read_at: 5_000,
+            reading_age_min: 5,
+            source: "probe".to_string(),
+            pct_5h: None,
+            pace_5h: None,
         },
     );
     evaluate_fleet_budget(&cfgs, &readings, 5_000).expect("budgets")
