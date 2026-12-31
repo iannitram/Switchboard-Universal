@@ -1,0 +1,27 @@
+{
+  "id": "sky-priority-galaxy-distance",
+  "issue": 376,
+  "what": "Map the project priority list into radial distance from the Sky galaxy centre.",
+  "expectations": [
+    "Anchor Switchboard at CoreCentre (distance 0.0) and assign strictly increasing radial distances across InnerCore, MidDisc, and OuterRim.",
+    "Surface unlisted snapshot repositories deterministically on the outer rim and flag stale unpicked priority copies.",
+    "Reject invalid repository slugs and case-insensitive duplicates."
+  ],
+  "files_allowed": [
+    "crates/core/src/sky/galaxy.rs",
+    "crates/core/src/sky/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/sky_galaxy_priority.rs"
+  ],
+  "verify": [
+    {
+      "name": "sky-priority-galaxy-distance",
+      "cmd": "cargo test -p switchboard-core --test sky_galaxy_priority"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/sky/galaxy.rs"
+  ]
+}

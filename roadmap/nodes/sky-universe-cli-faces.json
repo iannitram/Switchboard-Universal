@@ -1,0 +1,29 @@
+{
+  "id": "sky-universe-cli-faces",
+  "what": "CLI faces for switchboard sky-universe bodies, orbits, and prompt-packet.",
+  "expectations": [
+    "Expose switchboard sky-universe bodies, orbits, and prompt-packet supporting --json and text output.",
+    "Enforce strict --role and duplicate/missing flag validation with exit codes 0/1/2.",
+    "Register sky-universe in CLI USAGE and faces::REGISTRY without altering default role-free MCP tools."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_sky_universe.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/sky_universe_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "sky-universe-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test sky_universe_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_sky_universe.rs"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "fleet-rust-run-picked-lane",
+  "what": "Pure-Rust picked-lane execution resolver and switchboard fleet-native status and run-lane CLI subcommands.",
+  "expectations": [
+    "Honour a lane pre-selected by fleet pick without re-picking earlier lanes when machine fences, needs, model parity, and pool budgets pass.",
+    "Return exit 75 when a pre-picked lane is braked unless --allow-repick is requested, and enforce IT-3 never_on/not_on fences.",
+    "Expose switchboard fleet-native status and switchboard fleet-native run-lane CLI subcommands."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/run_lane.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "crates/cli/src/cli_fleet_native.rs",
+    "crates/cli/src/cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_run_lane.rs",
+    "crates/cli/tests/fleet_native_status_run_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-run-picked-lane",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_run_lane && cargo test -p switchboard-cli --test fleet_native_status_run_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/run_lane.rs",
+    "crates/cli/src/cli_fleet_native.rs"
+  ]
+}

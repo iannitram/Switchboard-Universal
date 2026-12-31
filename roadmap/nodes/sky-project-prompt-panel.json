@@ -1,0 +1,27 @@
+{
+  "id": "sky-project-prompt-panel",
+  "issue": 302,
+  "what": "Build bounded UTF-8 project context prompt packets for the Sky project prompt panel.",
+  "expectations": [
+    "Assemble project stage, celestial body, galaxy distance, drift count, focused star, open stars/PRs, and code-map reuses into one prompt packet.",
+    "Sanitize terminal control characters and trim optional sections on UTF-8 char boundaries while keeping header, focused star, and user ask intact.",
+    "Refuse empty asks, missing focused issues, invalid galaxy distances, or impossible byte budgets."
+  ],
+  "files_allowed": [
+    "crates/core/src/sky/prompt_panel.rs",
+    "crates/core/src/sky/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/sky_prompt_panel.rs"
+  ],
+  "verify": [
+    {
+      "name": "sky-project-prompt-panel",
+      "cmd": "cargo test -p switchboard-core --test sky_prompt_panel"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/sky/prompt_panel.rs"
+  ]
+}
