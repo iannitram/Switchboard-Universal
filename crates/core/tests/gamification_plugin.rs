@@ -19,6 +19,7 @@ fn manifest_passes_validation_and_avoids_core_collisions() {
     let manifest = gamification_manifest();
     assert_eq!(manifest.id, GAMIFICATION_PLUGIN_ID);
     validate_manifest(&manifest).expect("manifest must be valid");
+    assert_eq!(manifest.commands[0].name, "gamification-quests");
     for view in &manifest.views {
         assert!(!CORE_VIEWS.contains(&view.id.as_str()));
     }

@@ -1,0 +1,26 @@
+{
+  "id": "relay-outbox-coalescer",
+  "what": "Commandless ADR 0001 wake-ping outbox and per-machine burst coalescer routed by active LoadoutRegistry needs.",
+  "expectations": [
+    "Select eligible non-silent target machines via match_machines_for_needs while excluding sender and never_on hosts.",
+    "Coalesce burst wake requests per target machine within a cooldown window into a single commandless WakePing.",
+    "Persist outbox state atomically via state_file and prune acknowledged or expired wake entries."
+  ],
+  "files_allowed": [
+    "crates/core/src/relay_outbox.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/relay_outbox.rs"
+  ],
+  "verify": [
+    {
+      "name": "relay-outbox-coalescer",
+      "cmd": "cargo test -p switchboard-core --test relay_outbox"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/relay_outbox.rs"
+  ]
+}

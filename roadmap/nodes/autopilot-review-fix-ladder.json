@@ -1,0 +1,26 @@
+{
+  "id": "autopilot-review-fix-ladder",
+  "what": "Pure-Rust AUTO-3 and U9/U11 fix-size review escalation advisor honouring SMALL_FIX_LOC and the 2-round cap.",
+  "expectations": [
+    "Classify recorded review_fix_loc against SMALL_FIX_LOC (30 lines) and docs_or_tests_only exemptions.",
+    "Recommend next-size-up Rung checks for >30 LOC code fixes while strictly enforcing MAX_ROUNDS (2) before Waiting on you escalation.",
+    "Refuse negative/malformed round numbers or mismatched commit SHAs."
+  ],
+  "files_allowed": [
+    "crates/core/src/autopilot/review_fix.rs",
+    "crates/core/src/autopilot/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/autopilot_review_fix.rs"
+  ],
+  "verify": [
+    {
+      "name": "autopilot-review-fix-ladder",
+      "cmd": "cargo test -p switchboard-core --test autopilot_review_fix"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/autopilot/review_fix.rs"
+  ]
+}

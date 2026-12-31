@@ -1,0 +1,26 @@
+{
+  "id": "gamification-ledger-projector",
+  "what": "Pure-Rust RepoSnapshot and JobRow star-closure projector feeding the Constellation Quests engine.",
+  "expectations": [
+    "Project closed snapshot issues, merged closing PR verdicts, and JobRow attempts into deterministic StarClosureEvent records.",
+    "Attribute used_local_qwen and first_pass_review accurately per closed star and derive UTC YYYY-MM-DD dates from epoch seconds.",
+    "Evaluate end-to-end GamificationSummary over projected events while refusing malformed repo slugs or negative timestamps."
+  ],
+  "files_allowed": [
+    "crates/core/src/gamification_ledger.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/gamification_ledger.rs"
+  ],
+  "verify": [
+    {
+      "name": "gamification-ledger-projector",
+      "cmd": "cargo test -p switchboard-core --test gamification_ledger"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/gamification_ledger.rs"
+  ]
+}

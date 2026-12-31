@@ -1,0 +1,31 @@
+{
+  "id": "quests-cli-faces",
+  "what": "CLI faces for switchboard quests summary and badges over Constellation Quests and snapshot/ledger projection.",
+  "expectations": [
+    "Expose switchboard quests summary and switchboard quests badges supporting --events or --snapshot/--ledger inputs and --json.",
+    "Enforce strict --today YYYY-MM-DD and --role validation with exit codes 0/1/2.",
+    "Register quests in CLI USAGE and faces::REGISTRY while keeping default role-free MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_quests.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md",
+    "crates/core/src/gamification.rs"
+  ],
+  "test_files": [
+    "crates/cli/tests/quests_cli.rs",
+    "crates/core/tests/faces_registry.rs",
+    "crates/core/tests/gamification_plugin.rs"
+  ],
+  "verify": [
+    {
+      "name": "quests-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test quests_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_quests.rs"
+  ]
+}

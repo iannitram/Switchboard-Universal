@@ -11,6 +11,7 @@ pub mod cli_caldav;
 pub mod cli_dashboard;
 pub mod cli_fleet_native;
 pub mod cli_plugins;
+pub mod cli_quests;
 pub mod cli_relay;
 pub mod cli_roadmap;
 pub mod cli_runner;
@@ -296,6 +297,7 @@ fn main() -> ExitCode {
                 cli_fleet_native::command,
                 cli_dashboard::command,
                 cli_caldav::command,
+                cli_quests::command,
             ] {
                 if let Some(code) = handler(&argv) {
                     return code;

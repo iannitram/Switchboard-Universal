@@ -7,6 +7,7 @@ pub mod driver;
 pub mod loops;
 pub mod passes;
 pub mod review;
+pub mod review_fix;
 pub mod run;
 pub mod weekly;
 
