@@ -1,0 +1,26 @@
+{
+  "id": "workloop-replay-outer",
+  "what": "Outer backlog loop that unlocks dependency chains across iterations and deterministic replay bench runner for workloop fixtures.",
+  "expectations": [
+    "Advance through plan_backlog and next_per_repo, closing in-memory issues when stars reach ready_for_pr.",
+    "Stop starting further stars immediately when any star returns waiting_for_budget.",
+    "Execute deterministic replay fixtures in isolated scratch directories and compare classified outcome tags."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/outer.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_replay_outer.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-replay-outer",
+      "cmd": "cargo test -p switchboard-core --test workloop_replay_outer"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/outer.rs"
+  ]
+}

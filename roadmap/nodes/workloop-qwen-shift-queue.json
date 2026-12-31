@@ -1,0 +1,26 @@
+{
+  "id": "workloop-qwen-shift-queue",
+  "what": "Prefix-ordered local Qwen queue and overnight shift window planner maximizing llama-swap KV-cache reuse.",
+  "expectations": [
+    "Validate cross-midnight, same-day, and 24-hour OvernightShiftWindow schedules.",
+    "Cluster consecutive stars by shared repo, code_map_modules, and directory prefix while preserving anchor 0.",
+    "Filter non-local stars and enforce one star per repo during active overnight shifts."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/queue.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_qwen_shift_queue.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-qwen-shift-queue",
+      "cmd": "cargo test -p switchboard-core --test workloop_qwen_shift_queue"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/queue.rs"
+  ]
+}

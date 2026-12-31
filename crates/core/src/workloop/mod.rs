@@ -13,9 +13,13 @@
 pub mod backlog;
 pub mod handoff;
 pub mod judge;
+pub mod outer;
 pub mod packet;
 pub mod progress;
+pub mod queue;
+pub mod readiness;
 pub mod run;
+pub mod symbols;
 
 use serde::{Deserialize, Serialize};
 
@@ -25,14 +29,31 @@ pub use judge::{
     check_file_fence, judge_round, CheckExecution, CheckOutcome, CheckRunner, CheckValue,
     FenceViolation, RoundJudgment,
 };
+pub use outer::{
+    classify_outcome_tag, run_outer_backlog, run_replay_bench, BacklogRunReport, ReplayCaseResult,
+    ReplayCheckScript, ReplayFixture, ReplayTurnScript,
+};
 pub use packet::{
     build_catch_up_packet, extract_code_map_snippet, CatchUpPacket, PacketError, PacketInputs,
     CHARS_PER_TOKEN, DEFAULT_WINDOW_SHARE_DEN, DEFAULT_WINDOW_SHARE_NUM,
 };
 pub use progress::{hash_worktree, ProgressVerdict, StallGuard, StallState, MAX_UNCHANGED_TURNS};
+pub use queue::{
+    order_by_prefix, plan_overnight_shift, shared_prefix_bytes, star_prefix_key,
+    OvernightShiftWindow, ShiftSchedule,
+};
+pub use readiness::{
+    compile_brief, evaluate_readiness, max_brief_bytes_for_size, propose_ghost_splits,
+    GhostSplitStar, ReadinessLevel, ReadinessReport, EASY_MAX_BRIEF_BYTES, HARD_MAX_BRIEF_BYTES,
+    LOCAL_MAX_FILES_ALLOWED, MEDIUM_MAX_BRIEF_BYTES,
+};
 pub use run::{
     BudgetGate, ModelPick, ParkReason, StarDriver, StarOutcome, StarRunState, TurnExecutor,
     TurnResult, TurnRouter, WorkloopCaps,
+};
+pub use symbols::{
+    check_symbol_fence, extract_exported_symbols, ExportedSymbol, SymbolFence, SymbolViolation,
+    SymbolViolationKind,
 };
 
 /// A single locked verification check defined for a star before the build starts.

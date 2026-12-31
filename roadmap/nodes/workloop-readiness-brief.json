@@ -1,0 +1,26 @@
+{
+  "id": "workloop-readiness-brief",
+  "what": "Brief compiler, star readiness classifier, and ghost split star proposer for the autonomous workloop.",
+  "expectations": [
+    "Classify stars into ready_local, needs_cloud, needs_split, or missing_spec with explicit reasons.",
+    "Enforce brief size caps per star size and validate prerequisites in compile_brief.",
+    "Propose deterministic 1-indexed ghost split stars when files_allowed or brief size exceed local bounds."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/readiness.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_readiness_brief.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-readiness-brief",
+      "cmd": "cargo test -p switchboard-core --test workloop_readiness_brief"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/readiness.rs"
+  ]
+}

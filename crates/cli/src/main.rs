@@ -11,6 +11,7 @@ pub mod cli_roadmap;
 pub mod cli_runner;
 pub mod cli_score;
 pub mod cli_unit;
+pub mod cli_workloop;
 pub mod mcp;
 pub mod setup;
 
@@ -284,6 +285,7 @@ fn main() -> ExitCode {
                 cli_bug::command,
                 cli_runner::command,
                 cli_score::command,
+                cli_workloop::command,
             ] {
                 if let Some(code) = handler(&argv) {
                     return code;
