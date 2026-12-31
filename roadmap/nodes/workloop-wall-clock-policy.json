@@ -1,0 +1,26 @@
+{
+  "id": "workloop-wall-clock-policy",
+  "what": "Per-star size wall-clock and quiet-output turn budgets plus unverified-check merge gate for the local-only work loop.",
+  "expectations": [
+    "Provide default easy/medium/hard wall-clock and quiet-output budgets and validate custom TurnClockPolicy limits.",
+    "Evaluate elapsed and quiet durations checking wall-clock exceedance before quiet timeout and refusing impossible inputs.",
+    "Assess RoundJudgment for auto-merge eligibility and sky badge (good, unverified, blocked) with sorted deduplicated unverified check names."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/wall_clock.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_wall_clock.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-wall-clock-policy",
+      "cmd": "cargo test -p switchboard-core --test workloop_wall_clock"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/wall_clock.rs"
+  ]
+}

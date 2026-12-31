@@ -1,0 +1,26 @@
+{
+  "id": "platforms-gamemode-memory-probe",
+  "what": "Pure-Rust SteamOS Game Mode vs Desktop windowing advisor (U1) and llama-swap resident memory-group budget planner (U8).",
+  "expectations": [
+    "Classify SteamGameMode, DesktopWayland, DesktopX11, and Headless purely from an explicit BTreeMap environment snapshot without reading ambient std::env.",
+    "Plan persistent co-resident llama-swap groups selecting the highest-capacity fitting labeller with deterministic tie-breaking and primary-only-rules-fallback when headroom is insufficient.",
+    "Refuse zero pools, empty/control-char model ids, zero footprints, and u64 arithmetic overflow with CoreError::Refused."
+  ],
+  "files_allowed": [
+    "crates/core/src/platforms_gamemode.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/platforms_gamemode.rs"
+  ],
+  "verify": [
+    {
+      "name": "platforms-gamemode-memory-probe",
+      "cmd": "cargo test -p switchboard-core --test platforms_gamemode"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/platforms_gamemode.rs"
+  ]
+}

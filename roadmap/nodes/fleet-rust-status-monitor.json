@@ -1,0 +1,26 @@
+{
+  "id": "fleet-rust-status-monitor",
+  "what": "Pure-Rust active in-flight job monitor and stale-run detector answering fleet status from per-machine ledgers and done cards.",
+  "expectations": [
+    "Scan ledger/*.jsonl and jobs/done/*.json deterministically, pairing start/end events and honoring reopened retry attempts and done-card fallbacks.",
+    "Classify open jobs as Healthy, StaleTimeout, SilentMachine (via active MachineLoadout slice), or ClockSkew and count non-healthy jobs in stale_count.",
+    "Refuse stale_after_secs <= 0, unsafe ledger filename stems, and malformed JSONL without spawning Python or shell commands."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/status.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_status.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-status-monitor",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_status"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/status.rs"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "fleet-native-actions-cli",
+  "what": "CLI subcommands for switchboard fleet-native actions and window.",
+  "expectations": [
+    "Expose actions over load_native_actions_from_root with deterministic JSON and text summaries including sorted services and models_configured.",
+    "Expose window over parse_live_context_windows with KNOWN_SERVICES validation, qwen machine override, and service/default fallback.",
+    "Reject missing, empty, duplicate flags and invalid roles with exit code 2, and malformed JSON or unreadable files with exit code 1."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_fleet_native.rs",
+    "crates/cli/src/cli.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/fleet_native_actions_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-native-actions-cli",
+      "cmd": "cargo test -p switchboard-cli --test fleet_native_actions_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_fleet_native.rs"
+  ]
+}

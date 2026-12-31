@@ -1,0 +1,26 @@
+{
+  "id": "relay-outbox-lease-sync",
+  "what": "ADR 0001 commandless fleet-state wake-outbox publisher and remote wake consumer backed by LeaseStore transactions.",
+  "expectations": [
+    "Reconcile local RelayOutboxState pending wakes against remote wakes/<machine>.json blobs emitting deterministic TreeEdit upserts and deletions.",
+    "Validate every inner WakePing strictly through parse_wake_ping to reject command-bearing payloads, mismatched targets, and duplicate canonical machines.",
+    "Consume remote wakes through WakeInbox with replay deduplication and commit wake publishes/clears via LeaseStore::transact."
+  ],
+  "files_allowed": [
+    "crates/core/src/relay_sync.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/relay_sync.rs"
+  ],
+  "verify": [
+    {
+      "name": "relay-outbox-lease-sync",
+      "cmd": "cargo test -p switchboard-core --test relay_sync"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/relay_sync.rs"
+  ]
+}
