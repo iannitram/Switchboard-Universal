@@ -108,6 +108,7 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      bug <scan | capture | validate | owner | dedupe | record | archive | next | job | attempts | lesson-check | signature-check | status-row | sweep> | \
                      score <sample | list> [--spec <id>] | \
                      workloop <backlog | readiness | packet | replay> | \
+                     plugins <validate <file> | list <dir>> | \
                      setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored

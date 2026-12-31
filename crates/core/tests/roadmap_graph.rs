@@ -139,7 +139,7 @@ fn node_without_spec_file_is_reported_by_id() {
 fn build_node_missing_required_fields_is_reported() {
     let bare = r#"{"id":"a","what":"w","expectations":["e"]}"#.to_string();
     let specs = [("a", bare), ("b", build_spec("b"))];
-    let report = lint_fixture("missing-fields", &ROADMAP, &specs);
+    let report = lint_fixture("missing-fields", ROADMAP, &specs);
     for field in ["verify", "files_allowed", "test_files", "code_map_entries"] {
         assert!(
             report
