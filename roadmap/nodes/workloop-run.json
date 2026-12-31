@@ -1,0 +1,26 @@
+{
+  "id": "workloop-run",
+  "what": "Implement workloop::run per-star state machine enforcing budget gates before every turn, 6-round and 3-try-per-model caps, stall stops, ladder escalation or local-only split, and parked Waiting item plus fixed Report naming unverified checks, turning workloop/ present in docs/code-map.md.",
+  "expectations": [
+    "StarDriver checks BudgetGate::may_spend before every turn and resumes cleanly from saved StarRunState on disk",
+    "3 failed tries on a model escalate up the tier ladder or emit StarOutcome::NeedsSplit when local_only is enabled",
+    "Exhausting max_rounds with any check not Good parks the star with a Waiting on you Item and fixed Report naming unverified and failing checks, and docs/code-map.md marks all workloop modules present"
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/run.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_run.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-run",
+      "cmd": "cargo test -p switchboard-core --test workloop_run"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/run.rs"
+  ]
+}
