@@ -1,0 +1,29 @@
+{
+  "id": "webhooks-cli-faces",
+  "what": "CLI faces for switchboard webhooks verify, apply-dry, and backfill-plan over pure-Rust GitHub webhook modules.",
+  "expectations": [
+    "Expose switchboard webhooks verify, apply-dry, and backfill-plan supporting --json and text output.",
+    "Enforce strict --role, --nightly-hour, duplicate/missing flag validation with exit codes 0/1/2.",
+    "Register webhooks in CLI USAGE and faces::REGISTRY while keeping default role-free MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_webhooks.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/webhooks_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "webhooks-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test webhooks_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_webhooks.rs"
+  ]
+}

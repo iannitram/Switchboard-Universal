@@ -1,0 +1,26 @@
+{
+  "id": "workloop-context-trim-refit",
+  "what": "Pure-Rust UTF-8-safe tool-output cappers, overflow limit parser, and single-refit transcript trimmer for the in-process work loop.",
+  "expectations": [
+    "Cap tool results (16 KiB head), file reads (256 KiB head), and command output (24 KiB tail) strictly on UTF-8 char boundaries.",
+    "Parse context window limits from overflow errors without confusing oversized request counts for limits.",
+    "Keep the last 12 messages verbatim, trim older thinking and tool results (>400 chars), and flag >75% budget for oldest-two-thirds summary."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/trim.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_trim.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-context-trim-refit",
+      "cmd": "cargo test -p switchboard-core --test workloop_trim"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/trim.rs"
+  ]
+}

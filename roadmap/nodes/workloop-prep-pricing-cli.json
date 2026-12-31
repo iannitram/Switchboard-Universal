@@ -1,0 +1,26 @@
+{
+  "id": "workloop-prep-pricing-cli",
+  "what": "CLI faces for switchboard workloop prep and switchboard workloop sky-pricing.",
+  "expectations": [
+    "Expose switchboard workloop prep compiling PrepNodeInput against roadmap node JSON with optional --other-nodes disjoint-fence enforcement.",
+    "Expose switchboard workloop sky-pricing returning readiness annotations and longest-chain cost estimate with optional --code-map, --pricing, and --window.",
+    "Enforce strict --role and duplicate/missing flag validation with exit codes 0/1/2."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli.rs",
+    "crates/cli/src/cli_workloop.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/workloop_prep_pricing_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-prep-pricing-cli",
+      "cmd": "cargo test -p switchboard-cli --test workloop_prep_pricing_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_workloop.rs"
+  ]
+}
