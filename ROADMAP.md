@@ -237,6 +237,11 @@ nodes:
 - autopilot-review-fix-ladder: Pure-Rust AUTO-3 fix-size review escalation advisor honouring SMALL_FIX_LOC and the 2-round cap (feature: autopilot, type: build, size: medium, kind: state, after: review-second-round)
 - gamification-ledger-projector: Pure-Rust RepoSnapshot and JobRow star-closure projector feeding the Constellation Quests engine (feature: gamification, type: build, size: medium, kind: state, after: gamification-plugin-engine)
 - quests-cli-faces: CLI faces for switchboard quests summary and badges over Constellation Quests and snapshot-ledger projection (feature: gamification, type: build, size: medium, kind: wiring, after: gamification-ledger-projector)
+- fleet-rust-status-monitor: Pure-Rust native fleet status active in-flight job monitor and stale-run detector (feature: fleet-rust, type: build, size: medium, kind: state, after: fleet-rust-actions-index)
+- workloop-wall-clock-policy: Per-star size wall-clock and quiet-output turn timeout policy and unverified-check merge blocker (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-prep-locked-checks)
+- relay-outbox-lease-sync: Commandless ADR 0001 fleet-state wake-outbox publisher and remote machine wake consumer (feature: relay, type: build, size: medium, kind: state, after: relay-outbox-coalescer)
+- platforms-gamemode-memory-probe: Pure-Rust SteamOS Game Mode display session classifier and llama-swap co-resident labeller memory planner (feature: platforms, type: build, size: medium, kind: pure-fn, after: platforms-service-autostart)
+- fleet-native-actions-cli: CLI subcommands for switchboard fleet-native actions and live context-window lookup (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-actions-index fleet-native-ghq-ledger-cli)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -250,7 +255,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 77** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 82** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -331,6 +336,11 @@ Waves **1 to 77** are built across the roadmap graph below: Waves 1 to 17 comple
 | 75 | Done | `autopilot` `AUTO-3` / `U9` / `U11` fix-size review escalation advisor honouring `SMALL_FIX_LOC` (30) and `MAX_ROUNDS` (2) | `autopilot-review-fix-ladder` | completed |
 | 76 | Done | `gamification` `RepoSnapshot` + `JobRow` star-closure projector feeding `Constellation Quests` | `gamification-ledger-projector` | completed |
 | 77 | Done | `switchboard quests` (`summary`, `badges`) CLI faces over `Constellation Quests` | `quests-cli-faces` | completed |
+| 78 | Done | `fleet-rust` native `fleet status` active in-flight job monitor and stale/silent/skewed run detector | `fleet-rust-status-monitor` | completed |
+| 79 | Done | `local-only` per-star size wall-clock and quiet-output turn timeout policy and unverified-check merge gate | `workloop-wall-clock-policy` | completed |
+| 80 | Done | `relay` commandless ADR 0001 `fleet-state` wake-outbox publisher and target-machine wake consumer | `relay-outbox-lease-sync` | completed |
+| 81 | Done | `platforms` `U1` SteamOS Game Mode display classifier and `U8` `llama-swap` co-resident labeller memory planner | `platforms-gamemode-memory-probe` | completed |
+| 82 | Done | `switchboard fleet-native` (`actions`, `window`) CLI subcommands over `fleet_native::actions` | `fleet-native-actions-cli` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 
