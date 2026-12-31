@@ -112,6 +112,7 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      relay <ping-check <file> | pull-dry> | \
                      fleet-native <budget | allow | pick | classify | ghq-enqueue | ghq-claim | card-record> | \
                      dashboard <parity | retire-check> | \
+                     caldav <list | complete> | \
                      setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored
