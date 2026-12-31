@@ -190,6 +190,7 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("relay", READ, None, Some("relay"), None, None, ALL_ROLES, None, None),
     row!("fleet_native", READ, None, Some("fleet-native"), None, None, ALL_ROLES, None, None),
     row!("dashboard", READ, None, Some("dashboard"), None, None, ALL_ROLES, None, None),
+    row!("caldav", &[Effect::Read, Effect::WriteLocal], None, Some("caldav"), None, None, ALL_ROLES, None, None),
     row!("setup", LOCAL, None, Some("setup"), None, None, ALL_ROLES, None, None),
     row!("doctor", SPAWN, None, Some("doctor"), None, None, ALL_ROLES, None, None),
     row!("mcp", READ, None, Some("mcp"), None, None, ALL_ROLES, None, None),

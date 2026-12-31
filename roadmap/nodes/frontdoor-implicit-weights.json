@@ -1,0 +1,26 @@
+{
+  "id": "frontdoor-implicit-weights",
+  "what": "Configurable post-1.0 implicit-signal routing weighter, U11 reviewer-fix share computer, and U10 bounded exploration picker.",
+  "expectations": [
+    "Preserve 1.0 zero-weight default while supporting bounded negative/positive weights for implicit chat signal rows.",
+    "Exclude local Qwen fallback rows from teaching routing and compute U11 reviewer-fix pass shares by SMALL_FIX_LOC.",
+    "Support deterministic bounded exploration share (U10) and refuse NaN, infinite, or out-of-range policy weights."
+  ],
+  "files_allowed": [
+    "crates/core/src/frontdoor/learned_weights.rs",
+    "crates/core/src/frontdoor/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/frontdoor_implicit_weights.rs"
+  ],
+  "verify": [
+    {
+      "name": "frontdoor-implicit-weights",
+      "cmd": "cargo test -p switchboard-core --test frontdoor_implicit_weights"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/learned_weights.rs"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "caldav-cli-faces",
+  "what": "CLI faces for switchboard caldav list and complete over DirectoryCalDav and caldav_sync.",
+  "expectations": [
+    "Expose switchboard caldav list and switchboard caldav complete with --json output and exit codes 0/1/2.",
+    "Refuse caldav complete inside a job worktree (CORE-3, CLI-3).",
+    "Register caldav in CLI USAGE and faces::REGISTRY while keeping default role-free MCP tools unchanged."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_caldav.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/caldav_cli.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "caldav-cli-faces",
+      "cmd": "cargo test -p switchboard-cli --test caldav_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_caldav.rs"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "waiting-caldav-sync",
+  "what": "Pure-Rust CalDAV-to-Waiting item synchronizer, first-seen carrier, and completion dispatcher with zero stored credentials.",
+  "expectations": [
+    "Merge DirectoryCalDav open VTODOs into Waiting on you items while preserving seen timestamps across reads (WAIT-1, WAIT-3).",
+    "Dispatch caldav:<uid> completion updates atomically via tick_caldav and drop completed tasks on next read (WAIT-2).",
+    "Refuse empty, control-character, or path-traversal UIDs without storing credentials (U7, R34)."
+  ],
+  "files_allowed": [
+    "crates/core/src/caldav_sync.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/caldav_sync.rs"
+  ],
+  "verify": [
+    {
+      "name": "waiting-caldav-sync",
+      "cmd": "cargo test -p switchboard-core --test caldav_sync"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/caldav_sync.rs"
+  ]
+}
