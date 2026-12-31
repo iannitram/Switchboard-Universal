@@ -53,7 +53,7 @@ fn lint_fixture(name: &str, roadmap_md: &str, specs: &[(&str, String)]) -> LintR
 fn repo_roadmap_parses_nodes_and_unspecified() {
     let text = std::fs::read_to_string(repo_root().join("ROADMAP.md")).unwrap();
     let graph = roadmap::graph::parse(&text).expect("ROADMAP.md parses");
-    assert_eq!(graph.nodes.len(), 149);
+    assert_eq!(graph.nodes.len(), 154);
     let first = &graph.nodes[0];
     assert_eq!(first.id, "runner-spec");
     assert_eq!(first.feature, "runner");
@@ -139,7 +139,7 @@ fn node_without_spec_file_is_reported_by_id() {
 fn build_node_missing_required_fields_is_reported() {
     let bare = r#"{"id":"a","what":"w","expectations":["e"]}"#.to_string();
     let specs = [("a", bare), ("b", build_spec("b"))];
-    let report = lint_fixture("missing-fields", ROADMAP, &specs);
+    let report = lint_fixture("missing-fields", &ROADMAP, &specs);
     for field in ["verify", "files_allowed", "test_files", "code_map_entries"] {
         assert!(
             report

@@ -186,6 +186,7 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("bug", &[Effect::Read, Effect::WriteLocal, Effect::Spawn], None, Some("bug"), None, None, ALL_ROLES, None, None),
     row!("score", &[Effect::Read, Effect::WriteLocal], None, Some("score"), None, None, ALL_ROLES, None, None),
     row!("workloop", &[Effect::Read, Effect::WriteLocal], None, Some("workloop"), None, None, ALL_ROLES, None, None),
+    row!("plugins", READ, None, Some("plugins"), None, None, ALL_ROLES, None, None),
     row!("setup", LOCAL, None, Some("setup"), None, None, ALL_ROLES, None, None),
     row!("doctor", SPAWN, None, Some("doctor"), None, None, ALL_ROLES, None, None),
     row!("mcp", READ, None, Some("mcp"), None, None, ALL_ROLES, None, None),

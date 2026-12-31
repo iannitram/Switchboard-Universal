@@ -1,0 +1,26 @@
+{
+  "id": "platforms-mac-win-seams",
+  "what": "Mac and Windows extended loadout probes, bundle descriptors, and R34 owner-approved keychain command specs.",
+  "expectations": [
+    "Provide Mac and Windows extended loadout probe tables and AppImage/dmg/nsis bundle descriptors without altering locked 1.0 platform seams.",
+    "Refuse leading-dash flag injection or path traversal in service, account, and target triple arguments.",
+    "Enforce R34 owner approval before producing any credential-storing command descriptor."
+  ],
+  "files_allowed": [
+    "crates/core/src/platforms_ext.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/platforms_mac_win.rs"
+  ],
+  "verify": [
+    {
+      "name": "platforms-mac-win-seams",
+      "cmd": "cargo test -p switchboard-core --test platforms_mac_win"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/platforms_ext.rs"
+  ]
+}

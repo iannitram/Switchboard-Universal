@@ -7,6 +7,7 @@
 pub mod autopilot;
 mod cli;
 pub mod cli_bug;
+pub mod cli_plugins;
 pub mod cli_roadmap;
 pub mod cli_runner;
 pub mod cli_score;
@@ -286,6 +287,7 @@ fn main() -> ExitCode {
                 cli_runner::command,
                 cli_score::command,
                 cli_workloop::command,
+                cli_plugins::command,
             ] {
                 if let Some(code) = handler(&argv) {
                     return code;
