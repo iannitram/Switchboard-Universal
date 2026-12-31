@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 32 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 37 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -192,6 +192,11 @@ nodes:
 - score-ledger-improver: Persistent ratings.jsonl ScoreStore with run-scorer deduplication and score list CLI face (feature: runner, type: build, size: medium, kind: state, after: waiting-answer-approval-cli)
 - fleet-state-lease-tx: Multi-file Git object-tree lease transaction on fleet-state with lost-reply reconciliation (feature: runner, type: build, size: hard, kind: state, after: fleet-state-write unit-claim)
 - runner-step-status-cli: CLI faces for spec status and spec step with dry-run placeholder checks (feature: runner, type: build, size: medium, kind: wiring, after: waiting-answer-approval-cli score-ledger-improver)
+- workloop-backlog-progress: Dependency-ordered star backlog with locked-check readiness and persistent worktree stall guard (feature: local-only, type: build, size: medium, kind: state, after: none)
+- workloop-judge: Three-valued check evaluator with full-round execution and files_allowed plus locked-test fencing (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-backlog-progress)
+- workloop-handoff: Harness-written per-turn handoff records persisted on disk from diff and check facts (feature: local-only, type: build, size: medium, kind: state, after: workloop-judge)
+- workloop-packet: Probed-window catch-up packet builder preserving untrimmed star briefs and open unknowns (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-handoff)
+- workloop-run: Per-star workloop state machine with budget gates, try and round caps, escalation or split, and parked reports (feature: local-only, type: build, size: hard, kind: state, after: workloop-packet)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -205,7 +210,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 32** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, and Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`.
+Waves **1 to 37** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -241,6 +246,11 @@ Waves **1 to 32** are built across the roadmap graph below: Waves 1 to 17 comple
 | 30 | Done | Persistent `<state>/ledger/ratings.jsonl` `ScoreStore` on `line_file`, deduplicated sampling, and `switchboard score list` | `score-ledger-improver` | completed |
 | 31 | Done | Multi-file Git object-tree lease transaction (`unit::lease::LeaseStore`) on `fleet-state` with lost-reply reconciliation | `fleet-state-lease-tx` | completed |
 | 32 | Done | `switchboard spec status` and `switchboard spec step` (`--dry-run`, `--var`) CLI faces over `StateStore` and `Engine` | `runner-step-status-cli` | completed |
+| 33 | Done | `workloop::backlog` dependency-ordered ready stars and `workloop::progress` two-unchanged-turn `StallGuard` | `workloop-backlog-progress` | completed |
+| 34 | Done | `workloop::judge` three-valued check evaluator (`Good`, `Passed`, `NotGood`, `Unverified`) and `files_allowed` fence | `workloop-judge` | completed |
+| 35 | Done | `workloop::handoff` harness-written per-turn `HandoffRecord` and `HandoffStore` | `workloop-handoff` | completed |
+| 36 | Done | `workloop::packet` probed-window catch-up packet builder sharing helpers with `frontdoor::packet` | `workloop-packet` | completed |
+| 37 | Done | `workloop::run` per-star state machine (`StarDriver`) turning `crates/core/src/workloop/` **present** in `docs/code-map.md` | `workloop-run` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 
