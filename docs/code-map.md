@@ -65,6 +65,11 @@ modules:
 - workloop-qwen-shift-queue: crates/core/src/workloop/queue.rs (present)
 - workloop-replay-outer: crates/core/src/workloop/outer.rs (present)
 - workloop-cli-faces: crates/cli/src/cli_workloop.rs (present)
+- chat-sync-fleet-state: crates/core/src/frontdoor/sync.rs (present)
+- loadouts-fleet-routing: crates/core/src/loadouts.rs (present)
+- relay-wake-pull: crates/core/src/relay.rs (present)
+- webhooks-shared-snapshot: crates/core/src/github/webhooks.rs (present)
+- plugins-manifest-registry: crates/core/src/plugins.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -73,13 +78,13 @@ modules:
 ```
 Cargo.toml                    one Rust workspace (core, cli, app/src-tauri)
 crates/core/                  switchboard-core: every rule, read and write
-  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
-  src/github/                 snapshot, transport, poll, live, queue, merge, archive
+  src/{settings,fleet,fleet_errors,abilities,joblog,rules,guarded,platform,plugins,relay,loadouts,clock,error,lock,state_file,line_file,faces,parity,confirm,renumber,lib}.rs
+  src/github/                 snapshot, transport, poll, live, queue, merge, archive, webhooks
   src/sky/                    features, layout, drift, chain, codemap, priority, labels, jobs, model
   src/{waiting,reports,budget,backup,backup_run,it}.rs
   src/read/                   waiting, sky, constellation, star, reports, budget, errors
   src/bug/                    intake, fix, sweep
-  src/frontdoor/              router, labeller, adapters, packet, sticky, thread, answer, ask, chat, implicit_log, label_costs, rating_log
+  src/frontdoor/              router, labeller, adapters, packet, sticky, sync, thread, answer, ask, chat, implicit_log, label_costs, rating_log
   src/autopilot/              review, driver, classify, weekly, loops, passes, run
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
@@ -174,9 +179,12 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### core-lib
 `crates/core/src/lib.rs` · present · The crate root of the one library the GUI, CLI and MCP faces call: declares its public modules and re-exports `CoreError`, `ErrorBody` and `ErrorCode`.
+`crates/core/src/loadouts.rs` · present · Multi-machine loadout registry (`LoadoutRegistry`, `MachineLoadout`), 3-minute silence eviction (`SILENCE_DROP_SECONDS`), and needs-matched fleet routing (`match_machines_for_needs`).
+`crates/core/src/relay.rs` · present · ADR 0001 wake-then-pull relay protocol: commandless `WakePing` parser (`parse_wake_ping`), skew/replay `WakeInbox`, and `AbilitiesIndex`-checked job dispatcher (`handle_wake_and_pull`).
+`crates/core/src/plugins.rs` · present · Declarative plugin manifest validator (`validate_manifest`, `CORE_VIEWS`) and extension registry (`PluginRegistry`) enforcing `CORE-3`, `MCP-1`/`MCP-2` role gates, and `MCP-3` job-worktree stripping.
 
 ### github
-`crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the seven github modules and re-exports the snapshot types.
+`crates/core/src/github/mod.rs` · present · GitHub reads and writes: declares the eight github modules and re-exports the snapshot types.
 
 ### github-snapshot
 `crates/core/src/github/snapshot.rs` · present · GH-1: `RepoSnapshot` (`partial` lists open-only issue/PR caps) and `SnapshotStore`, one locked JSON file per repo (`save`, `change`, `load`, `load_all`, `load_each`, `data_dir`, `age_minutes`), filtering reads to picked repos when set.
@@ -196,6 +204,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 
 ### github-archive
 `crates/core/src/github/archive.rs` · present · CORE-3: `archive_repo` archives a repo on GitHub with one REST PATCH; nothing is ever deleted.
+`crates/core/src/github/webhooks.rs` · present · Pure-Rust SHA-256 and HMAC-SHA256 GitHub webhook verifier (`verify_github_signature`), Funnel path receiver (`WebhookReceiver`), nightly `backfill_due`, and `shared_snapshot_tree_edit`.
 
 ### sky
 `crates/core/src/sky/mod.rs` · present · Constellation: declares the nine sky modules; everything the Sky view draws is worked out here as pure functions.
@@ -305,6 +314,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/frontdoor/packet.rs` · present · The packet a moving chat carries, and the check on its summary (FD-6, FD-7, FD-8): `Turn`, `Packet`, `build`, `as_prompt`, `checked_summary`, `missing_from_summary`.
 `crates/core/src/frontdoor/sticky.rs` · present · What moves a sticky chat, and the rating and implicit-signal rows (FD-5, FD-9, FD-10): `signals`, `open_chat`, `move_signals`, `rating_row`, `implicit_row`, `with_move`, `thumbs_down_counts`.
 `crates/core/src/frontdoor/thread.rs` · present · A chat thread as one locked line file (`line_file`) under its handoff id (FD-13): `ThreadStore` (`append_all`, `upsert`, `change`, `turns`, `read`, `list`), `is_turn`.
+`crates/core/src/frontdoor/sync.rs` · present · FD-13: deterministic `fleet-state` chat thread JSONL sync (`sync_thread_dir`, `merge_thread_rows`, `fleet_chat_path`) preserving turn order and in-place rating upserts.
 `crates/core/src/frontdoor/rating_log.rs` · present · A thumbs press on an answer, logged as a row in the chat's thread (FD-9): `log_rating`, `rate_turn`, `rating_entry`, `thumbs_from_name`.
 `crates/core/src/frontdoor/implicit_log.rs` · present · Implicit chat signals logged in the chat's thread (FD-9): `log_implicit`, `implicit_from_name`.
 `crates/core/src/frontdoor/label_costs.rs` · present · FD-2, FD-11: paid labeller calls for asks with no chat thread in `<data>/labelling-costs.jsonl` (`line_file`): `record`, `read`, `row`, `path`.
