@@ -26,7 +26,11 @@ fn base_snapshot(repo: &str) -> RepoSnapshot {
 #[test]
 fn explicit_stages_map_to_expected_celestial_bodies() {
     let cases = [
-        ("proposal", CelestialStage::Proposal, CelestialBody::GasCloud),
+        (
+            "proposal",
+            CelestialStage::Proposal,
+            CelestialBody::GasCloud,
+        ),
         (
             "grilling",
             CelestialStage::Grilling,
@@ -137,7 +141,7 @@ fn heuristic_derives_proposal_dev_loop_release1_and_post1() {
 
 #[test]
 fn carbon_universe_rejects_bad_repo_slugs_and_case_insensitive_duplicates() {
-    for bad in ["", "justname", "org/a/b", "org/..", " org/alpha", "org/a\nb"] {
+    for bad in ["", "bad", "org/a/b", "org/..", " org/a", "org/a\nb"] {
         let snap = base_snapshot(bad);
         let res = classify_project_celestial_body(&snap);
         assert!(matches!(res, Err(CoreError::Refused(_))));

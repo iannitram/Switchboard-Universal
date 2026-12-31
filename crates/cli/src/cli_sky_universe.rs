@@ -15,7 +15,7 @@ use switchboard_core::rules::Role;
 use switchboard_core::sky::galaxy::compute_galaxy_orbits;
 use switchboard_core::sky::priority;
 use switchboard_core::sky::prompt_panel::{
-    build_project_prompt_packet, PromptPanelInput, DEFAULT_PROMPT_PANEL_MAX_BYTES,
+    build_project_prompt_packet, DEFAULT_PROMPT_PANEL_MAX_BYTES, PromptPanelInput,
 };
 use switchboard_core::sky::universe::classify_universe;
 use switchboard_core::CoreError;
