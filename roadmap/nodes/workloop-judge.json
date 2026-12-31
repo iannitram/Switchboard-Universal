@@ -1,0 +1,25 @@
+{
+  "id": "workloop-judge",
+  "what": "Implement workloop::judge with three-valued check results (Good, Passed, NotGood, Unverified), full-round execution without stopping at first failure, and files_allowed plus locked-test immutability fencing.",
+  "expectations": [
+    "judge_round runs every locked check each round and truncates failing output tails on valid UTF-8 boundaries",
+    "check_file_fence catches modifications outside files_allowed globs and any edit to locked_test_files",
+    "RoundJudgment::all_good holds only when zero fence violations exist and every check is CheckValue::Good"
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/judge.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_judge.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-judge",
+      "cmd": "cargo test -p switchboard-core --test workloop_judge"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/judge.rs"
+  ]
+}

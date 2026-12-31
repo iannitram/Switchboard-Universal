@@ -4,7 +4,7 @@ Updated: 2026-12-30
 
 Each source file has one line of its own, at most 400 bytes and with no issue number: `` `path` · status · one sentence `` saying what the file owns, its Musts (`SPEC.md`) and the few public names a caller uses. An issue that fills a module moves its status from **planned** to **present** in the same PR (RUBRIC). Words are the glossary's (`GLOSSARY.md`).
 
-Status: `crates/core/src/workloop/` (`local-only`, after 1.0) is **planned**; every other module below is **present**. Each file's line carries its status.
+Status: every module below, including `crates/core/src/workloop/` (`local-only`, after 1.0), is **present**. Each file's line carries its status.
 
 Every source file under `crates/*/src/`, `app/src-tauri/src/`, `app/src/` and `app/scripts/` has its own line; the structural code map tests fail a non-test source file under the `src` paths with no line.
 
@@ -53,6 +53,13 @@ modules:
 - runner-step-status-cli: crates/cli/src/cli_runner.rs (present)
 - runner-step-status-cli: crates/cli/src/main.rs (present)
 - runner-step-status-cli: crates/cli/src/cli.rs (present)
+- workloop-backlog-progress: crates/core/src/workloop/mod.rs (present)
+- workloop-backlog-progress: crates/core/src/workloop/backlog.rs (present)
+- workloop-backlog-progress: crates/core/src/workloop/progress.rs (present)
+- workloop-judge: crates/core/src/workloop/judge.rs (present)
+- workloop-handoff: crates/core/src/workloop/handoff.rs (present)
+- workloop-packet: crates/core/src/workloop/packet.rs (present)
+- workloop-run: crates/core/src/workloop/run.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -72,7 +79,7 @@ crates/core/                  switchboard-core: every rule, read and write
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
   src/unit/                   proof, frontier, claim, lease, job, land
-  src/workloop/               planned (after 1.0, `local-only`): backlog, run, packet, judge, progress, handoff
+  src/workloop/               backlog, run, packet, judge, progress, handoff (`local-only`, after 1.0)
   tests/                      one test file per issue; fixtures/ (fleet stub, recorded answers)
 crates/cli/                   the `switchboard` binary: main.rs, cli.rs, cli_frontdoor.rs, mcp.rs, mcp_frontdoor.rs, autopilot.rs
 app/                          the React face (Vite): src/App.tsx, src/views/, src/core.ts, src/brocrew/, src/sky/, src/sky3d/
@@ -353,7 +360,13 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/unit/proof.rs` · present · unit-proof node: `red_check` judges a finished run of a unit's test command as a `Verdict`, running nothing itself; no face calls it yet.
 
 ### workloop
-`crates/core/src/workloop/` · planned · No Musts yet (`local-only`, after 1.0): the work loop, stars built unattended in dependency order, each turn a fresh-context fleet job judged by the harness; design in `docs/work-loop.md`.
+`crates/core/src/workloop/mod.rs` · present · Work loop root (`local-only`, after 1.0; `docs/work-loop.md`): shared `StarSpec` and `LockedCheck` types and module exports for `backlog`, `progress`, `judge`, `handoff`, `packet` and `run`.
+`crates/core/src/workloop/backlog.rs` · present · Dependency-ordered ready stars (`sky::chain`) with locked-check and `files_allowed` readiness gates and at most one active star per repo (`BacklogPlan`, `ReadinessGap`).
+`crates/core/src/workloop/progress.rs` · present · Deterministic worktree fingerprint (`hash_worktree`) and two-unchanged-turn stall guard persisted on disk (`StallGuard`, `ProgressVerdict`, `MAX_UNCHANGED_TURNS`).
+`crates/core/src/workloop/judge.rs` · present · Three-valued round judge (`CheckValue`: `Good`, `Passed`, `NotGood`, `Unverified`) running every locked check and enforcing `files_allowed` and locked-test immutability (`judge_round`, `RoundJudgment`).
+`crates/core/src/workloop/handoff.rs` · present · Harness-written per-turn handoff record (`HandoffRecord`, `HandoffStore`, `DiffStat`, `build_handoff`) persisted on disk from objective diff and check facts plus bounded model closing notes.
+`crates/core/src/workloop/packet.rs` · present · Fresh-context catch-up packet builder (`build_catch_up_packet`, `CatchUpPacket`, `PacketError`) sized to a probed window share without trimming the star brief, sharing helpers with `frontdoor::packet`.
+`crates/core/src/workloop/run.rs` · present · Per-star work loop state machine (`StarDriver`, `WorkloopCaps`, `StarOutcome`, `ParkReason`) enforcing budget gates, try/round caps, ladder escalation or local-only split, and parked reports.
 
 ### it
 `crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`); the `it-triage` job (`triage_job`) has no caller yet.
