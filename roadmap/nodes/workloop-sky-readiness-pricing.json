@@ -1,0 +1,26 @@
+{
+  "id": "workloop-sky-readiness-pricing",
+  "what": "Sky star readiness badge annotator and longest blocking chain local-Qwen vs cloud cost estimator.",
+  "expectations": [
+    "Annotate open issues with ReadyLocal, NeedsSplit, NeedsCloud, or MissingSpec readiness levels and semantic badge colors.",
+    "Price the longest blocking issue chain in local Qwen hours and paid cloud fallback USD.",
+    "Refuse zero window sizes, duplicate star specs, and negative or non-finite pricing rates."
+  ],
+  "files_allowed": [
+    "crates/core/src/workloop/sky_readiness.rs",
+    "crates/core/src/workloop/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/workloop_sky_readiness.rs"
+  ],
+  "verify": [
+    {
+      "name": "workloop-sky-readiness-pricing",
+      "cmd": "cargo test -p switchboard-core --test workloop_sky_readiness"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/workloop/sky_readiness.rs"
+  ]
+}

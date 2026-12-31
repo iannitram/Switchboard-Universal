@@ -2,4 +2,5 @@
 
 pub mod budget;
 pub mod ghq;
+pub mod ledger;
 pub mod pick;

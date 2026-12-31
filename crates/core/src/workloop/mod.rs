@@ -19,6 +19,7 @@ pub mod progress;
 pub mod queue;
 pub mod readiness;
 pub mod run;
+pub mod sky_readiness;
 pub mod symbols;
 
 use serde::{Deserialize, Serialize};

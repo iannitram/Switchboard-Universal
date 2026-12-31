@@ -217,6 +217,11 @@ nodes:
 - caldav-vtodo-reader: Pure-Rust RFC 5545 VTODO directory reader and locked completion writer implementing waiting::CalDav with zero stored credentials (feature: waiting, type: build, size: medium, kind: state, after: craft-atomic)
 - relay-cli-faces: CLI faces for switchboard relay ping-check and switchboard relay pull-dry enforcing ADR 0001 (feature: relay, type: build, size: medium, kind: wiring, after: relay-wake-pull)
 - fleet-native-cli-faces: CLI faces for switchboard fleet-native budget, allow, pick and classify preserving exit codes 75 and 3/4/5 (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-budget-pace fleet-rust-pick-classify)
+- reports-cost-rollups: Pool spend, project outcome, unverified-check and work-tree move rollups over filtered job reports (feature: reports, type: build, size: medium, kind: pure-fn, after: labeller-no-thread)
+- it-triage-native-planner: Pure-Rust IT ticket signature deduplicator and origin-excluded native triage job planner (feature: it, type: build, size: medium, kind: pure-fn, after: fleet-rust-pick-classify)
+- workloop-sky-readiness-pricing: Sky star readiness badge annotator and longest blocking chain Qwen vs cloud cost estimator (feature: local-only, type: build, size: medium, kind: pure-fn, after: workloop-readiness-brief)
+- fleet-rust-ledger-cards: Lock-guarded native machine ledger JSONL writer and atomic jobs/done card store (feature: fleet-rust, type: build, size: medium, kind: state, after: fleet-rust-pick-classify)
+- fleet-native-ghq-ledger-cli: CLI subcommands for switchboard fleet-native ghq-enqueue, ghq-claim and card-record (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-ghq-throttle fleet-rust-ledger-cards fleet-native-cli-faces)
 
 unspecified:
 - picked-lane: Whether `fleet run` honours a lane `fleet pick` already chose, or picks again; after 1.0, with `runner-faces` (waits on: unit-job)
@@ -230,7 +235,7 @@ unspecified:
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 57** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 62** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -291,6 +296,11 @@ Waves **1 to 57** are built across the roadmap graph below: Waves 1 to 17 comple
 | 55 | Done | `caldav` pure-Rust RFC 5545 `VTODO` directory reader and completion writer (`WAIT-1`, `WAIT-2`, `U7`) | `caldav-vtodo-reader` | completed |
 | 56 | Done | `switchboard relay` CLI faces (`ping-check`, `pull-dry`) enforcing ADR 0001 commandless wake-then-pull | `relay-cli-faces` | completed |
 | 57 | Done | `switchboard fleet-native` CLI faces (`budget`, `allow`, `pick`, `classify`) over pure-Rust `fleet_native` | `fleet-native-cli-faces` | completed |
+| 58 | Done | `reports` pool spend, project outcome, unverified-check, and work-tree move rollups (`REP-3`) | `reports-cost-rollups` | completed |
+| 59 | Done | `it` native signature deduplicator (`IT-2`) and origin-excluded triage job planner (`IT-3`) | `it-triage-native-planner` | completed |
+| 60 | Done | `workloop` Sky star readiness badge annotator and longest-chain Qwen vs cloud cost estimator (`SKY-7`) | `workloop-sky-readiness-pricing` | completed |
+| 61 | Done | `fleet-rust` locked machine ledger JSONL writer and collision-free atomic `jobs/done` card store (`U9`) | `fleet-rust-ledger-cards` | completed |
+| 62 | Done | `switchboard fleet-native` CLI subcommands (`ghq-enqueue`, `ghq-claim`, `card-record`) | `fleet-native-ghq-ledger-cli` | completed |
 
 ### How to execute any node cold (Local Qwen 4 / OpenCode / Swarm Builders)
 

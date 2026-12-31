@@ -1,7 +1,8 @@
-//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, and `classify`).
+//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim`, and `card-record`).
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{json, Value};
@@ -11,6 +12,8 @@ use switchboard_core::error::{ErrorBody, ErrorCode};
 use switchboard_core::fleet_native::budget::{
     allow_spend, evaluate_fleet_budget, NativePoolBudget, PoolReadingInput, PoolWindowConfig,
 };
+use switchboard_core::fleet_native::ghq::{GhqKind, GhqStore};
+use switchboard_core::fleet_native::ledger::{NativeDoneCard, NativeLedgerStore};
 use switchboard_core::fleet_native::pick::{
     classify_done_card, pick_next_job, NativeJobCandidate, PickDecision,
 };
@@ -187,7 +190,7 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         }
         return Some(usage_error(
             json_mode,
-            "missing subcommand (expected 'budget', 'allow', 'pick', or 'classify')",
+            "missing subcommand (expected 'budget', 'allow', 'pick', 'classify', 'ghq-enqueue', 'ghq-claim', or 'card-record')",
         ));
     };
     if let Err(msg) = validate_prefix_flags(&after[..rel_sub], &mut json_mode) {
@@ -201,6 +204,9 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         "allow" => Some(cmd_allow(rest, json_mode)),
         "pick" => Some(cmd_pick(rest, json_mode)),
         "classify" => Some(cmd_classify(rest, json_mode)),
+        "ghq-enqueue" => Some(cmd_ghq_enqueue(rest, json_mode)),
+        "ghq-claim" => Some(cmd_ghq_claim(rest, json_mode)),
+        "card-record" => Some(cmd_card_record(rest, json_mode)),
         other => Some(usage_error(
             json_mode,
             &format!("unknown subcommand '{other}'"),
@@ -680,4 +686,417 @@ fn cmd_classify(args: &[String], mut json_mode: bool) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+fn take_i64(args: &[String], i: &mut usize, flag: &str, json_mode: bool) -> Result<i64, ExitCode> {
+    let Some(val) = args.get(*i + 1).filter(|v| !v.trim().is_empty()) else {
+        return Err(usage_error(json_mode, &format!("missing value for {flag}")));
+    };
+    let Ok(parsed) = val.parse::<i64>() else {
+        return Err(usage_error(
+            json_mode,
+            &format!("invalid {flag} integer '{val}'"),
+        ));
+    };
+    *i += 2;
+    Ok(parsed)
+}
+
+fn parse_ghq_kind(raw: &str) -> Option<GhqKind> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "issue" => Some(GhqKind::Issue),
+        "comment" => Some(GhqKind::Comment),
+        "label" => Some(GhqKind::Label),
+        "milestone" => Some(GhqKind::Milestone),
+        "pull_request" => Some(GhqKind::PullRequest),
+        _ => None,
+    }
+}
+
+fn cmd_ghq_enqueue(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut state_dir: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut kind_str: Option<String> = None;
+    let mut repo: Option<String> = None;
+    let mut payload_path: Option<String> = None;
+    let mut now_val: Option<UnixSeconds> = None;
+    let mut spacing: i64 = 1;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--state-dir" => {
+                let Ok(v) = take_val(args, &mut i, "--state-dir", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                state_dir = Some(v.to_string());
+            }
+            _ if arg.starts_with("--state-dir=") => {
+                let v = &arg["--state-dir=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --state-dir");
+                }
+                state_dir = Some(v.to_string());
+                i += 1;
+            }
+            "--key" => {
+                let Ok(v) = take_val(args, &mut i, "--key", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                key = Some(v.to_string());
+            }
+            _ if arg.starts_with("--key=") => {
+                let v = &arg["--key=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --key");
+                }
+                key = Some(v.to_string());
+                i += 1;
+            }
+            "--kind" => {
+                let Ok(v) = take_val(args, &mut i, "--kind", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                kind_str = Some(v.to_string());
+            }
+            _ if arg.starts_with("--kind=") => {
+                let v = &arg["--kind=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --kind");
+                }
+                kind_str = Some(v.to_string());
+                i += 1;
+            }
+            "--repo" => {
+                let Ok(v) = take_val(args, &mut i, "--repo", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                repo = Some(v.to_string());
+            }
+            _ if arg.starts_with("--repo=") => {
+                let v = &arg["--repo=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --repo");
+                }
+                repo = Some(v.to_string());
+                i += 1;
+            }
+            "--payload" => {
+                let Ok(v) = take_val(args, &mut i, "--payload", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                payload_path = Some(v.to_string());
+            }
+            _ if arg.starts_with("--payload=") => {
+                let v = &arg["--payload=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --payload");
+                }
+                payload_path = Some(v.to_string());
+                i += 1;
+            }
+            "--now" => {
+                let Ok(parsed) = take_i64(args, &mut i, "--now", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                now_val = Some(parsed);
+            }
+            _ if arg.starts_with("--now=") => {
+                let v = &arg["--now=".len()..];
+                let Ok(parsed) = v.parse::<UnixSeconds>() else {
+                    return usage_error(json_mode, &format!("invalid --now integer '{v}'"));
+                };
+                now_val = Some(parsed);
+                i += 1;
+            }
+            "--spacing" => {
+                let Ok(parsed) = take_i64(args, &mut i, "--spacing", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if parsed <= 0 {
+                    return usage_error(json_mode, "--spacing must be a positive integer");
+                }
+                spacing = parsed;
+            }
+            _ if arg.starts_with("--spacing=") => {
+                let v = &arg["--spacing=".len()..];
+                let Ok(parsed) = v.parse::<i64>() else {
+                    return usage_error(json_mode, &format!("invalid --spacing integer '{v}'"));
+                };
+                if parsed <= 0 {
+                    return usage_error(json_mode, "--spacing must be a positive integer");
+                }
+                spacing = parsed;
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(state_dir), Some(key), Some(kind_raw), Some(repo), Some(payload_path), Some(now)) =
+        (state_dir, key, kind_str, repo, payload_path, now_val)
+    else {
+        return usage_error(
+            json_mode,
+            "missing required flags for ghq-enqueue (--state-dir, --key, --kind, --repo, --payload, --now)",
+        );
+    };
+    let Some(kind) = parse_ghq_kind(&kind_raw) else {
+        return usage_error(
+            json_mode,
+            &format!(
+                "invalid --kind '{kind_raw}' (expected issue|comment|label|milestone|pull_request)"
+            ),
+        );
+    };
+    let raw = match fs::read_to_string(&payload_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "ghq-enqueue",
+                &format!("failed to read '{payload_path}': {e}"),
+            )
+        }
+    };
+    let payload: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "ghq-enqueue",
+                &format!("invalid payload JSON: {e}"),
+            )
+        }
+    };
+
+    let store = GhqStore::new(Path::new(&state_dir));
+    match store.enqueue_keyed(&key, kind, &repo, payload, spacing, now) {
+        Ok(enqueued) => {
+            if json_mode {
+                println!(
+                    "{}",
+                    json!({ "enqueued": enqueued, "key": key, "repo": repo })
+                );
+            } else if enqueued {
+                println!("enqueued key={key} repo={repo}");
+            } else {
+                println!("duplicate key={key} repo={repo}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => failure(json_mode, "ghq-enqueue", &e.to_string()),
+    }
+}
+
+fn cmd_ghq_claim(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut state_dir: Option<String> = None;
+    let mut now_val: Option<UnixSeconds> = None;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--state-dir" => {
+                let Ok(v) = take_val(args, &mut i, "--state-dir", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                state_dir = Some(v.to_string());
+            }
+            _ if arg.starts_with("--state-dir=") => {
+                let v = &arg["--state-dir=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --state-dir");
+                }
+                state_dir = Some(v.to_string());
+                i += 1;
+            }
+            "--now" => {
+                let Ok(parsed) = take_i64(args, &mut i, "--now", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                now_val = Some(parsed);
+            }
+            _ if arg.starts_with("--now=") => {
+                let v = &arg["--now=".len()..];
+                let Ok(parsed) = v.parse::<UnixSeconds>() else {
+                    return usage_error(json_mode, &format!("invalid --now integer '{v}'"));
+                };
+                now_val = Some(parsed);
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(state_dir), Some(now)) = (state_dir, now_val) else {
+        return usage_error(
+            json_mode,
+            "missing required flags for ghq-claim (--state-dir, --now)",
+        );
+    };
+    let store = GhqStore::new(Path::new(&state_dir));
+    match store.claim_due(now) {
+        Ok(claimed) => {
+            if json_mode {
+                println!("{}", json!({ "claimed": claimed }));
+            } else if let Some(item) = claimed {
+                println!("claimed key={} repo={}", item.key, item.repo);
+            } else {
+                println!("none");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => failure(json_mode, "ghq-claim", &e.to_string()),
+    }
+}
+
+fn cmd_card_record(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut state_dir: Option<String> = None;
+    let mut machine: Option<String> = None;
+    let mut card_path: Option<String> = None;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--state-dir" => {
+                let Ok(v) = take_val(args, &mut i, "--state-dir", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                state_dir = Some(v.to_string());
+            }
+            _ if arg.starts_with("--state-dir=") => {
+                let v = &arg["--state-dir=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --state-dir");
+                }
+                state_dir = Some(v.to_string());
+                i += 1;
+            }
+            "--machine" => {
+                let Ok(v) = take_val(args, &mut i, "--machine", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                machine = Some(v.to_string());
+            }
+            _ if arg.starts_with("--machine=") => {
+                let v = &arg["--machine=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --machine");
+                }
+                machine = Some(v.to_string());
+                i += 1;
+            }
+            "--card" => {
+                let Ok(v) = take_val(args, &mut i, "--card", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                card_path = Some(v.to_string());
+            }
+            _ if arg.starts_with("--card=") => {
+                let v = &arg["--card=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --card");
+                }
+                card_path = Some(v.to_string());
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(state_dir), Some(machine), Some(card_path)) = (state_dir, machine, card_path) else {
+        return usage_error(
+            json_mode,
+            "missing required flags for card-record (--state-dir, --machine, --card)",
+        );
+    };
+    let card_raw = match fs::read_to_string(&card_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "card-record",
+                &format!("failed to read '{card_path}': {e}"),
+            )
+        }
+    };
+    let card: NativeDoneCard = match serde_json::from_str(&card_raw) {
+        Ok(c) => c,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "card-record",
+                &format!("invalid done card JSON: {e}"),
+            )
+        }
+    };
+    let store = match NativeLedgerStore::new(Path::new(&state_dir), &machine) {
+        Ok(s) => s,
+        Err(e) => return failure(json_mode, "card-record", &e.to_string()),
+    };
+    match store.record_done(&card) {
+        Ok(row) => {
+            if json_mode {
+                println!("{}", json!({ "ok": true, "id": card.id, "row": row }));
+            } else {
+                println!("recorded {}", card.id);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => failure(json_mode, "card-record", &e.to_string()),
+    }
 }

@@ -1,0 +1,26 @@
+{
+  "id": "fleet-rust-ledger-cards",
+  "what": "Lock-guarded native machine ledger start/end JSONL writer and atomic jobs/done card persistence.",
+  "expectations": [
+    "Record per-machine start and end JSONL ledger events compatible with sky::jobs::in_flight and joblog::row_from_ledger.",
+    "Persist atomic done cards under jobs/done/<safe_id>.json carrying U9 checks, escalation_step, and review_fix_loc.",
+    "Refuse path traversal, invalid owner/name slugs, and negative or non-finite cost and runtime fields."
+  ],
+  "files_allowed": [
+    "crates/core/src/fleet_native/ledger.rs",
+    "crates/core/src/fleet_native/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/fleet_native_ledger.rs"
+  ],
+  "verify": [
+    {
+      "name": "fleet-rust-ledger-cards",
+      "cmd": "cargo test -p switchboard-core --test fleet_native_ledger"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/fleet_native/ledger.rs"
+  ]
+}
