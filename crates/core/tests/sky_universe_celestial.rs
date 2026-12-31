@@ -62,10 +62,18 @@ fn explicit_stages_map_to_expected_celestial_bodies() {
 
     for (token, expected_stage, expected_body) in cases {
         let mut snap = base_snapshot("org/project-a");
-        let md = format!(
-            "# Roadmap\n\nUpdated: 2026-12-31\nStage: {token}\n\nfeatures:\n- core: Core (release: 1.0)\n"
-        );
-        snap.roadmap_md = Some(md);
+        let stage_line = format!("Stage: {token}");
+        let md_lines = [
+            "# Roadmap",
+            "",
+            "Updated: 2026-12-31",
+            stage_line.as_str(),
+            "",
+            "features:",
+            "- core: Core (release: 1.0)",
+            "",
+        ];
+        snap.roadmap_md = Some(md_lines.join("\n"));
         let got = classify_project_celestial_body(&snap).expect("classify ok");
         assert_eq!(got.stage, expected_stage);
         assert_eq!(got.body, expected_body);
@@ -105,12 +113,15 @@ fn heuristic_derives_proposal_dev_loop_release1_and_post1() {
     assert!((c_dev.brightness - 0.5).abs() < 1e-9);
 
     let mut rel1 = base_snapshot("org/shipped-v1");
-    let rel1_md = concat!(
-        "Updated: 2026-12-31\n\nfeatures:\n",
-        "- core: Core (release: 1.0)\n",
-        "- sync: Sync (release: after-1.0)\n"
-    );
-    rel1.roadmap_md = Some(rel1_md.to_string());
+    let rel1_lines = [
+        "Updated: 2026-12-31",
+        "",
+        "features:",
+        "- core: Core (release: 1.0)",
+        "- sync: Sync (release: after-1.0)",
+        "",
+    ];
+    rel1.roadmap_md = Some(rel1_lines.join("\n"));
     rel1.issues = vec![make_issue(1, "closed", Some("1.0"), &["feature:core"])];
     let c_rel1 = classify_project_celestial_body(&rel1).unwrap();
     assert_eq!(c_rel1.stage, CelestialStage::Release1);

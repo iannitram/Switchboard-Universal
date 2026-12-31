@@ -274,10 +274,8 @@ pub fn classify_universe(
     for snap in snapshots {
         validate_repo_slug(&snap.repo)?;
         if !seen.insert(snap.repo.to_ascii_lowercase()) {
-            let msg = format!(
-                "duplicate repository `{}` in universe classification",
-                snap.repo
-            );
+            let repo = &snap.repo;
+            let msg = format!("duplicate repository `{repo}` in universe classification");
             return Err(CoreError::Refused(msg));
         }
         out.push(classify_project_celestial_body(snap)?);

@@ -89,12 +89,12 @@ pub fn build_project_prompt_packet(
         );
         return Err(CoreError::Refused(msg));
     }
-    if let Some(d) = input
-        .galaxy_distance
-        .filter(|d| !d.is_finite() || !(0.0..=1.0).contains(d))
-    {
-        let msg = format!("galaxy_distance must be finite within 0.0..=1.0, got {d}");
-        return Err(CoreError::Refused(msg));
+    if let Some(d) = input.galaxy_distance {
+        let valid = d.is_finite() && (0.0..=1.0).contains(&d);
+        if !valid {
+            let msg = format!("galaxy_distance must be finite within 0.0..=1.0, got {d}");
+            return Err(CoreError::Refused(msg));
+        }
     }
 
     let focused = match input.focused_issue {

@@ -128,10 +128,12 @@ fn check_role(json_mode: bool, val: &str) -> Option<ExitCode> {
 
 fn take_value<'a>(argv: &'a [String], idx: &mut usize, flag: &str) -> Result<&'a str, String> {
     let Some(val) = argv.get(*idx + 1) else {
-        return Err(format!("switchboard sky-universe: missing value for {flag}"));
+        let msg = format!("switchboard sky-universe: missing value for {flag}");
+        return Err(msg);
     };
     if val.trim().is_empty() || val.starts_with('-') {
-        return Err(format!("switchboard sky-universe: missing value for {flag}"));
+        let msg = format!("switchboard sky-universe: missing value for {flag}");
+        return Err(msg);
     }
     *idx += 2;
     Ok(val.as_str())
@@ -150,7 +152,8 @@ fn parse_opt_eq<'a>(
         if let Some(val) = arg.strip_prefix(flag).and_then(|s| s.strip_prefix('=')) {
             *idx += 1;
             if val.trim().is_empty() {
-                return Some((flag, Err(format!("switchboard sky-universe: empty {flag}"))));
+                let err = Err(format!("switchboard sky-universe: empty {flag}"));
+                return Some((flag, err));
             }
             return Some((flag, Ok(val)));
         }
@@ -234,7 +237,8 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
             json_mode = true;
             i += 1;
         } else if arg == "--role" {
-            let next_ok = argv.get(i + 1).filter(|v| {
+            let next_val = argv.get(i + 1);
+            let next_ok = next_val.filter(|v| {
                 !v.trim().is_empty() && !v.starts_with('-') && v.as_str() != "sky-universe"
             });
             let Some(val) = next_ok else {
@@ -345,6 +349,7 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
     let mut priority_path: Option<PathBuf> = None;
     let mut known_path: Option<PathBuf> = None;
     let mut now_raw: Option<String> = None;
+    let orbit_flags = ["--priority", "--known", "--now"];
     let mut i = 0usize;
 
     while i < rest.len() {
@@ -365,9 +370,7 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
                 return code;
             }
             i += 1;
-        } else if let Some((flag, val)) =
-            parse_opt_eq(arg, rest, &mut i, &["--priority", "--known", "--now"])
-        {
+        } else if let Some((flag, val)) = parse_opt_eq(arg, rest, &mut i, &orbit_flags) {
             let val = match val {
                 Ok(v) => v,
                 Err(msg) => return usage_err(json_mode, &msg),
@@ -466,6 +469,15 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
     let mut rank_raw: Option<String> = None;
     let mut today: Option<String> = None;
     let mut max_bytes_raw: Option<String> = None;
+    let packet_flags = [
+        "--snapshot",
+        "--ask",
+        "--focus",
+        "--distance",
+        "--rank",
+        "--today",
+        "--max-bytes",
+    ];
 
     let mut i = 0usize;
     while i < rest.len() {
@@ -486,20 +498,7 @@ fn cmd_prompt_packet(rest: &[String], mut json_mode: bool) -> ExitCode {
                 return code;
             }
             i += 1;
-        } else if let Some((flag, val)) = parse_opt_eq(
-            arg,
-            rest,
-            &mut i,
-            &[
-                "--snapshot",
-                "--ask",
-                "--focus",
-                "--distance",
-                "--rank",
-                "--today",
-                "--max-bytes",
-            ],
-        ) {
+        } else if let Some((flag, val)) = parse_opt_eq(arg, rest, &mut i, &packet_flags) {
             let val = match val {
                 Ok(v) => v,
                 Err(msg) => return usage_err(json_mode, &msg),
