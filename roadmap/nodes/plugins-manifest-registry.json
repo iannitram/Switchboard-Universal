@@ -1,0 +1,26 @@
+{
+  "id": "plugins-manifest-registry",
+  "what": "Declarative plugin manifest validator and extension registry enforcing core-shadow, role, and job-worktree guards.",
+  "expectations": [
+    "Prevent plugin views, commands, and MCP tools from shadowing built-in CORE_VIEWS or faces::REGISTRY entries.",
+    "Require non-empty effects and explicit roles on any plugin command or MCP tool with write effects.",
+    "Strip write plugin MCP tools when no role is active or when running inside a job worktree (MCP-1, MCP-3)."
+  ],
+  "files_allowed": [
+    "crates/core/src/plugins.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/plugins_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "plugins-manifest-registry",
+      "cmd": "cargo test -p switchboard-core --test plugins_registry"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/plugins.rs"
+  ]
+}

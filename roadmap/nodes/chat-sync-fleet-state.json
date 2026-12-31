@@ -1,0 +1,26 @@
+{
+  "id": "chat-sync-fleet-state",
+  "what": "Deterministic chat thread JSONL synchronization and rating-upsert reconciliation over fleet-state.",
+  "expectations": [
+    "Validate handoff_id cross-platform path safety and build chats/<handoff_id>.jsonl fleet-state paths.",
+    "Merge local and remote thread rows deterministically with in-place ID upserts and id-less structural deduplication.",
+    "Emit fleet-state TreeEdit::Upsert only when remote history differs from the merged view."
+  ],
+  "files_allowed": [
+    "crates/core/src/frontdoor/sync.rs",
+    "crates/core/src/frontdoor/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/chat_sync_fleet_state.rs"
+  ],
+  "verify": [
+    {
+      "name": "chat-sync-fleet-state",
+      "cmd": "cargo test -p switchboard-core --test chat_sync_fleet_state"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/frontdoor/sync.rs"
+  ]
+}

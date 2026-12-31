@@ -1,0 +1,26 @@
+{
+  "id": "relay-wake-pull",
+  "what": "Headless wake-then-pull relay protocol enforcing ADR 0001 commandless wake pings and actions.json validation.",
+  "expectations": [
+    "Reject wake pings carrying command, shell, args, or any unknown field via deny_unknown_fields.",
+    "Guard wake pings against clock skew and nonce replay in WakeInbox.",
+    "Verify pulled job kinds against AbilitiesIndex, refuse raw_shell payloads, and honour never_on aliases and needs."
+  ],
+  "files_allowed": [
+    "crates/core/src/relay.rs",
+    "crates/core/src/lib.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/relay_wake_pull.rs"
+  ],
+  "verify": [
+    {
+      "name": "relay-wake-pull",
+      "cmd": "cargo test -p switchboard-core --test relay_wake_pull"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/relay.rs"
+  ]
+}
