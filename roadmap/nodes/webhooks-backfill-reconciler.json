@@ -1,0 +1,26 @@
+{
+  "id": "webhooks-backfill-reconciler",
+  "what": "Startup and nightly GitHub webhook backfill reconciler healing drifted RepoSnapshots and emitting fleet-state tree edits.",
+  "expectations": [
+    "Compare fresh GraphQL RepoSnapshots against webhook-maintained snapshots and heal missed issues, PRs, check_suites, and archive flags.",
+    "Refuse mismatched repository slugs and prevent stale poll snapshots from regressing newer webhook read_at timestamps unless forced.",
+    "Emit shared_snapshot_tree_edit only for drifted repositories and advance the nightly backfill timestamp."
+  ],
+  "files_allowed": [
+    "crates/core/src/github/webhooks_backfill.rs",
+    "crates/core/src/github/mod.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/github_webhooks_backfill.rs"
+  ],
+  "verify": [
+    {
+      "name": "webhooks-backfill-reconciler",
+      "cmd": "cargo test -p switchboard-core --test github_webhooks_backfill"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/github/webhooks_backfill.rs"
+  ]
+}
