@@ -60,6 +60,11 @@ modules:
 - workloop-handoff: crates/core/src/workloop/handoff.rs (present)
 - workloop-packet: crates/core/src/workloop/packet.rs (present)
 - workloop-run: crates/core/src/workloop/run.rs (present)
+- workloop-readiness-brief: crates/core/src/workloop/readiness.rs (present)
+- workloop-symbol-fence: crates/core/src/workloop/symbols.rs (present)
+- workloop-qwen-shift-queue: crates/core/src/workloop/queue.rs (present)
+- workloop-replay-outer: crates/core/src/workloop/outer.rs (present)
+- workloop-cli-faces: crates/cli/src/cli_workloop.rs (present)
 
 (The sky reads the `reuses:` block, SKY-6. The code map check reads `modules:`, unit-proof. Ideas taken from projects that are not ours, such as wayfinder-maps' look, are credited in the README, not here.)
 
@@ -79,7 +84,7 @@ crates/core/                  switchboard-core: every rule, read and write
   src/runner/                 spec, engine, state, waiting, roadmap_run, bug_loop, score
   src/roadmap/                graph, units, drift
   src/unit/                   proof, frontier, claim, lease, job, land
-  src/workloop/               backlog, run, packet, judge, progress, handoff (`local-only`, after 1.0)
+  src/workloop/               backlog, run, packet, judge, progress, handoff, readiness, symbols, queue, outer (`local-only`, after 1.0)
   tests/                      one test file per issue; fixtures/ (fleet stub, recorded answers)
 crates/cli/                   the `switchboard` binary: main.rs, cli.rs, cli_frontdoor.rs, mcp.rs, mcp_frontdoor.rs, autopilot.rs
 app/                          the React face (Vite): src/App.tsx, src/views/, src/core.ts, src/brocrew/, src/sky/, src/sky3d/
@@ -360,20 +365,24 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/core/src/unit/proof.rs` · present · unit-proof node: `red_check` judges a finished run of a unit's test command as a `Verdict`, running nothing itself; no face calls it yet.
 
 ### workloop
-`crates/core/src/workloop/mod.rs` · present · Work loop root (`local-only`, after 1.0; `docs/work-loop.md`): shared `StarSpec` and `LockedCheck` types and module exports for `backlog`, `progress`, `judge`, `handoff`, `packet` and `run`.
+`crates/core/src/workloop/mod.rs` · present · Work loop root (`local-only`, after 1.0; `docs/work-loop.md`): shared `StarSpec` and `LockedCheck` types and exports across `backlog`, `progress`, `judge`, `handoff`, `packet`, `run`, `readiness`, `symbols`, `queue` and `outer`.
 `crates/core/src/workloop/backlog.rs` · present · Dependency-ordered ready stars (`sky::chain`) with locked-check and `files_allowed` readiness gates and at most one active star per repo (`BacklogPlan`, `ReadinessGap`).
 `crates/core/src/workloop/progress.rs` · present · Deterministic worktree fingerprint (`hash_worktree`) and two-unchanged-turn stall guard persisted on disk (`StallGuard`, `ProgressVerdict`, `MAX_UNCHANGED_TURNS`).
 `crates/core/src/workloop/judge.rs` · present · Three-valued round judge (`CheckValue`: `Good`, `Passed`, `NotGood`, `Unverified`) running every locked check and enforcing `files_allowed` and locked-test immutability (`judge_round`, `RoundJudgment`).
 `crates/core/src/workloop/handoff.rs` · present · Harness-written per-turn handoff record (`HandoffRecord`, `HandoffStore`, `DiffStat`, `build_handoff`) persisted on disk from objective diff and check facts plus bounded model closing notes.
 `crates/core/src/workloop/packet.rs` · present · Fresh-context catch-up packet builder (`build_catch_up_packet`, `CatchUpPacket`, `PacketError`) sized to a probed window share without trimming the star brief, sharing helpers with `frontdoor::packet`.
 `crates/core/src/workloop/run.rs` · present · Per-star work loop state machine (`StarDriver`, `WorkloopCaps`, `StarOutcome`, `ParkReason`) enforcing budget gates, try/round caps, ladder escalation or local-only split, and parked reports.
+`crates/core/src/workloop/readiness.rs` · present · Star readiness classifier (`evaluate_readiness`, `ReadinessLevel`), size-capped brief compiler (`compile_brief`) and deterministic ghost split proposer (`propose_ghost_splits`, `GhostSplitStar`).
+`crates/core/src/workloop/symbols.rs` · present · Rust and TypeScript exported symbol extractor (`extract_exported_symbols`) and symbol fence verifier (`check_symbol_fence`, `SymbolFence`, `SymbolViolation`) stripping comments and string literals.
+`crates/core/src/workloop/queue.rs` · present · Prompt-prefix affinity key (`star_prefix_key`), greedy KV-cache prefix ordering (`order_by_prefix`) and overnight local shift scheduler (`OvernightShiftWindow`, `plan_overnight_shift`).
+`crates/core/src/workloop/outer.rs` · present · Dependency-unblocking outer backlog loop (`run_outer_backlog`, `BacklogRunReport`) and deterministic replay bench (`run_replay_bench`, `ReplayFixture`, `classify_outcome_tag`).
 
 ### it
 `crates/core/src/it.rs` · present · IT-1 to IT-4, FD-12: loadout (`read_loadout`, `read_this_machine`), unmet needs and the held job (`unmet`, `held_job`, `send_held_job`), IT tickets (`file_error_tickets`, `open_tickets`), the ladder-out bug (`ladder_out_create`); the `it-triage` job (`triage_job`) has no caller yet.
 `app/src/views/Loadout.tsx` · present · IT-1: the Loadout view (`Loadout`) and `LoadoutPanel`: what the core read of this machine, with its age, redrawn on each `loadout` event; it runs no probes.
 
 ### cli
-`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `spec status`/`step`, `waiting` and `score`, hands other commands to `cli.rs`, and serves MCP.
+`crates/cli/src/main.rs` · present · CLI-1 to CLI-3, MCP-1 to MCP-3: the `switchboard` binary's entry: parses UTF-8 args, routes `mcp`, `autopilot`, `setup`/`doctor`, `roadmap`, `unit`, `bug`, `spec status`/`step`, `waiting`, `score` and `workloop`, hands other commands to `cli.rs`, and serves MCP.
 `crates/cli/src/cli.rs` · present · CLI-1 to CLI-3: `sky`, `star`, `waiting`, `reports`, `errors`, `budget`, `loadout`, `settings`, `queued`, `repos` (`set`), `refresh`, `backup`, `archive`, `restore`, `confirm restore`, `drop`, `merge`, `set_pool_cap`, `pool_edit`, `spec validate`, and `USAGE`.
 `crates/cli/src/setup.rs` · present · Transactional `switchboard setup` (MCP client config plan, diff, backup, atomic write, re-read validation and rollback via `platform::mcp_client_paths`) and `switchboard doctor` stdio check.
 `crates/cli/src/cli_roadmap.rs` · present · CLI faces for `switchboard roadmap` (`lint`, `units`, `wire` and `drift`) over `roadmap::{lint,graph,units,drift}`, `sky::features` and `SnapshotStore`.
@@ -381,6 +390,7 @@ The face is plain React and has no OS code. Paths are always built with `Path::j
 `crates/cli/src/cli_bug.rs` · present · CLI faces for all fourteen `switchboard bug` subcommands (`scan`, `capture`, `validate`, `owner`, `dedupe`, `record`, `archive`, `next`, `job`, `attempts`, `lesson-check`, `signature-check`, `status-row` and `sweep`).
 `crates/cli/src/cli_score.rs` · present · CLI faces for `switchboard waiting` (`list`, `answer` with `sync_approval_line`) and `switchboard score` (`sample` persisted via `ScoreStore`, and `list`).
 `crates/cli/src/cli_runner.rs` · present · CLI faces for `switchboard spec status` and `switchboard spec step` (with `--dry-run` and `--var` `StepContext` interpolation) over `StateStore`, `RunnerItems`, `OwnerSteps` and `Engine`.
+`crates/cli/src/cli_workloop.rs` · present · CLI faces for `switchboard workloop` (`readiness`, `backlog`, `packet` and `replay`) over `workloop::{readiness,backlog,queue,packet,outer}`.
 `crates/cli/src/cli_frontdoor.rs` · present · CLI-3: the front door commands `ask`, `ask_as_job` and `rate`, each a thin call into the core the Chat view calls; `ask` prints the reply's lines, the summary and handoff notes too.
 
 ### mcp
