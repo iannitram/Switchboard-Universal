@@ -1,0 +1,30 @@
+{
+  "id": "core-zero-dead-code-gate",
+  "what": "Remove crate-wide dead_code and unused_variables suppressions from switchboard-core and lock the roadmap gate.",
+  "expectations": [
+    "Remove #![allow(unused_variables, dead_code)] from crates/core/src/lib.rs and clean up unused default-trait parameter names in guarded.rs.",
+    "Close caldav-reader in ROADMAP.md unspecified: (fulfilled by DirectoryCalDav and caldav_sync with zero stored credentials), leaving only the owner-gated Stage 8 design-pass.",
+    "Lock zero dead_code/unused_variables suppressions in switchboard-core and clean roadmap lint via zero_dead_code_gate.rs."
+  ],
+  "files_allowed": [
+    "crates/core/src/lib.rs",
+    "crates/core/src/guarded.rs",
+    "ROADMAP.md",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/zero_dead_code_gate.rs",
+    "crates/core/tests/roadmap_graph.rs",
+    "crates/core/tests/faces_registry.rs"
+  ],
+  "verify": [
+    {
+      "name": "core-zero-dead-code-gate",
+      "cmd": "cargo test -p switchboard-core --test zero_dead_code_gate --test roadmap_graph --test faces_registry"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/lib.rs",
+    "crates/core/src/guarded.rs"
+  ]
+}

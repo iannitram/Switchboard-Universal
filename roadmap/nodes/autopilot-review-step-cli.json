@@ -1,0 +1,28 @@
+{
+  "id": "autopilot-review-step-cli",
+  "what": "CLI faces for switchboard review-ladder step, advise, and job over autopilot::review::step and review_fix.",
+  "expectations": [
+    "Give autopilot::review::step (Easy -> Medium -> Hard -> Opus -> Fable) and review_job their live CLI product callers.",
+    "Expose switchboard review-ladder step, advise, and job honouring SMALL_FIX_LOC (30) and the 2-round MAX_ROUNDS cap.",
+    "Close the review-ladder entry in ROADMAP.md unspecified:."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_review_ladder.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/review_ladder_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "autopilot-review-step-cli",
+      "cmd": "cargo test -p switchboard-cli --test review_ladder_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_review_ladder.rs"
+  ]
+}

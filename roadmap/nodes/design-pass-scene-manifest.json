@@ -1,0 +1,32 @@
+{
+  "id": "design-pass-scene-manifest",
+  "what": "Stage 8 design-pass PNG scene manifest auditor, SKY-10 draft validator, and switchboard design-pass CLI faces.",
+  "expectations": [
+    "Audit scene screenshot directories across all seven VIEW_FEATURES views verifying valid 8-byte PNG signatures.",
+    "Validate Stage 8 design-pass issue drafts with SKY-10 feature:<id> labels while keeping ready_to_file gated on explicit owner approval.",
+    "Expose switchboard design-pass manifest and draft-issue CLI faces."
+  ],
+  "files_allowed": [
+    "crates/core/src/design_pass.rs",
+    "crates/core/src/lib.rs",
+    "crates/cli/src/cli_design_pass.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/design_pass_manifest.rs",
+    "crates/cli/tests/design_pass_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "design-pass-scene-manifest",
+      "cmd": "cargo test -p switchboard-core --test design_pass_manifest && cargo test -p switchboard-cli --test design_pass_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/design_pass.rs",
+    "crates/cli/src/cli_design_pass.rs"
+  ]
+}

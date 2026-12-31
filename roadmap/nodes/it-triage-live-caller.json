@@ -1,0 +1,32 @@
+{
+  "id": "it-triage-live-caller",
+  "what": "Live IT triage dispatcher wiring it::triage_job, it_triage, and it_waiting into switchboard it-triage.",
+  "expectations": [
+    "Give it::triage_job its live product caller alongside it_triage::plan_it_tickets and plan_it_triage_jobs with canonicalized never_on origin exclusion.",
+    "Support dry-run escalation classification and worktree-fenced Waiting on you synchronization via switchboard it-triage.",
+    "Close the it-triage entry in ROADMAP.md unspecified:."
+  ],
+  "files_allowed": [
+    "crates/core/src/it_dispatch.rs",
+    "crates/core/src/lib.rs",
+    "crates/cli/src/cli_it_triage.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/core/tests/it_dispatch_live.rs",
+    "crates/cli/tests/it_triage_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "it-triage-live-caller",
+      "cmd": "cargo test -p switchboard-core --test it_dispatch_live && cargo test -p switchboard-cli --test it_triage_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/core/src/it_dispatch.rs",
+    "crates/cli/src/cli_it_triage.rs"
+  ]
+}
