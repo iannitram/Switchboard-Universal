@@ -110,7 +110,7 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      workloop <backlog | readiness | packet | replay> | \
                      plugins <validate <file> | list <dir>> | \
                      relay <ping-check <file> | pull-dry> | \
-                     fleet-native <budget | allow | pick | classify | ghq-enqueue | ghq-claim | card-record> | \
+                     fleet-native <budget | allow | pick | classify | ghq-enqueue | ghq-claim | card-record | actions | window> | \
                      dashboard <parity | retire-check> | \
                      caldav <list | complete> | \
                      quests <summary | badges> | \
