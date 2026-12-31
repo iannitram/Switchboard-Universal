@@ -1,4 +1,4 @@
-//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim`, `card-record`, `actions`, and `window`).
+//! CLI faces for `switchboard fleet-native` (`budget`, `allow`, `pick`, `classify`, `ghq-enqueue`, `ghq-claim`, `card-record`, `actions`, `window`, `status`, and `run-lane`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -20,6 +20,11 @@ use switchboard_core::fleet_native::ledger::{NativeDoneCard, NativeLedgerStore};
 use switchboard_core::fleet_native::pick::{
     classify_done_card, pick_next_job, NativeJobCandidate, PickDecision,
 };
+use switchboard_core::fleet_native::run_lane::{
+    resolve_picked_lane_run, PickedLaneDecision, PickedLaneLock, PickedLaneRunRequest,
+};
+use switchboard_core::fleet_native::status::{inspect_fleet_status, DEFAULT_STALE_RUN_SECS};
+use switchboard_core::loadouts::MachineLoadout;
 use switchboard_core::rules::Role;
 
 fn usage_error(json_mode: bool, msg: &str) -> ExitCode {
@@ -193,7 +198,7 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         }
         return Some(usage_error(
             json_mode,
-            "missing subcommand (expected 'budget', 'allow', 'pick', 'classify', 'ghq-enqueue', 'ghq-claim', 'card-record', 'actions', or 'window')",
+            "missing subcommand (expected 'budget', 'allow', 'pick', 'classify', 'ghq-enqueue', 'ghq-claim', 'card-record', 'actions', 'window', 'status', or 'run-lane')",
         ));
     };
     if let Err(msg) = validate_prefix_flags(&after[..rel_sub], &mut json_mode) {
@@ -212,6 +217,8 @@ pub fn command(argv: &[String]) -> Option<ExitCode> {
         "card-record" => Some(cmd_card_record(rest, json_mode)),
         "actions" => Some(cmd_actions(rest, json_mode)),
         "window" => Some(cmd_window(rest, json_mode)),
+        "status" => Some(cmd_status(rest, json_mode)),
+        "run-lane" => Some(cmd_run_lane(rest, json_mode)),
         other => Some(usage_error(
             json_mode,
             &format!("unknown subcommand '{other}'"),
@@ -1355,4 +1362,493 @@ fn cmd_window(args: &[String], mut json_mode: bool) -> ExitCode {
         println!("service={service} machine={machine_label} window_tokens={window_tokens}");
     }
     ExitCode::SUCCESS
+}
+
+fn cmd_status(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut state_dir: Option<String> = None;
+    let mut loadouts_path: Option<String> = None;
+    let mut now_val: Option<UnixSeconds> = None;
+    let mut stale_after_raw: Option<String> = None;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--state-dir" => {
+                let Ok(v) = take_val(args, &mut i, "--state-dir", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut state_dir, v, "--state-dir", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--state-dir=") => {
+                let v = &arg["--state-dir=".len()..];
+                if let Err(code) = set_once(&mut state_dir, v, "--state-dir", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--loadouts" => {
+                let Ok(v) = take_val(args, &mut i, "--loadouts", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut loadouts_path, v, "--loadouts", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--loadouts=") => {
+                let v = &arg["--loadouts=".len()..];
+                if let Err(code) = set_once(&mut loadouts_path, v, "--loadouts", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--now" => {
+                let Ok(parsed) = take_i64(args, &mut i, "--now", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if now_val.replace(parsed).is_some() {
+                    return usage_error(json_mode, "duplicate flag --now");
+                }
+            }
+            _ if arg.starts_with("--now=") => {
+                let v = &arg["--now=".len()..];
+                let Ok(parsed) = v.parse::<UnixSeconds>() else {
+                    return usage_error(json_mode, &format!("invalid --now integer '{v}'"));
+                };
+                if now_val.replace(parsed).is_some() {
+                    return usage_error(json_mode, "duplicate flag --now");
+                }
+                i += 1;
+            }
+            "--stale-after" => {
+                let Ok(v) = take_val(args, &mut i, "--stale-after", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut stale_after_raw, v, "--stale-after", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--stale-after=") => {
+                let v = &arg["--stale-after=".len()..];
+                if let Err(code) = set_once(&mut stale_after_raw, v, "--stale-after", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(state_dir), Some(now)) = (state_dir, now_val) else {
+        return usage_error(
+            json_mode,
+            "missing required flags for status (--state-dir, --now)",
+        );
+    };
+    let stale_after = match stale_after_raw {
+        Some(ref raw) => match raw.parse::<i64>() {
+            Ok(s) if s > 0 => s,
+            _ => return usage_error(json_mode, "--stale-after must be a positive integer"),
+        },
+        None => DEFAULT_STALE_RUN_SECS,
+    };
+    let loadouts: Option<Vec<MachineLoadout>> = match loadouts_path {
+        Some(ref path) => {
+            let raw = match fs::read_to_string(path) {
+                Ok(s) => s,
+                Err(e) => {
+                    return failure(
+                        json_mode,
+                        "status",
+                        &format!("failed to read '{path}': {e}"),
+                    );
+                }
+            };
+            match serde_json::from_str(&raw) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    return failure(json_mode, "status", &format!("invalid loadouts JSON: {e}"));
+                }
+            }
+        }
+        None => None,
+    };
+
+    match inspect_fleet_status(
+        Path::new(&state_dir),
+        loadouts.as_deref(),
+        now,
+        stale_after,
+    ) {
+        Ok(report) => {
+            if json_mode {
+                match serde_json::to_string(&report) {
+                    Ok(line) => println!("{line}"),
+                    Err(e) => return failure(json_mode, "status", &e.to_string()),
+                }
+            } else {
+                println!(
+                    "machines={} active={} stale={} completed={} failed_done={}",
+                    report.scanned_machines.len(),
+                    report.active_jobs.len(),
+                    report.stale_count,
+                    report.completed_count,
+                    report.failed_done_count
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => failure(json_mode, "status", &e.to_string()),
+    }
+}
+
+fn cmd_run_lane(args: &[String], mut json_mode: bool) -> ExitCode {
+    let mut machine: Option<String> = None;
+    let mut actions_path: Option<String> = None;
+    let mut job_path: Option<String> = None;
+    let mut picked_lane: Option<String> = None;
+    let mut picked_model: Option<String> = None;
+    let mut picked_job_id: Option<String> = None;
+    let mut pools_path: Option<String> = None;
+    let mut readings_path: Option<String> = None;
+    let mut now_val: Option<UnixSeconds> = None;
+    let mut allowed_lanes = Vec::new();
+    let mut needs = Vec::new();
+    let mut quiet_hours = false;
+    let mut allow_repick = false;
+    let mut i = 0usize;
+
+    while i < args.len() {
+        match consume_role_flag(args, &mut i, json_mode) {
+            Ok(true) => continue,
+            Err(code) => return code,
+            Ok(false) => {}
+        }
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                json_mode = true;
+                i += 1;
+            }
+            "--quiet-hours" => {
+                quiet_hours = true;
+                i += 1;
+            }
+            "--allow-repick" => {
+                allow_repick = true;
+                i += 1;
+            }
+            "--machine" => {
+                let Ok(v) = take_val(args, &mut i, "--machine", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--machine=") => {
+                let v = &arg["--machine=".len()..];
+                if let Err(code) = set_once(&mut machine, v, "--machine", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--actions" => {
+                let Ok(v) = take_val(args, &mut i, "--actions", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut actions_path, v, "--actions", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--actions=") => {
+                let v = &arg["--actions=".len()..];
+                if let Err(code) = set_once(&mut actions_path, v, "--actions", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--job" => {
+                let Ok(v) = take_val(args, &mut i, "--job", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut job_path, v, "--job", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--job=") => {
+                let v = &arg["--job=".len()..];
+                if let Err(code) = set_once(&mut job_path, v, "--job", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--picked-lane" => {
+                let Ok(v) = take_val(args, &mut i, "--picked-lane", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut picked_lane, v, "--picked-lane", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--picked-lane=") => {
+                let v = &arg["--picked-lane=".len()..];
+                if let Err(code) = set_once(&mut picked_lane, v, "--picked-lane", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--picked-model" => {
+                let Ok(v) = take_val(args, &mut i, "--picked-model", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut picked_model, v, "--picked-model", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--picked-model=") => {
+                let v = &arg["--picked-model=".len()..];
+                if let Err(code) = set_once(&mut picked_model, v, "--picked-model", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--picked-job-id" => {
+                let Ok(v) = take_val(args, &mut i, "--picked-job-id", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut picked_job_id, v, "--picked-job-id", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--picked-job-id=") => {
+                let v = &arg["--picked-job-id=".len()..];
+                if let Err(code) = set_once(&mut picked_job_id, v, "--picked-job-id", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--pools" => {
+                let Ok(v) = take_val(args, &mut i, "--pools", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut pools_path, v, "--pools", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--pools=") => {
+                let v = &arg["--pools=".len()..];
+                if let Err(code) = set_once(&mut pools_path, v, "--pools", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--readings" => {
+                let Ok(v) = take_val(args, &mut i, "--readings", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if let Err(code) = set_once(&mut readings_path, v, "--readings", json_mode) {
+                    return code;
+                }
+            }
+            _ if arg.starts_with("--readings=") => {
+                let v = &arg["--readings=".len()..];
+                if let Err(code) = set_once(&mut readings_path, v, "--readings", json_mode) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--now" => {
+                let Ok(parsed) = take_i64(args, &mut i, "--now", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                if now_val.replace(parsed).is_some() {
+                    return usage_error(json_mode, "duplicate flag --now");
+                }
+            }
+            _ if arg.starts_with("--now=") => {
+                let v = &arg["--now=".len()..];
+                let Ok(parsed) = v.parse::<UnixSeconds>() else {
+                    return usage_error(json_mode, &format!("invalid --now integer '{v}'"));
+                };
+                if now_val.replace(parsed).is_some() {
+                    return usage_error(json_mode, "duplicate flag --now");
+                }
+                i += 1;
+            }
+            "--allow-lane" => {
+                let Ok(v) = take_val(args, &mut i, "--allow-lane", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                allowed_lanes.push(v.to_string());
+            }
+            _ if arg.starts_with("--allow-lane=") => {
+                let v = &arg["--allow-lane=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --allow-lane");
+                }
+                allowed_lanes.push(v.to_string());
+                i += 1;
+            }
+            "--need" => {
+                let Ok(v) = take_val(args, &mut i, "--need", json_mode) else {
+                    return ExitCode::from(2);
+                };
+                needs.push(v.to_string());
+            }
+            _ if arg.starts_with("--need=") => {
+                let v = &arg["--need=".len()..];
+                if v.trim().is_empty() {
+                    return usage_error(json_mode, "missing value for --need");
+                }
+                needs.push(v.to_string());
+                i += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return usage_error(json_mode, &format!("unknown flag '{arg}'"));
+            }
+            _ => {
+                return usage_error(
+                    json_mode,
+                    &format!("unexpected positional argument '{arg}'"),
+                );
+            }
+        }
+    }
+
+    let (Some(machine), Some(actions_path), Some(job_path)) = (machine, actions_path, job_path)
+    else {
+        return usage_error(
+            json_mode,
+            "missing required flags for run-lane (--machine, --actions, --job)",
+        );
+    };
+
+    if picked_lane.is_some() != picked_model.is_some() {
+        return usage_error(
+            json_mode,
+            "--picked-lane and --picked-model must be passed together",
+        );
+    }
+    if pools_path.is_some() || readings_path.is_some() {
+        if pools_path.is_none() || readings_path.is_none() || now_val.is_none() {
+            return usage_error(
+                json_mode,
+                "--pools, --readings, and --now must all be provided together",
+            );
+        }
+    }
+
+    let actions_raw = match fs::read_to_string(&actions_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "run-lane",
+                &format!("failed to read '{actions_path}': {e}"),
+            );
+        }
+    };
+    let actions_val: Value = match serde_json::from_str(&actions_raw) {
+        Ok(v) => v,
+        Err(e) => return failure(json_mode, "run-lane", &format!("invalid actions JSON: {e}")),
+    };
+    let abilities = match AbilitiesIndex::from_json(&actions_val) {
+        Ok(idx) => idx,
+        Err(e) => return failure(json_mode, "run-lane", &e.to_string()),
+    };
+
+    let job_raw = match fs::read_to_string(&job_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return failure(
+                json_mode,
+                "run-lane",
+                &format!("failed to read '{job_path}': {e}"),
+            );
+        }
+    };
+    let job: NativeJobCandidate = match serde_json::from_str(&job_raw) {
+        Ok(j) => j,
+        Err(e) => return failure(json_mode, "run-lane", &format!("invalid job JSON: {e}")),
+    };
+
+    let budgets = match (pools_path, readings_path, now_val) {
+        (Some(cfg), Some(rd), Some(now)) => match load_budget_inputs(&cfg, &rd, now) {
+            Ok(b) => b,
+            Err(msg) => return failure(json_mode, "run-lane", &msg),
+        },
+        _ => BTreeMap::new(),
+    };
+
+    let picked = match (picked_lane, picked_model) {
+        (Some(lane), Some(model)) => Some(PickedLaneLock {
+            job_id: picked_job_id.unwrap_or_else(|| job.id.clone()),
+            lane,
+            model,
+        }),
+        _ => None,
+    };
+
+    let req = PickedLaneRunRequest {
+        machine,
+        quiet_hours,
+        machine_needs: needs,
+        allowed_lanes,
+        job,
+        picked,
+        allow_repick_on_brake: allow_repick,
+    };
+
+    match resolve_picked_lane_run(&req, &abilities, &budgets) {
+        Ok(decision) => {
+            let exit = u8::try_from(decision.exit_code()).unwrap_or(1);
+            if json_mode {
+                match serde_json::to_string(&decision) {
+                    Ok(line) => println!("{line}"),
+                    Err(e) => return failure(json_mode, "run-lane", &e.to_string()),
+                }
+            } else {
+                match &decision {
+                    PickedLaneDecision::HonouredPicked {
+                        job_id,
+                        lane,
+                        model,
+                    } => println!("honoured {job_id} lane={lane} model={model}"),
+                    PickedLaneDecision::BrakedPickedLane {
+                        job_id,
+                        picked_lane,
+                        reason,
+                    } => println!("braked {job_id} lane={picked_lane} ({reason})"),
+                    PickedLaneDecision::Repicked { decision } => {
+                        println!("repicked exit={}", decision.exit_code())
+                    }
+                    PickedLaneDecision::FreshPicked { decision } => {
+                        println!("fresh_picked exit={}", decision.exit_code())
+                    }
+                }
+            }
+            ExitCode::from(exit)
+        }
+        Err(e) => failure(json_mode, "run-lane", &e.to_string()),
+    }
 }

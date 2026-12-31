@@ -16,6 +16,7 @@ pub mod cli_relay;
 pub mod cli_roadmap;
 pub mod cli_runner;
 pub mod cli_score;
+pub mod cli_sky_universe;
 pub mod cli_unit;
 pub mod cli_webhooks;
 pub mod cli_workloop;
@@ -292,6 +293,7 @@ fn main() -> ExitCode {
                 cli_bug::command,
                 cli_runner::command,
                 cli_score::command,
+                cli_sky_universe::command,
                 cli_workloop::command,
                 cli_plugins::command,
                 cli_relay::command,

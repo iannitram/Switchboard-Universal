@@ -110,11 +110,12 @@ pub const USAGE: &str = "usage: switchboard [--help | --version] [--json] [--rol
                      workloop <backlog | readiness | packet | replay | prep | sky-pricing> | \
                      plugins <validate <file> | list <dir>> | \
                      relay <ping-check <file> | pull-dry> | \
-                     fleet-native <budget | allow | pick | classify | ghq-enqueue | ghq-claim | card-record | actions | window> | \
+                     fleet-native <budget | allow | pick | classify | ghq-enqueue | ghq-claim | card-record | actions | window | status | run-lane> | \
                      dashboard <parity | retire-check> | \
                      caldav <list | complete> | \
                      quests <summary | badges> | \
                      webhooks <verify | apply-dry | backfill-plan> | \
+                     sky-universe <bodies | orbits | prompt-packet> | \
                      setup [--dry-run] [--client <c>] [--exe <path>] | doctor [--exe <path>] | mcp>";
 
 /// The real writes (CLI-3), the CLI's `GuardedWrites`: a merge through GH-5 from the stored

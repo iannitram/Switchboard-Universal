@@ -193,6 +193,7 @@ pub static REGISTRY: &[CommandSpec] = &[
     row!("caldav", &[Effect::Read, Effect::WriteLocal], None, Some("caldav"), None, None, ALL_ROLES, None, None),
     row!("quests", READ, None, Some("quests"), None, None, ALL_ROLES, None, None),
     row!("webhooks", READ, None, Some("webhooks"), None, None, ALL_ROLES, None, None),
+    row!("sky_universe", READ, None, Some("sky-universe"), None, None, ALL_ROLES, None, None),
     row!("setup", LOCAL, None, Some("setup"), None, None, ALL_ROLES, None, None),
     row!("doctor", SPAWN, None, Some("doctor"), None, None, ALL_ROLES, None, None),
     row!("mcp", READ, None, Some("mcp"), None, None, ALL_ROLES, None, None),
