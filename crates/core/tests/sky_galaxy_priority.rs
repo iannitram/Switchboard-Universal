@@ -35,11 +35,10 @@ fn centre_project_sits_at_zero_and_priority_distances_strictly_increase() {
     assert_eq!(report.orbits[0].distance_from_centre, 0.0);
 
     for pair in report.orbits.windows(2) {
+        let (p0, p1) = (&pair[0], &pair[1]);
         assert!(
-            pair[1].distance_from_centre > pair[0].distance_from_centre,
-            "expected monotonic radial distance: {:?} vs {:?}",
-            pair[0],
-            pair[1]
+            p1.distance_from_centre > p0.distance_from_centre,
+            "expected monotonic radial distance: {p0:?} vs {p1:?}"
         );
     }
 

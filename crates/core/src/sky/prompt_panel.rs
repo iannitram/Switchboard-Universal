@@ -76,16 +76,17 @@ fn sanitize_multiline(text: &str) -> String {
 pub fn build_project_prompt_packet(
     input: &PromptPanelInput<'_>,
 ) -> Result<ProjectPromptPacket, CoreError> {
-    validate_repo_slug(&input.snapshot.repo)?;
+    let repo_name = &input.snapshot.repo;
+    validate_repo_slug(repo_name)?;
     let ask_clean = sanitize_multiline(input.user_ask);
     if ask_clean.is_empty() {
         let msg = "project prompt panel ask must not be empty".to_string();
         return Err(CoreError::Refused(msg));
     }
-    if input.max_bytes < MIN_PROMPT_PANEL_MAX_BYTES {
+    let max_b = input.max_bytes;
+    if max_b < MIN_PROMPT_PANEL_MAX_BYTES {
         let msg = format!(
-            "project prompt panel max_bytes ({}) must be at least {MIN_PROMPT_PANEL_MAX_BYTES}",
-            input.max_bytes
+            "project prompt panel max_bytes ({max_b}) must be at least {MIN_PROMPT_PANEL_MAX_BYTES}"
         );
         return Err(CoreError::Refused(msg));
     }
@@ -104,10 +105,7 @@ pub fn build_project_prompt_packet(
                 return Err(CoreError::Refused(msg));
             }
             let Some(issue) = input.snapshot.issues.iter().find(|i| i.number == num) else {
-                let msg = format!(
-                    "focused issue #{num} is not present in snapshot for `{}`",
-                    input.snapshot.repo
-                );
+                let msg = format!("focused issue #{num} is not in snapshot for `{repo_name}`");
                 return Err(CoreError::Refused(msg));
             };
             Some(issue)
@@ -143,19 +141,22 @@ pub fn build_project_prompt_packet(
         .filter(|p| p.state.eq_ignore_ascii_case("open"))
         .collect();
 
-    let mut header = format!(
-        "# Project Context: {}\nStage: {} ({})\nBrightness: {:.2} | Open stars: {} | Closed stars: {} | Open PRs: {} | Drift: {}\n",
-        input.snapshot.repo,
-        classification.stage.as_str(),
-        classification.body.as_str(),
-        classification.brightness,
-        open_issues_list.len(),
-        classification.closed_stars,
-        open_prs_list.len(),
-        drift_items.len(),
+    let st_str = classification.stage.as_str();
+    let bd_str = classification.body.as_str();
+    let br = classification.brightness;
+    let open_cnt = open_issues_list.len();
+    let closed_cnt = classification.closed_stars;
+    let pr_cnt = open_prs_list.len();
+    let drift_cnt = drift_items.len();
+
+    let mut header = format!("# Project Context: {repo_name}\nStage: {st_str} ({bd_str})\n");
+    let stats_line = format!(
+        "Brightness: {br:.2} | Open stars: {open_cnt} | Closed stars: {closed_cnt} | Open PRs: {pr_cnt} | Drift: {drift_cnt}\n"
     );
+    header.push_str(&stats_line);
     if let Some(rank) = input.priority_rank {
-        header.push_str(&format!("Priority rank: {}\n", rank + 1));
+        let rank_one = rank + 1;
+        header.push_str(&format!("Priority rank: {rank_one}\n"));
     }
     if let Some(dist) = input.galaxy_distance {
         header.push_str(&format!("Galaxy distance from centre: {dist:.2}\n"));
@@ -169,12 +170,11 @@ pub fn build_project_prompt_packet(
             cleaned.join(", ")
         };
         let excerpt = cap_head_utf8(&sanitize_multiline(&star.body), 600);
-        header.push_str(&format!(
-            "\n## Focused Star\n- #{}: {} [{}] (labels: {labels})\n",
-            star.number,
-            sanitize_inline(&star.title),
-            sanitize_inline(&star.state),
-        ));
+        let num = star.number;
+        let title = sanitize_inline(&star.title);
+        let state = sanitize_inline(&star.state);
+        let focus_head = format!("\n## Focused Star\n- #{num}: {title} [{state}] ({labels})\n");
+        header.push_str(&focus_head);
         if !excerpt.is_empty() {
             header.push_str(&format!("{excerpt}\n"));
         }
@@ -182,10 +182,9 @@ pub fn build_project_prompt_packet(
 
     let ask_section = format!("\n## Ask\n{ask_clean}\n");
     let mandatory_bytes = header.len() + ask_section.len();
-    if mandatory_bytes > input.max_bytes {
+    if mandatory_bytes > max_b {
         let msg = format!(
-            "mandatory project header and ask ({mandatory_bytes} bytes) exceed max_bytes ({})",
-            input.max_bytes
+            "mandatory project header and ask ({mandatory_bytes} bytes) exceed max_bytes ({max_b})"
         );
         return Err(CoreError::Refused(msg));
     }
@@ -194,36 +193,30 @@ pub fn build_project_prompt_packet(
     if !open_issues_list.is_empty() {
         optional.push_str("\n## Open Stars\n");
         for issue in open_issues_list.iter().take(25) {
-            optional.push_str(&format!(
-                "- #{}: {}\n",
-                issue.number,
-                sanitize_inline(&issue.title)
-            ));
+            let num = issue.number;
+            let title = sanitize_inline(&issue.title);
+            optional.push_str(&format!("- #{num}: {title}\n"));
         }
     }
     if !open_prs_list.is_empty() {
         optional.push_str("\n## Open Pull Requests\n");
         for pr in open_prs_list.iter().take(15) {
-            optional.push_str(&format!(
-                "- PR #{}: {} (ci: {})\n",
-                pr.number,
-                sanitize_inline(&pr.title),
-                sanitize_inline(&pr.ci_on_head)
-            ));
+            let num = pr.number;
+            let title = sanitize_inline(&pr.title);
+            let ci = sanitize_inline(&pr.ci_on_head);
+            optional.push_str(&format!("- PR #{num}: {title} (ci: {ci})\n"));
         }
     }
     if !reuses.is_empty() {
         optional.push_str("\n## Reuses\n");
         for reuse in &reuses {
-            optional.push_str(&format!(
-                "- {}: {}\n",
-                sanitize_inline(&reuse.repo),
-                sanitize_inline(&reuse.what)
-            ));
+            let r_repo = sanitize_inline(&reuse.repo);
+            let r_what = sanitize_inline(&reuse.what);
+            optional.push_str(&format!("- {r_repo}: {r_what}\n"));
         }
     }
 
-    let available_optional = input.max_bytes - mandatory_bytes;
+    let available_optional = max_b - mandatory_bytes;
     let (kept_optional, truncated) = if optional.len() <= available_optional {
         (optional, false)
     } else {
@@ -241,16 +234,16 @@ pub fn build_project_prompt_packet(
     let used_bytes = prompt.len();
 
     Ok(ProjectPromptPacket {
-        repo: input.snapshot.repo.clone(),
+        repo: repo_name.clone(),
         stage: classification.stage,
         body: classification.body,
         focused_issue: input.focused_issue,
-        open_issues: open_issues_list.len(),
-        open_prs: open_prs_list.len(),
-        drift_count: drift_items.len(),
+        open_issues: open_cnt,
+        open_prs: pr_cnt,
+        drift_count: drift_cnt,
         reuse_repos,
         used_bytes,
-        max_bytes: input.max_bytes,
+        max_bytes: max_b,
         truncated,
         prompt,
     })

@@ -169,19 +169,20 @@ fn set_unique<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String>
 }
 
 fn load_snapshots(path: &Path) -> Result<Vec<RepoSnapshot>, CoreError> {
+    let disp = path.display();
     let raw = match fs::read_to_string(path) {
         Ok(s) => s,
-        Err(e) => return Err(CoreError::Io(format!("read {}: {e}", path.display()))),
+        Err(e) => return Err(CoreError::Io(format!("read {disp}: {e}"))),
     };
     let val: Value = match serde_json::from_str(&raw) {
         Ok(v) => v,
-        Err(e) => return Err(CoreError::Parse(format!("parse {}: {e}", path.display()))),
+        Err(e) => return Err(CoreError::Parse(format!("parse {disp}: {e}"))),
     };
     if val.is_array() {
         match serde_json::from_value(val) {
             Ok(list) => Ok(list),
             Err(e) => {
-                let msg = format!("parse snapshot array {}: {e}", path.display());
+                let msg = format!("parse snapshot array {disp}: {e}");
                 Err(CoreError::Parse(msg))
             }
         }
@@ -189,23 +190,20 @@ fn load_snapshots(path: &Path) -> Result<Vec<RepoSnapshot>, CoreError> {
         let map: BTreeMap<String, RepoSnapshot> = match serde_json::from_value(val) {
             Ok(m) => m,
             Err(e) => {
-                let msg = format!("parse snapshot map {}: {e}", path.display());
+                let msg = format!("parse snapshot map {disp}: {e}");
                 return Err(CoreError::Parse(msg));
             }
         };
         let mut seen = BTreeSet::new();
         let mut out = Vec::with_capacity(map.len());
         for (key, snap) in map {
-            if !key.trim().eq_ignore_ascii_case(snap.repo.trim()) {
-                let msg = format!(
-                    "snapshot map key `{key}` mismatches inner repo `{}` in {}",
-                    snap.repo,
-                    path.display()
-                );
+            let inner = &snap.repo;
+            if !key.trim().eq_ignore_ascii_case(inner.trim()) {
+                let msg = format!("snapshot map key `{key}` mismatches `{inner}` in {disp}");
                 return Err(CoreError::Refused(msg));
             }
-            if !seen.insert(snap.repo.trim().to_ascii_lowercase()) {
-                let msg = format!("duplicate repository `{}` in {}", snap.repo, path.display());
+            if !seen.insert(inner.trim().to_ascii_lowercase()) {
+                let msg = format!("duplicate repository `{inner}` in {disp}");
                 return Err(CoreError::Refused(msg));
             }
             out.push(snap);
@@ -215,7 +213,7 @@ fn load_snapshots(path: &Path) -> Result<Vec<RepoSnapshot>, CoreError> {
         match serde_json::from_value(val) {
             Ok(single) => Ok(vec![single]),
             Err(e) => {
-                let msg = format!("parse snapshot {}: {e}", path.display());
+                let msg = format!("parse snapshot {disp}: {e}");
                 Err(CoreError::Parse(msg))
             }
         }
@@ -328,15 +326,12 @@ fn cmd_bodies(rest: &[String], mut json_mode: bool) -> ExitCode {
                 println!("{}", json!({ "projects": projects }));
             } else {
                 for p in &projects {
-                    println!(
-                        "{}: stage={} body={} brightness={:.2} open={} closed={}",
-                        p.repo,
-                        p.stage.as_str(),
-                        p.body.as_str(),
-                        p.brightness,
-                        p.open_stars,
-                        p.closed_stars
+                    let (repo, st, bd) = (&p.repo, p.stage.as_str(), p.body.as_str());
+                    let (br, open, cl) = (p.brightness, p.open_stars, p.closed_stars);
+                    let line = format!(
+                        "{repo}: stage={st} body={bd} brightness={br:.2} open={open} closed={cl}"
                     );
+                    println!("{line}");
                 }
             }
             ExitCode::from(EXIT_OK)
@@ -445,14 +440,12 @@ fn cmd_orbits(rest: &[String], mut json_mode: bool) -> ExitCode {
                 }
             } else {
                 for orbit in &report.orbits {
-                    println!(
-                        "{}: ring={:?} distance={:.2} scale={:.2} centre={}",
-                        orbit.repo,
-                        orbit.ring,
-                        orbit.distance_from_centre,
-                        orbit.scale,
-                        orbit.is_centre
+                    let (repo, ring, dist) = (&orbit.repo, orbit.ring, orbit.distance_from_centre);
+                    let (sc, ctr) = (orbit.scale, orbit.is_centre);
+                    let line = format!(
+                        "{repo}: ring={ring:?} distance={dist:.2} scale={sc:.2} centre={ctr}"
                     );
+                    println!("{line}");
                 }
             }
             ExitCode::from(EXIT_OK)

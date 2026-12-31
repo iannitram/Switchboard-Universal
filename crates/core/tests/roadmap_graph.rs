@@ -68,10 +68,7 @@ fn repo_roadmap_parses_nodes_and_unspecified() {
     assert_eq!(fleet.node_type, roadmap::graph::NodeType::Research);
     assert_eq!(graph.unspecified.len(), 4);
     assert_eq!(graph.unspecified[0].id, "design-pass");
-    assert_eq!(
-        graph.unspecified[0].waits_on,
-        vec!["shell-scenes".to_string()]
-    );
+    assert_eq!(graph.unspecified[0].waits_on, vec!["shell-scenes".to_string()]);
 }
 
 #[test]
