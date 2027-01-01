@@ -209,6 +209,7 @@ impl ChatTransport for HttpChatTransport {
 /// FD-11: local Qwen through llama-swap's OpenAI-style endpoint on this machine. Local Qwen
 /// costs nothing, so every answer's cost is 0.0, not unknown.
 pub struct QwenAdapter {
+    service: &'static str,
     base_url: String,
     transport: Box<dyn ChatTransport>,
 }
@@ -216,7 +217,17 @@ pub struct QwenAdapter {
 impl QwenAdapter {
     /// An adapter posting to `<base_url>/v1/chat/completions` (a trailing `/` is dropped).
     pub fn new(base_url: &str, transport: Box<dyn ChatTransport>) -> Self {
+        Self::for_service("qwen", base_url, transport)
+    }
+
+    /// An adapter for a local OpenAI-compatible server tagged under `service` (`qwen` or `local`).
+    pub fn for_service(
+        service: &'static str,
+        base_url: &str,
+        transport: Box<dyn ChatTransport>,
+    ) -> Self {
         Self {
+            service,
             base_url: base_url.trim_end_matches('/').to_string(),
             transport,
         }
@@ -225,7 +236,7 @@ impl QwenAdapter {
 
 impl ChatAdapter for QwenAdapter {
     fn service(&self) -> &'static str {
-        "qwen"
+        self.service
     }
 
     fn send(&self, model: &str, system: &str, turns: &[Turn]) -> Result<Answer, CoreError> {
@@ -677,6 +688,88 @@ impl ChatAdapter for ClaudeApiAdapter {
             tokens_in,
             tokens_out,
             cost_usd,
+            handoff,
+        })
+    }
+}
+
+/// FD-11: OpenRouter through its OpenAI-compatible endpoint (`<base_url>/chat/completions`), with
+/// the user's `OPENROUTER_API_KEY` in the `Authorization` header. Cost is reported when OpenRouter
+/// returns `usage.cost`, else `None`.
+pub struct OpenRouterAdapter {
+    base_url: String,
+    api_key: String,
+    transport: Box<dyn ChatTransport>,
+}
+
+impl OpenRouterAdapter {
+    /// An adapter posting to `<base_url>/chat/completions` (a trailing `/` is dropped).
+    pub fn new(base_url: &str, api_key: &str, transport: Box<dyn ChatTransport>) -> Self {
+        Self {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            api_key: api_key.to_string(),
+            transport,
+        }
+    }
+
+    fn redact(&self, text: &str) -> String {
+        if self.api_key.is_empty() {
+            text.to_string()
+        } else {
+            text.replace(&self.api_key, "[key]")
+        }
+    }
+}
+
+impl ChatAdapter for OpenRouterAdapter {
+    fn service(&self) -> &'static str {
+        "openrouter"
+    }
+
+    fn send(&self, model: &str, system: &str, turns: &[Turn]) -> Result<Answer, CoreError> {
+        let mut messages = vec![serde_json::json!({"role": "system", "content": system})];
+        for turn in turns {
+            messages.push(serde_json::json!({"role": turn.role, "content": turn.text}));
+        }
+        let body = serde_json::json!({"model": model, "messages": messages});
+        let url = format!("{}/chat/completions", self.base_url);
+        let headers = [(
+            "Authorization".to_string(),
+            format!("Bearer {}", self.api_key),
+        )];
+        let mut emitted = false;
+        let mut streamed = String::new();
+        let reply = self
+            .transport
+            .post_stream(&url, &headers, &body, &mut |tok| {
+                if !tok.is_empty() {
+                    emitted = true;
+                    streamed.push_str(tok);
+                }
+            })
+            .map_err(|e| {
+                let why = match e {
+                    CoreError::Refused(why) => self.redact(&why),
+                    other => self.redact(&other.to_string()),
+                };
+                wrap_stream_error(emitted, why)
+            })?
+            .unwrap_or_else(
+                || serde_json::json!({"choices": [{"message": {"content": streamed}}]}),
+            );
+        let Some(content) = reply["choices"][0]["message"]["content"].as_str() else {
+            return Err(CoreError::Refused(format!(
+                "openrouter: no reply content from {url}"
+            )));
+        };
+        let (text, handoff) = split_handoff(content);
+        Ok(Answer {
+            text,
+            service: self.service().to_string(),
+            model: model.to_string(),
+            tokens_in: reply["usage"]["prompt_tokens"].as_u64(),
+            tokens_out: reply["usage"]["completion_tokens"].as_u64(),
+            cost_usd: reply["usage"]["cost"].as_f64(),
             handoff,
         })
     }
