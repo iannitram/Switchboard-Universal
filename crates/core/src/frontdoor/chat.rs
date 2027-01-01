@@ -273,7 +273,8 @@ pub struct SnapshotGate {
 
 /// #433: the pools whose reading `fleet budget allow` refreshes first when it is stale (fleet's
 /// `AUTO_POOLS` and its agy-derived pool).
-pub const AUTO_READ_POOLS: [&str; 4] = ["gemini", "chatgpt", "deepseek", "agy-claude"];
+pub const AUTO_READ_POOLS: [&str; 5] =
+    ["gemini", "chatgpt", "deepseek", "agy-claude", "openrouter"];
 
 impl SnapshotGate {
     pub fn new(rows: Vec<PoolRow>) -> Self {
@@ -335,7 +336,7 @@ impl BudgetGate for SnapshotGate {
                 asked.push(service.to_string());
             }
         }
-        if service == QWEN {
+        if service == QWEN || service == LOCAL {
             return true;
         }
         self.rows
@@ -686,10 +687,14 @@ pub(crate) fn qwen_fallback_gated(
         return Ok(None);
     };
     let index = AbilitiesIndex::load_with(fleet, machine)?;
-    if index.model(kind, QWEN).is_none() {
+    let local_lane = if index.model(kind, LOCAL).is_some() {
+        LOCAL
+    } else if index.model(kind, QWEN).is_some() {
+        QWEN
+    } else {
         return Ok(None);
-    }
-    if !gate.allows(QWEN) || !qwen_up(&url) {
+    };
+    if !gate.allows(local_lane) || !qwen_up(&url) {
         return Ok(None);
     }
     Ok(Some(Fallback {
@@ -697,7 +702,7 @@ pub(crate) fn qwen_fallback_gated(
             step: waited.step.clone(),
             kind: waited.kind.clone(),
             pick: ChatPick::Service {
-                service: QWEN.to_string(),
+                service: local_lane.to_string(),
                 model,
             },
         },
@@ -712,8 +717,11 @@ pub fn qwen_failed_line(waited: &str) -> String {
     format!("Qwen failed mid-answer, so the ask is held for Claude ({waited})")
 }
 
-/// The local lane's service name.
+/// The local lane's legacy service name.
 const QWEN: &str = "qwen";
+
+/// The local lane's current service name.
+const LOCAL: &str = "local";
 
 #[cfg(test)]
 mod tests {

@@ -19,7 +19,7 @@
 
 use super::adapters::{
     log_row, Answer, ChatAdapter, ChatGptAdapter, ChatTransport, ClaudeApiAdapter, DeepSeekAdapter,
-    GeminiAdapter, QwenAdapter,
+    GeminiAdapter, OpenRouterAdapter, QwenAdapter,
 };
 use super::chat::{
     claude_label, qwen_failed_line, ChatPick, ChatRoute, Fallback, BRAKE_LIFTED_STEP,
@@ -41,17 +41,19 @@ use std::cell::Cell;
 use std::path::Path;
 
 /// The environment variable each paid service's key is read from.
-pub const KEY_VARS: [(&str, &str); 4] = [
+pub const KEY_VARS: [(&str, &str); 5] = [
     ("deepseek", "DEEPSEEK_API_KEY"),
     ("chatgpt", "OPENAI_API_KEY"),
     ("gemini", "GEMINI_API_KEY"),
     ("claudeapi", "ANTHROPIC_API_KEY"),
+    ("openrouter", "OPENROUTER_API_KEY"),
 ];
 
 const DEEPSEEK_URL: &str = "https://api.deepseek.com";
 const OPENAI_URL: &str = "https://api.openai.com";
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com";
 const ANTHROPIC_URL: &str = "https://api.anthropic.com";
+const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1";
 
 /// USD per million tokens (input, output) for the paid pools that price by token. Estimates:
 /// the cost column is only as good as these.
@@ -160,13 +162,14 @@ pub fn new_handoff_id() -> String {
     format!("chat-{nanos}")
 }
 
-/// The qwen base URL for `machine` from a parsed fleet `config.json`:
-/// `machines.<machine>.qwen_server_url` without its `/v1/models` tail and trailing slash.
+/// The local server base URL for `machine` from a parsed fleet `config.json`:
+/// `machines.<machine>.qwen_server_url` (or `local_server_url`) without its `/v1/models` tail and
+/// trailing slash.
 pub fn qwen_base_from_config(config: &Value, machine: Option<&str>) -> Option<String> {
-    let url = config
-        .get("machines")?
-        .get(machine?)?
-        .get("qwen_server_url")?
+    let entry = config.get("machines")?.get(machine?)?;
+    let url = entry
+        .get("qwen_server_url")
+        .or_else(|| entry.get("local_server_url"))?
         .as_str()?;
     let url = url.trim_end_matches('/');
     let url = url.strip_suffix("/v1/models").unwrap_or(url);
@@ -190,13 +193,18 @@ pub fn qwen_model(fleet: &FleetBridge, machine: Option<&str>) -> Option<String> 
 /// The adapter for `service`, with its key read through `ctx.env`. A paid service with no key
 /// is a refusal that names the service and the variable; nothing is sent.
 fn adapter_for(service: &str, ctx: &AnswerContext) -> Result<Box<dyn ChatAdapter>, CoreError> {
-    if service == "qwen" {
+    if service == "qwen" || service == "local" {
         let Some(base) = ctx.qwen_base_url else {
             return Err(CoreError::Refused(
                 "no qwen server url for this machine in the fleet config".to_string(),
             ));
         };
-        return Ok(Box::new(QwenAdapter::new(base, (ctx.transport)())));
+        let label = if service == "local" { "local" } else { "qwen" };
+        return Ok(Box::new(QwenAdapter::for_service(
+            label,
+            base,
+            (ctx.transport)(),
+        )));
     }
     paid_adapter_for(service, ctx.env, ctx.transport)
 }
@@ -229,6 +237,7 @@ pub(crate) fn paid_adapter_for(
         )),
         "chatgpt" => Box::new(ChatGptAdapter::new(OPENAI_URL, &key, transport)),
         "gemini" => Box::new(GeminiAdapter::new(GEMINI_URL, &key, transport)),
+        "openrouter" => Box::new(OpenRouterAdapter::new(OPENROUTER_URL, &key, transport)),
         _ => Box::new(ClaudeApiAdapter::new(
             ANTHROPIC_URL,
             &key,

@@ -84,17 +84,29 @@ const LOADOUT_TOOLCHAINS: [&str; 4] = ["cargo", "node", "python3", "gemini"];
 /// IT-1: how many recent errors the loadout keeps.
 const RECENT_ERRORS: usize = 5;
 
-/// IT-1: the models in llama-swap's `{"running":[{"model":..}]}`; none when it is unreadable.
+/// IT-1: the models in llama-swap's `{"running":[{"model":..}]}` or llama-server's
+/// `{"data":[{"id":..,"status":{"value":"loaded"}}]}`; none when unreadable.
 fn running_models(body: &str) -> Vec<String> {
     let Ok(answer) = serde_json::from_str::<serde_json::Value>(body) else {
         return Vec::new();
     };
-    answer["running"]
+    if let Some(running) = answer["running"].as_array() {
+        return running
+            .iter()
+            .filter_map(|m| m["model"].as_str().map(str::to_string))
+            .collect();
+    }
+    answer["data"]
         .as_array()
-        .map(|running| {
-            running
+        .map(|models| {
+            models
                 .iter()
-                .filter_map(|m| m["model"].as_str().map(str::to_string))
+                .filter(|m| {
+                    m["status"]["value"]
+                        .as_str()
+                        .is_none_or(|state| state == "loaded")
+                })
+                .filter_map(|m| m["id"].as_str().map(str::to_string))
                 .collect()
         })
         .unwrap_or_default()

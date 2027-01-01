@@ -43,7 +43,13 @@ impl FleetModels {
     /// wrong type is simply not there; nothing is an error.
     pub fn from_config(config: &Value, machine: Option<&str>) -> FleetModels {
         let qwen = machine
-            .and_then(|m| config.get("machines")?.get(m)?.get("qwen_model")?.as_str())
+            .and_then(|m| {
+                let entry = config.get("machines")?.get(m)?;
+                entry
+                    .get("qwen_model")
+                    .or_else(|| entry.get("local_model"))?
+                    .as_str()
+            })
             .map(str::to_string);
         let claudeapi = config
             .get("claudeapi_models")
@@ -57,16 +63,16 @@ impl FleetModels {
         FleetModels { qwen, claudeapi }
     }
 
-    /// `machines.<machine>.qwen_server_url` in a parsed `config.json`: where this machine's
-    /// local model server answers. `None` when the machine is unknown, not in `machines`, or has
-    /// no string `qwen_server_url`.
+    /// `machines.<machine>.qwen_server_url` (or `local_server_url`) in a parsed `config.json`:
+    /// where this machine's local model server answers. `None` when the machine is unknown, not
+    /// in `machines`, or has neither string URL.
     pub fn qwen_server_url(config: &Value, machine: Option<&str>) -> Option<String> {
         machine
             .and_then(|m| {
-                config
-                    .get("machines")?
-                    .get(m)?
-                    .get("qwen_server_url")?
+                let entry = config.get("machines")?.get(m)?;
+                entry
+                    .get("qwen_server_url")
+                    .or_else(|| entry.get("local_server_url"))?
                     .as_str()
             })
             .map(str::to_string)
@@ -89,13 +95,22 @@ impl FleetModels {
         Some(Self::from_config(&config, machine))
     }
 
-    /// The labeller's model and server for `machine`: `machines.<machine>.qwen_model` and the
-    /// base URL of `machines.<machine>.qwen_server_url` (its `/v1/models` tail dropped). `None`
-    /// when either is missing or blank, so the caller labels by rules only.
+    /// The labeller's model and server for `machine`: `machines.<machine>.qwen_model` (or
+    /// `local_model`) and the base URL of `machines.<machine>.qwen_server_url` (or
+    /// `local_server_url`, with its `/v1/models` tail dropped). `None` when either is missing or
+    /// blank, so the caller labels by rules only.
     pub fn qwen_endpoint(config: &Value, machine: Option<&str>) -> Option<(String, String)> {
         let entry = config.get("machines")?.get(machine?)?;
-        let model = entry.get("qwen_model")?.as_str()?.trim();
-        let url = entry.get("qwen_server_url")?.as_str()?.trim();
+        let model = entry
+            .get("qwen_model")
+            .or_else(|| entry.get("local_model"))?
+            .as_str()?
+            .trim();
+        let url = entry
+            .get("qwen_server_url")
+            .or_else(|| entry.get("local_server_url"))?
+            .as_str()?
+            .trim();
         let base = url.trim_end_matches('/');
         let base = base.strip_suffix("/v1/models").unwrap_or(base);
         let base = base.trim_end_matches('/');
@@ -362,11 +377,13 @@ fn parse_models(
             Some((service.clone(), model.to_string()))
         })
         .collect();
-    if ok.get(QWEN) == Some(&Value::Bool(true)) {
-        if let Some(model) = &fleet.qwen {
-            models
-                .entry(QWEN.to_string())
-                .or_insert_with(|| model.clone());
+    for local_key in [QWEN, LOCAL] {
+        if ok.get(local_key) == Some(&Value::Bool(true)) {
+            if let Some(model) = &fleet.qwen {
+                models
+                    .entry(local_key.to_string())
+                    .or_insert_with(|| model.clone());
+            }
         }
     }
     if entry.get(CLAUDE_API) == Some(&Value::Bool(true)) {
@@ -389,8 +406,11 @@ const DEFAULT_ASKS: &[(&str, &str)] = &[
     ("open in claude", "claude"),
 ];
 
-/// The service whose `ok` flag `true` means "this machine's Qwen" (`FleetModels::qwen`).
+/// The service whose `ok` flag `true` means "this machine's local model" (`FleetModels::qwen`).
 const QWEN: &str = "qwen";
+
+/// The renamed local-lane alias for this machine's local model (`ok.local: true`).
+const LOCAL: &str = "local";
 
 /// The service a top-level `claudeapi: true` turns on (`FleetModels::claudeapi`).
 const CLAUDE_API: &str = "claudeapi";

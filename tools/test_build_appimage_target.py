@@ -4,6 +4,7 @@ Run: python3 -I -m unittest discover -s tools -p "test_*.py" -v
 """
 
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -49,7 +50,7 @@ exit 0
 """
 
 
-def run(*args, target=None, fake_target=None, metadata_target=None, cwd=None):
+def run(*args, target=None, fake_target=None, metadata_target=None, cwd=None, script=SCRIPT):
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
@@ -67,7 +68,7 @@ def run(*args, target=None, fake_target=None, metadata_target=None, cwd=None):
         if metadata_target is not None:
             env["FAKE_METADATA_TARGET"] = metadata_target
         return subprocess.run(
-            ["bash", str(SCRIPT), *args],
+            ["bash", str(script), *args],
             capture_output=True,
             text=True,
             timeout=60,
@@ -127,9 +128,17 @@ class TargetDir(unittest.TestCase):
 
     def test_without_cargo_target_dir_or_metadata_it_looks_under_the_root_target(self):
         # cargo metadata fails, so the script looks in <root>/target, where the fake npm built nothing.
-        out = run()
-        self.assertEqual(out.returncode, 1)
-        self.assertIn(f"no AppImage under {HERE.parent}/target/release/bundle/appimage", out.stderr)
+        # Run from an isolated temp root so an existing local AppImage build under <repo>/target
+        # does not mask the missing-bundle check.
+        with tempfile.TemporaryDirectory() as fake_root:
+            root = Path(fake_root).resolve()
+            (root / "tools").mkdir()
+            (root / "app").mkdir()
+            isolated_script = root / "tools" / "build-appimage.sh"
+            shutil.copy2(SCRIPT, isolated_script)
+            out = run(script=isolated_script)
+            self.assertEqual(out.returncode, 1)
+            self.assertIn(f"no AppImage under {root}/target/release/bundle/appimage", out.stderr)
 
 
 if __name__ == "__main__":

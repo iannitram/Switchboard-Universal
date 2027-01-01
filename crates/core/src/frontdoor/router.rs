@@ -149,7 +149,7 @@ const CLAUDE_SUBSCRIPTION: &str = "claude";
 const CLAUDE_NEED: &str = "claude";
 
 /// The paid pools FD-3 uses only as overflow, after every resetting or free service.
-const PAID_POOLS: [&str; 2] = ["deepseek", "claudeapi"];
+const PAID_POOLS: [&str; 3] = ["openrouter", "deepseek", "claudeapi"];
 
 /// FD-4: the sample size: N starts at 6 and rises by 1 for every 20 rows the kind has logged,
 /// to a cap of 30.
@@ -227,7 +227,15 @@ pub fn learned_pick(kind: &str, rows: &[JobRow]) -> Option<(String, String)> {
 pub const CLAUDE_AGENTS: [&str; 2] = ["harmon", "therapist"];
 
 /// Services from cheapest to dearest: the budget rule's `Small` takes the first one in budget.
-pub(crate) const CHEAPEST_FIRST: [&str; 5] = ["qwen", "gemini", "chatgpt", "deepseek", "claudeapi"];
+pub(crate) const CHEAPEST_FIRST: [&str; 7] = [
+    "local",
+    "qwen",
+    "gemini",
+    "chatgpt",
+    "openrouter",
+    "deepseek",
+    "claudeapi",
+];
 
 /// `text` as lowercase words joined by single spaces, padded so `contains` matches whole words.
 fn padded(text: &str) -> String {

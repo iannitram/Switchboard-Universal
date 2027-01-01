@@ -78,7 +78,7 @@ const LINUX_PROBES: &[Probe] = &[
     Probe {
         name: "llama-swap",
         program: "curl",
-        args: &["-fsS", "--max-time", "5", "http://127.0.0.1:1234/running"],
+        args: &["-fsS", "--max-time", "5", "http://127.0.0.1:8082/v1/models"],
     },
     Probe {
         name: "cargo",
