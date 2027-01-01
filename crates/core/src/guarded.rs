@@ -39,8 +39,8 @@ pub trait GuardedWrites {
     /// One line for each request dropped. The default has no Waiting on you list and refuses.
     fn drop_requests(
         &self,
-        action: &GuardedAction,
-        caller: &Caller,
+        _action: &GuardedAction,
+        _caller: &Caller,
     ) -> Result<Vec<String>, CoreError> {
         Err(no_waiting_list())
     }
@@ -48,9 +48,9 @@ pub trait GuardedWrites {
     /// The plain lines of what was done. The default has no Waiting on you list and refuses.
     fn confirm_restore_new(
         &self,
-        typed: &str,
-        into: &str,
-        caller: &Caller,
+        _typed: &str,
+        _into: &str,
+        _caller: &Caller,
     ) -> Result<Vec<String>, CoreError> {
         Err(no_waiting_list())
     }

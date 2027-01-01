@@ -1,0 +1,28 @@
+{
+  "id": "runner-live-driver-cli",
+  "what": "CLI faces for switchboard workflow drive-unit and drive-bug over runner::roadmap_run and runner::bug_loop.",
+  "expectations": [
+    "Give runner::roadmap_run::drive_unit and runner::bug_loop::drive_bug their live CLI faces with deterministic recorded step outcomes and --dry-run support.",
+    "Refuse non-dry-run state writes inside a fleet job worktree while adding zero new process spawns outside SPAWN_ALLOWLIST.",
+    "Register workflow in CLI USAGE and faces::REGISTRY without altering default MCP tools."
+  ],
+  "files_allowed": [
+    "crates/cli/src/cli_workflow.rs",
+    "crates/cli/src/main.rs",
+    "crates/cli/src/cli.rs",
+    "crates/core/src/faces.rs",
+    "docs/code-map.md"
+  ],
+  "test_files": [
+    "crates/cli/tests/workflow_cli.rs"
+  ],
+  "verify": [
+    {
+      "name": "runner-live-driver-cli",
+      "cmd": "cargo test -p switchboard-cli --test workflow_cli"
+    }
+  ],
+  "code_map_entries": [
+    "crates/cli/src/cli_workflow.rs"
+  ]
+}

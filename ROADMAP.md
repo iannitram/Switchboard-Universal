@@ -49,7 +49,7 @@ Each stage's first issues are `Blocked by` the stage before (written on the issu
 | 7 | **Autopilot and the rest of IT**, after `github` and `frontdoor` (routed jobs use the router). | `autopilot`, `it` | WP5 Autopilot, WP6 Errors |
 | 8 | **The design pass** (R04) on the running build, the last stage before 1.0: one shared design system across our apps; its findings are `design-pass` issues, each with the `feature:` label of the region whose view it changes (SKY-10). | all with a view | WP7 1.0 |
 
-**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 92 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
+**Current state.** Stages 1 to 7, the `runner` feature, and Waves 1 to 97 are built ahead of stage 8 (the design pass; no face starts a runner before 1.0), and the history is in `CHANGELOG.md`.
 
 After 1.0 the dark stars above get their own Specs and issues (the after-2.0 stars wait for 2.0); `platforms` turns the Mac and Windows seams on.
 
@@ -252,18 +252,20 @@ nodes:
 - sky-project-prompt-panel: Bounded UTF-8 project context prompt packet builder for the Sky project prompt panel (feature: sky, type: build, size: medium, kind: pure-fn, after: sky-stage-celestial-body workloop-context-trim-refit)
 - sky-universe-cli-faces: CLI faces for switchboard sky-universe bodies, orbits and prompt-packet (feature: cli, type: build, size: medium, kind: wiring, after: sky-priority-galaxy-distance sky-project-prompt-panel)
 - fleet-rust-run-picked-lane: Pure-Rust picked-lane execution resolver and switchboard fleet-native status and run-lane subcommands (feature: fleet-rust, type: build, size: medium, kind: wiring, after: fleet-rust-status-monitor fleet-native-actions-cli unit-job)
+- it-triage-live-caller: Live IT triage dispatcher wiring it::triage_job, it_triage and it_waiting into switchboard it-triage (feature: it, type: build, size: medium, kind: wiring, after: it-triage-waiting-bridge)
+- autopilot-review-step-cli: CLI faces for switchboard review-ladder step, advise and job over autopilot::review and review_fix (feature: autopilot, type: build, size: medium, kind: wiring, after: autopilot-review-fix-ladder)
+- runner-live-driver-cli: CLI faces for switchboard workflow drive-unit and drive-bug over runner::roadmap_run and runner::bug_loop (feature: runner, type: build, size: medium, kind: wiring, after: runner-step-status-cli roadmap-run-live bug-loop-live)
+- design-pass-scene-manifest: Stage 8 design-pass PNG scene manifest auditor, SKY-10 draft validator and switchboard design-pass CLI faces (feature: shell, type: build, size: medium, kind: wiring, after: shell-scenes)
+- core-zero-dead-code-gate: Remove crate-wide dead_code and unused_variables suppressions from switchboard-core and lock the roadmap gate (feature: core, type: build, size: medium, kind: wiring, after: it-triage-live-caller autopilot-review-step-cli runner-live-driver-cli design-pass-scene-manifest caldav-cli-faces fleet-rust-run-picked-lane sky-universe-cli-faces)
 
 unspecified:
 - design-pass: The stage 8 design pass. My ruling of 2026-12-25 on how it is done: the assistant renders every view with sample data in a browser, takes a screenshot of each and drafts the `design-pass` issues from them; the drafts and the screenshots are shown to me before anything is filed or built. It is the last work before 1.0 and is not a build node until I have seen the drafts (waits on: shell-scenes)
-- caldav-reader: WAIT-2's CalDAV reader has a trait and no implementation. My ruling of 2026-12-25 on U7: not for 1.0; planned for after 1.0, and no credential is stored until I say yes (waits on: none)
-- it-triage: IT-3's `triage_job` has no caller and nothing reads `never_on`; it waits on the pipeline batch, U9 (waits on: none)
-- review-ladder: What is left of R25's ladder after my ruling of 2026-12-25 capped reviews at 2 rounds (wave 13): `autopilot::review::step`, the climb to the next size, Opus and Fable, has no caller, and AUTO-3's "a larger fix is checked by the next size up" cannot be told from the PR until the fix's size is recorded (`review_fix_loc`, U9). The RULES change for the 2-round cap is mine to write in the pipeline repo, U14 (waits on: review-second-round)
 
 ## Build waves
 
 A wave is a set of nodes handed out together. Every node in a wave has its `after` nodes done, or in the same wave and built before it. A node is done when its issue is closed, and a wave is done when all its nodes are. **The next wave is the first one in this table with a node that is not done.**
 
-Waves **1 to 92** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
+Waves **1 to 97** are built across the roadmap graph below: Waves 1 to 17 complete the remaining `release: 1.0` units, Waves 18 to 22 land `craft-atomic`, cross-process quota lock/backoff, pre-output chat fallback, 80 KiB MCP reply pagination, and transactional `setup`/`doctor`, Waves 23 to 27 complete the `roadmap-run` and `bug-loop` runner CLI faces, Waves 28 to 32 complete placeholder interpolation, `waiting answer` approval lines, persistent `ratings.jsonl` scoring, multi-file `fleet-state` lease transactions, and `spec status`/`step`, and Waves 33 to 37 implement `crates/core/src/workloop/` (`backlog`, `progress`, `judge`, `handoff`, `packet`, `run`).
 
 | Wave | Status | What it is | Nodes, in build order | Inside the wave |
 |---|---|---|---|---|
@@ -359,6 +361,11 @@ Waves **1 to 92** are built across the roadmap graph below: Waves 1 to 17 comple
 | 90 | Done | `sky` bounded UTF-8 project context prompt panel packet builder (`#302`) | `sky-project-prompt-panel` | completed |
 | 91 | Done | `switchboard sky-universe` (`bodies`, `orbits`, `prompt-packet`) CLI faces | `sky-universe-cli-faces` | completed |
 | 92 | Done | `fleet-rust` pre-picked lane execution resolver (`run_lane`) and `fleet-native` (`status`, `run-lane`) CLI subcommands | `fleet-rust-run-picked-lane` | completed |
+| 93 | Done | `it` live triage dispatcher (`it_dispatch`) and `switchboard it-triage` (`plan`, `sync-waiting`) CLI faces | `it-triage-live-caller` | completed |
+| 94 | Done | `autopilot` `switchboard review-ladder` (`step`, `advise`, `job`) CLI faces over `review::step` and `review_fix` | `autopilot-review-step-cli` | completed |
+| 95 | Done | `runner` `switchboard workflow` (`drive-unit`, `drive-bug`) CLI faces over `roadmap_run` and `bug_loop` | `runner-live-driver-cli` | completed |
+| 96 | Done | `shell` Stage 8 PNG scene manifest auditor, `SKY-10` draft validator, and `switchboard design-pass` CLI faces | `design-pass-scene-manifest` | completed |
+| 97 | Done | `core` zero-dead-code gate removing `#![allow(unused_variables, dead_code)]` from `switchboard-core` | `core-zero-dead-code-gate` | completed |
 
 ## Code map and skeleton
 
